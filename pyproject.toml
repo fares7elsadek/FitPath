@@ -14,7 +14,7 @@ dependencies = [
     "httpx>=0.29.0",
     "pgvector>=0.5.1",
     "pwdlib[argon2]>=0.4.2",
-    "pydantic>=2.14.4",
+    "pydantic[email]>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyjwt[crypto]>=2.15.1",
     "python-multipart>=0.0.34",
@@ -22,9 +22,6 @@ dependencies = [
     "tenacity>=9.2.1",
     "uvicorn[standard]>=0.55.0",
 ]
-
-[project.scripts]
-fitpath = "fitpath:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
@@ -39,3 +36,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = "src"
