@@ -7,52 +7,35 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import Settings, get_settings
+from app.modules.auth.infrastructure.models.refreshtoken_model import (  # noqa: F401
+    RefreshTokenModel,
+)
+from app.modules.auth.infrastructure.models.user_model import UserModel  # noqa: F401
 from app.shared.infrastructure.database import Base
-
-# Register all SQLAlchemy models
-from app.modules.auth.infrastructure.models.user_model import UserModel
-from app.modules.auth.infrastructure.models.refreshtoken_model import RefreshTokenModel
-
-settings: Settings = get_settings()
 
 config = context.config
 
-config.set_main_option(
-    "sqlalchemy.url",
-    str(settings.database_url)
-)
+if not config.get_main_option("sqlalchemy.url") or config.get_main_option(
+    "sqlalchemy.url"
+) == "driver://user:pass@localhost/dbname":
+    settings: Settings = get_settings()
+    config.set_main_option("sqlalchemy.url", settings.database_url.unicode_string())
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
 
-print("Registered tables:", target_metadata.tables.keys())
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
-
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    This configures the context with just a URL
-    and not an Engine, though an Engine is acceptable
-    here as well.  By skipping the Engine creation
-    we don't even need a DBAPI to be available.
-
-    Calls to context.execute() here emit the given string to the
-    script output.
-
-    """
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
+        compare_server_default=True,
     )
 
     with context.begin_transaction():
@@ -60,18 +43,18 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        compare_server_default=True,
+    )
 
     with context.begin_transaction():
         context.run_migrations()
 
 
 async def run_async_migrations() -> None:
-    """In this scenario we need to create an Engine
-    and associate a connection with the context.
-
-    """
-
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
@@ -85,8 +68,10 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
-
+    connectable = config.attributes.get("connection", None)
+    if connectable is not None:
+        do_run_migrations(connectable)
+        return
     asyncio.run(run_async_migrations())
 
 

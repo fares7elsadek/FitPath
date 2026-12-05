@@ -1,16 +1,16 @@
-
-from datetime import datetime,UTC
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    String,
-    DateTime,
     Boolean,
-    Integer,
-    UniqueConstraint,
+    DateTime,
     Index,
+    Integer,
+    String,
+    UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,30 +32,11 @@ class UserModel(Base):
         default=uuid4,
     )
 
-    firstname: Mapped[str] = mapped_column(
-        String(50),
-        nullable=False,
-    )
-
-    lastname: Mapped[str] = mapped_column(
-        String(50),
-        nullable=False,
-    )
-
-    email: Mapped[str] = mapped_column(
-        String(254),
-        nullable=False,
-    )
-
-    username: Mapped[str] = mapped_column(
-        String(30),
-        nullable=False,
-    )
-
-    password_hash: Mapped[str] = mapped_column(
-        String(255),
-        nullable=False,
-    )
+    firstname: Mapped[str] = mapped_column(String(50), nullable=False)
+    lastname: Mapped[str] = mapped_column(String(50), nullable=False)
+    email: Mapped[str] = mapped_column(CITEXT(), nullable=False)
+    username: Mapped[str] = mapped_column(String(30), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
@@ -77,6 +58,11 @@ class UserModel(Base):
     )
 
     last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )

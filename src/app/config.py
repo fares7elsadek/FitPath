@@ -1,10 +1,12 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import SecretStr, PostgresDsn, EmailStr, field_validator
-from typing import Literal
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+
+from pydantic import EmailStr, PostgresDsn, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -15,6 +17,7 @@ class Settings(BaseSettings):
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     database_url: PostgresDsn
+    test_database_url: PostgresDsn | None = None
     db_echo: bool = False
     jwt_secret: SecretStr
     jwt_algorithm: Literal["HS256"] = "HS256"
@@ -24,6 +27,9 @@ class Settings(BaseSettings):
     login_lockout_minutes: int = 15
     seed_user_email: EmailStr | None = None
     seed_user_password: SecretStr | None = None
+    seed_user_username: str = "admin"
+    seed_user_firstname: str = "Admin"
+    seed_user_lastname: str = "User"
     cors_origins: list[str] = []
     log_level: str = "INFO"
     log_json: bool = False
@@ -38,6 +44,6 @@ class Settings(BaseSettings):
         return v
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]

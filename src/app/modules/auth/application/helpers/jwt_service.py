@@ -1,80 +1,149 @@
-from uuid import UUID
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
 import jwt
-from app.config import Settings
-from datetime import timedelta, datetime, UTC
-from app.shared.domain.exceptions import UnauthorizedException
 from jwt.exceptions import InvalidTokenError
+
+from app.config import Settings
+from app.shared.domain.clock import Clock, SystemClock
+from app.shared.domain.current_user import CurrentUser
+from app.shared.domain.exceptions import UnauthorizedException
+
+
+@dataclass(frozen=True, slots=True)
+class IssuedToken:
+    token: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RefreshTokenClaims:
+    token_id: UUID
+    user_id: UUID
+    family_id: UUID
 
 
 class JwtService:
-
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, clock: Clock | None = None) -> None:
         self.settings = settings
+        self.clock: Clock = clock or SystemClock()
 
-    def create_access_token(self, userId: UUID, username: str, email: str) -> str:
-        to_encode = {
-            "sub": str(userId),
-            "userId": str(userId),
+    def create_access_token(
+        self,
+        user_id: UUID,
+        username: str,
+        email: str,
+    ) -> IssuedToken:
+        now = self.clock.now()
+        exp = now + timedelta(minutes=self.settings.access_token_ttl_minutes)
+        payload: dict[str, Any] = {
+            "sub": str(user_id),
             "username": username,
             "email": email,
             "type": "access",
+            "iat": int(now.timestamp()),
+            "exp": int(exp.timestamp()),
+            "jti": str(uuid4()),
         }
-
-        exp_in_minutes = self.settings.access_token_ttl_minutes
-
-        exp = datetime.now(tz=UTC) + timedelta(minutes=exp_in_minutes)
-
-        to_encode.update({"exp": exp})
-        encoded_jwt = jwt.encode(
-            to_encode,
+        encoded = jwt.encode(
+            payload,
             self.settings.jwt_secret.get_secret_value(),
             algorithm=self.settings.jwt_algorithm,
         )
+        return IssuedToken(token=encoded, expires_at=exp)
 
-        return encoded_jwt
-
-    def create_refresh_token(self, tokenId: UUID, userId: UUID, username: str, email: str) -> str:
-        to_encode = {
-            "sub": str(userId),
-            "userId": str(userId),
-            "username": username,
-            "email": email,
-            "token_id": str(tokenId),
+    def create_refresh_token(
+        self,
+        token_id: UUID,
+        family_id: UUID,
+        user_id: UUID,
+    ) -> IssuedToken:
+        now = self.clock.now()
+        exp = now + timedelta(days=self.settings.refresh_token_ttl_days)
+        payload: dict[str, Any] = {
+            "sub": str(user_id),
+            "token_id": str(token_id),
+            "family_id": str(family_id),
             "type": "refresh",
+            "iat": int(now.timestamp()),
+            "exp": int(exp.timestamp()),
+            "jti": str(token_id),
         }
-
-        exp_in_days = self.settings.refresh_token_ttl_days
-
-        exp = datetime.now(tz=UTC) + timedelta(days=exp_in_days)
-
-        to_encode.update({"exp": exp})
-        encoded_jwt = jwt.encode(
-            to_encode,
+        encoded = jwt.encode(
+            payload,
             self.settings.jwt_secret.get_secret_value(),
             algorithm=self.settings.jwt_algorithm,
         )
+        return IssuedToken(token=encoded, expires_at=exp)
 
-        return encoded_jwt
-
-    def verify(self, token: str) -> UUID:
+    def _decode(self, token: str) -> dict[str, Any]:
         try:
-            payload = jwt.decode(
+            payload: dict[str, Any] = jwt.decode(
                 token,
                 self.settings.jwt_secret.get_secret_value(),
                 algorithms=[self.settings.jwt_algorithm],
                 options={
                     "require": ["exp", "sub"],
+                    "verify_exp": False,
                 },
             )
-
-            if payload.get("type") != "refresh":
+            exp_raw = payload.get("exp")
+            if not isinstance(exp_raw, (int, float)):
                 raise UnauthorizedException()
-
-            token_id = payload.get("token_id")
-            if token_id is None:
+            if datetime.fromtimestamp(exp_raw, tz=UTC) <= self.clock.now():
                 raise UnauthorizedException()
+            return payload
+        except UnauthorizedException:
+            raise
+        except (InvalidTokenError, ValueError, TypeError, KeyError, OverflowError) as exc:
+            raise UnauthorizedException() from exc
 
-            return UUID(token_id)
-
-        except (InvalidTokenError, ValueError, TypeError, KeyError):
+    def verify_access_token(self, token: str) -> CurrentUser:
+        payload = self._decode(token)
+        if payload.get("type") != "access":
             raise UnauthorizedException()
+
+        raw_user_id = payload.get("sub")
+        username = payload.get("username")
+        email = payload.get("email")
+
+        if (
+            not isinstance(raw_user_id, str)
+            or not isinstance(username, str)
+            or not isinstance(email, str)
+        ):
+            raise UnauthorizedException()
+
+        try:
+            user_id = UUID(raw_user_id)
+        except ValueError as exc:
+            raise UnauthorizedException() from exc
+
+        return CurrentUser(user_id=user_id, username=username, email=email)
+
+    def verify_refresh_token(self, token: str) -> RefreshTokenClaims:
+        payload = self._decode(token)
+        if payload.get("type") != "refresh":
+            raise UnauthorizedException()
+
+        raw_user_id = payload.get("sub")
+        raw_token_id = payload.get("token_id")
+        raw_family_id = payload.get("family_id")
+
+        if (
+            not isinstance(raw_user_id, str)
+            or not isinstance(raw_token_id, str)
+            or not isinstance(raw_family_id, str)
+        ):
+            raise UnauthorizedException()
+
+        try:
+            return RefreshTokenClaims(
+                token_id=UUID(raw_token_id),
+                user_id=UUID(raw_user_id),
+                family_id=UUID(raw_family_id),
+            )
+        except ValueError as exc:
+            raise UnauthorizedException() from exc

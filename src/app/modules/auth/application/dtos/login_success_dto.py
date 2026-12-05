@@ -1,7 +1,10 @@
 from datetime import datetime
+
 from pydantic import BaseModel
 
-from app.modules.auth.application.dtos.current_user_response_dto import CurrentUserResponse
+from app.modules.auth.application.dtos.current_user_response_dto import (
+    CurrentUserResponse,
+)
 
 
 class LoginSuccessResponse(BaseModel):

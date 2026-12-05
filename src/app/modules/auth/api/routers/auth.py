@@ -1,32 +1,40 @@
-from fastapi import APIRouter, Depends, status, Response, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends
+
+from app.dependencies import get_current_user
 from app.modules.auth.api.schemas.auth_requests import (
-    LoginRequest
+    LoginRequest,
+    LogoutRequest,
+    RefreshTokenRequest,
 )
 from app.modules.auth.api.schemas.auth_responses import (
-    LoginSuccessResponse,
     CurrentUserResponse,
-    RefreshTokenSuccessResponse,
+    LoginSuccessResponse,
     LogoutSuccessResponse,
+    RefreshTokenSuccessResponse,
 )
-from app.modules.auth.application.use_cases.login_use_case import UserLogin
-from app.modules.auth.application.use_cases.logout_use_case import UserLogout
-from app.modules.auth.application.use_cases.refresh_token_use_case import RefreshTokenAction
-from app.modules.auth.application.use_cases.get_current_user_usecase import CurrentUserAction
-from app.shared.domain.exceptions import ForbiddenException
-from app.dependencies import get_current_user,CurrentUser
-
 from app.modules.auth.application.dependencies.application_dependencies import (
     get_current_user_usecase,
     get_login_usecase,
     get_logout_usecase,
-    get_refresh_token_usecase
+    get_refresh_token_usecase,
 )
-from typing import Annotated
+from app.modules.auth.application.use_cases.get_current_user_usecase import (
+    CurrentUserAction,
+)
+from app.modules.auth.application.use_cases.login_use_case import UserLogin
+from app.modules.auth.application.use_cases.logout_use_case import UserLogout
+from app.modules.auth.application.use_cases.refresh_token_use_case import (
+    RefreshTokenAction,
+)
+from app.shared.domain.current_user import CurrentUser
 
 auth_router = APIRouter(
     prefix="/auth",
-    tags=["auth"]
+    tags=["auth"],
 )
+
 
 @auth_router.post(
     "/login",
@@ -34,24 +42,12 @@ auth_router = APIRouter(
 )
 async def login(
     request: LoginRequest,
-    response: Response,
     usecase: Annotated[UserLogin, Depends(get_login_usecase)],
-):
+) -> LoginSuccessResponse:
     result = await usecase.execute(
-        email=request.email,
+        email=str(request.email),
         password=request.password,
     )
-
-    response.set_cookie(
-        key="refresh_token",
-        value=result.refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        expires=result.refresh_token_exp,
-        path="/auth",
-    )
-
     return LoginSuccessResponse(
         user=CurrentUserResponse.model_validate(result.user),
         access_token=result.access_token,
@@ -66,41 +62,26 @@ async def login(
     response_model=RefreshTokenSuccessResponse,
 )
 async def refresh(
-    request: Request,
-    response: Response,
+    request: RefreshTokenRequest,
     usecase: Annotated[RefreshTokenAction, Depends(get_refresh_token_usecase)],
-):
-    token = request.cookies.get("refresh_token")
-    if token is None:
-        raise ForbiddenException("Refresh token does not exist.")
-    
-    result = await usecase.execute(token=token)
-
-    response.set_cookie(
-        key="refresh_token",
-        value=result.refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        expires=result.refresh_token_expires_at,
-        path="/auth",
-    )
-
-    return LoginSuccessResponse(
-        user=result.user,
+) -> RefreshTokenSuccessResponse:
+    result = await usecase.execute(token=request.refresh_token)
+    return RefreshTokenSuccessResponse(
         access_token=result.access_token,
-        access_token_expires_at=result.access_token_expires_at,
+        refresh_token=result.refresh_token,
+        access_token_expires_at=result.access_token_exp,
+        refresh_token_expires_at=result.refresh_token_exp,
     )
 
 
-@auth_router.post(
+@auth_router.get(
     "/me",
     response_model=CurrentUserResponse,
 )
 async def me(
     usecase: Annotated[CurrentUserAction, Depends(get_current_user_usecase)],
     user: Annotated[CurrentUser, Depends(get_current_user)],
-):
+) -> CurrentUserResponse:
     result = await usecase.execute(user_id=user.user_id)
     return CurrentUserResponse.model_validate(result)
 
@@ -110,18 +91,10 @@ async def me(
     response_model=LogoutSuccessResponse,
 )
 async def logout(
-    response: Response,
     usecase: Annotated[UserLogout, Depends(get_logout_usecase)],
     user: Annotated[CurrentUser, Depends(get_current_user)],
-):
-    await usecase.execute(user_id=user.user_id)
-
-    response.delete_cookie(
-        key="refresh_token",
-        path="/auth",
-        httponly=True,
-        secure=True,
-        samesite="lax",
-    )
-
+    request: Annotated[LogoutRequest | None, Body()] = None,
+) -> LogoutSuccessResponse:
+    refresh_token = request.refresh_token if request is not None else None
+    await usecase.execute(user_id=user.user_id, refresh_token=refresh_token)
     return LogoutSuccessResponse()

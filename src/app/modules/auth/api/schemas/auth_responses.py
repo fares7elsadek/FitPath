@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -18,10 +17,8 @@ class CurrentUserResponse(BaseModel):
 
 class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
-
     access_token: str
     refresh_token: str
-
     access_token_expires_at: datetime
     refresh_token_expires_at: datetime
 
@@ -32,10 +29,6 @@ class LoginSuccessResponse(TokenResponse):
 
 class RefreshTokenSuccessResponse(TokenResponse):
     pass
-
-
-class CurrentUserSuccessResponse(BaseModel):
-    user: CurrentUserResponse
 
 
 class LogoutSuccessResponse(BaseModel):
