@@ -2,7 +2,20 @@
 
 AI-powered personal hiring assistant backend built with FastAPI, async SQLAlchemy 2, PostgreSQL + `pgvector`, and Clean Architecture modules.
 
-## Quick Start
+## Quick Start (Docker Compose)
+
+```bash
+# 1. Configure environment
+cp .env.example .env
+
+# 2. Build and start PostgreSQL + pgvector and the FastAPI app
+#    (automatically runs Alembic migrations and seeds the predefined user)
+docker compose -f docker/docker-compose.yaml up --build
+```
+
+The API will be available at `http://localhost:8000` (Swagger UI at `http://localhost:8000/docs`).
+
+## Local Development (without Docker for API)
 
 ```bash
 # 1. Start PostgreSQL + pgvector
