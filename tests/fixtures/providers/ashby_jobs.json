@@ -1,0 +1,32 @@
+{
+  "jobs": [
+    {
+      "id": "ashby-job-001",
+      "title": "Senior AI Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ashby-job-001",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/ashby-job-001/application",
+      "location": "San Francisco, CA",
+      "secondaryLocations": [
+        { "location": "Remote - US" }
+      ],
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "employmentType": "FullTime",
+      "department": "Applied AI",
+      "descriptionHtml": "<p>Build RAG pipelines with pgvector.</p>",
+      "descriptionPlain": "Build RAG pipelines with pgvector.",
+      "publishedAt": "2026-12-20T08:00:00Z",
+      "compensation": {
+        "summaryComponents": [
+          {
+            "compensationType": "Salary",
+            "interval": "1Y",
+            "currencyCode": "USD",
+            "minValue": 180000,
+            "maxValue": 220000
+          }
+        ]
+      }
+    }
+  ]
+}

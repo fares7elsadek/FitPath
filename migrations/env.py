@@ -5,13 +5,11 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.schema import SchemaItem
 
 from app.config import Settings, get_settings
-from app.modules.auth.infrastructure.models.refreshtoken_model import (  # noqa: F401
-    RefreshTokenModel,
-)
-from app.modules.auth.infrastructure.models.user_model import UserModel  # noqa: F401
 from app.shared.infrastructure.database import Base
+import app.shared.infrastructure.models  # noqa: F401
 
 config = context.config
 
@@ -27,6 +25,18 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def include_object(
+    obj: SchemaItem,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: SchemaItem | None,
+) -> bool:
+    """Ignore Procrastinate-managed tables/indexes during Alembic autogenerate."""
+    _ = obj, type_, reflected, compare_to
+    return not (name and name.startswith("procrastinate_"))
+
+
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
@@ -36,6 +46,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         compare_server_default=True,
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -48,6 +59,7 @@ def do_run_migrations(connection: Connection) -> None:
         target_metadata=target_metadata,
         compare_type=True,
         compare_server_default=True,
+        include_object=include_object,
     )
 
     with context.begin_transaction():

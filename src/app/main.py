@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import (
 
 from app.config import Settings, get_settings
 from app.modules.auth.api.routers.auth import auth_router
+from app.modules.companies.api.routers.companies import companies_router
+from app.modules.sources.api.routers.sources import sources_router
+import app.modules.sources.infrastructure.providers  # noqa: F401
 from app.shared.api.exception_handlers import (
     app_exception_handler,
     unhandled_exception_handler,
@@ -22,6 +25,11 @@ from app.shared.api.middleware import RequestIDMiddleware
 from app.shared.domain.clock import Clock, SystemClock
 from app.shared.domain.exceptions import AppException
 from app.shared.infrastructure.logging import configure_logging
+import app.shared.infrastructure.models  # noqa: F401
+from app.shared.infrastructure.worker import (
+    create_outbound_http_client,
+    create_procrastinate_app,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,13 +60,21 @@ def create_app(
             class_=AsyncSession,
             expire_on_commit=False,
         )
-        logger.info("Application startup completed.")
-        try:
-            yield
-        finally:
-            logger.info("Application shutdown started.")
-            await engine.dispose()
-            logger.info("Application shutdown completed.")
+        http_client = create_outbound_http_client(app_settings)
+        application.state.http_client = http_client
+
+        procrastinate_app = create_procrastinate_app(settings=app_settings)
+        application.state.procrastinate_app = procrastinate_app
+
+        async with procrastinate_app.open_async():
+            logger.info("Application startup completed.")
+            try:
+                yield
+            finally:
+                logger.info("Application shutdown started.")
+                await http_client.aclose()
+                await engine.dispose()
+                logger.info("Application shutdown completed.")
 
     application = FastAPI(
         title=app_settings.app_name,
@@ -67,6 +83,7 @@ def create_app(
     )
     application.state.settings = app_settings
     application.state.clock = app_clock
+    application.state.http_client = create_outbound_http_client(app_settings)
 
     application.add_middleware(RequestIDMiddleware)
     application.add_middleware(
@@ -81,6 +98,8 @@ def create_app(
     application.add_exception_handler(Exception, unhandled_exception_handler)
 
     application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(companies_router, prefix="/api/v1")
+    application.include_router(sources_router, prefix="/api/v1")
 
     @application.get("/health", tags=["Health"])
     async def health() -> dict[str, str]:
@@ -110,6 +129,3 @@ def create_app(
         return JSONResponse(status_code=200, content={"status": "ready"})
 
     return application
-
-
-app = create_app()

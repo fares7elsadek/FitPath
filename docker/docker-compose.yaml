@@ -23,6 +23,24 @@ services:
     networks:
       - fitpath-network
 
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: fitpath-worker
+    restart: unless-stopped
+    entrypoint: []
+    command: ["fitpath", "worker"]
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://admin:password@postgres:5432/fitpath
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - fitpath-network
+
   postgres:
     image: pgvector/pgvector:pg17
     container_name: fitpath-postgres

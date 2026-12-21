@@ -25,7 +25,7 @@ docker compose -f docker/docker-compose.yaml up -d postgres
 cp .env.example .env
 
 # 3. Run database migrations
-uv run alembic upgrade head
+uv run alembic upgrade heads
 
 # 4. Seed the single predefined user account
 uv run fitpath seed-user

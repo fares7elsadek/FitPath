@@ -47,7 +47,7 @@ async def pg_engine() -> AsyncIterator[AsyncEngine]:
 
 def _upgrade_head(cfg: Config, connection: object) -> None:
     cfg.attributes["connection"] = connection
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
 
 
 @pytest.fixture

@@ -36,12 +36,34 @@ class Settings(BaseSettings):
     app_name: str = "fitpath"
     app_version: str = "v1.0"
 
+    # Outbound HTTP & rate limiting
+    http_timeout_seconds: float = 20.0
+    http_max_retries: int = 3
+    http_rate_limit_per_second: float = 2.0
+    http_user_agent: str = "FitPathBot/0.1 (+https://github.com/fares7elsadek/FitPath)"
+
+    # Job source scanner & worker
+    scanner_default_interval_minutes: int = 360
+    scanner_min_interval_minutes: int = 15
+    scanner_max_consecutive_failures: int = 5
+    scanner_max_backoff_minutes: int = 10080  # 7 days
+    scanner_anomaly_min_previous_count: int = 10
+    scanner_anomaly_drop_ratio: float = 0.30
+    worker_concurrency: int = 4
+
     @field_validator("jwt_secret")
     @classmethod
     def _strong_secret(cls, v: SecretStr) -> SecretStr:
         if len(v.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
         return v
+
+    def psycopg_database_url(self) -> str:
+        """Return a libpq/psycopg-compatible PostgreSQL DSN (without +asyncpg)."""
+        raw = self.database_url.unicode_string()
+        if raw.startswith("postgresql+asyncpg://"):
+            return "postgresql://" + raw.removeprefix("postgresql+asyncpg://")
+        return raw
 
 
 @lru_cache
