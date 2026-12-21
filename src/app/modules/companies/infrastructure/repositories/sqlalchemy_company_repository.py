@@ -30,6 +30,7 @@ class SqlAlchemyCompanyRepository:
             normalized_name=company.normalized_name,
             website_domain=company.website_domain,
             careers_url=company.careers_url,
+            logo_url=company.logo_url,
             notes=company.notes,
             created_at=company.created_at,
             updated_at=company.updated_at,
@@ -98,6 +99,7 @@ class SqlAlchemyCompanyRepository:
         model.normalized_name = company.normalized_name
         model.website_domain = company.website_domain
         model.careers_url = company.careers_url
+        model.logo_url = company.logo_url
         model.notes = company.notes
         model.updated_at = datetime.now(UTC)
 

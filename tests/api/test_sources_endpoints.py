@@ -9,6 +9,7 @@ from app.main import create_app
 from app.modules.auth.application.helpers.jwt_service import JwtService
 from app.modules.auth.domain.entities.user_entity import User
 from app.modules.companies.infrastructure.dependencies.infrastructure_dependencies import (
+    get_company_logo_resolver,
     get_company_repository,
 )
 from app.modules.sources.infrastructure.dependencies.infrastructure_dependencies import (
@@ -41,8 +42,19 @@ async def sources_client(
     scan_queue = FakeScanQueue()
     uow = FakeUnitOfWork()
 
+    class _NoopLogoResolver:
+        async def resolve_logo_url(
+            self,
+            *,
+            website_domain: str | None,
+            careers_url: str | None = None,
+        ) -> str | None:
+            _ = website_domain, careers_url
+            return None
+
     app = create_app(settings=test_settings, clock=fake_clock)
     app.dependency_overrides[get_company_repository] = lambda: company_repo
+    app.dependency_overrides[get_company_logo_resolver] = lambda: _NoopLogoResolver()
     app.dependency_overrides[get_job_source_repository] = lambda: source_repo
     app.dependency_overrides[get_scan_run_repository] = lambda: run_repo
     app.dependency_overrides[get_scan_queue] = lambda: scan_queue

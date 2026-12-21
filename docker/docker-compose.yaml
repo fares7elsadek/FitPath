@@ -1,4 +1,18 @@
 services:
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    container_name: fitpath-web
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - fitpath-network
+
   api:
     build:
       context: ..

@@ -12,3 +12,6 @@ tests
 docker/docker-compose.yaml
 *.md
 !README.md
+**/node_modules
+frontend/dist
+frontend/coverage

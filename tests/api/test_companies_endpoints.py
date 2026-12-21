@@ -15,6 +15,7 @@ from app.modules.companies.domain.entities.company_entity import (
     normalize_company_name,
 )
 from app.modules.companies.infrastructure.dependencies.infrastructure_dependencies import (
+    get_company_logo_resolver,
     get_company_repository,
 )
 from app.shared.domain.exceptions import NotFoundException
@@ -106,8 +107,20 @@ async def companies_client(
 ) -> AsyncIterator[tuple[httpx.AsyncClient, dict[str, str]]]:
     repo = FakeCompanyRepository()
     uow = FakeUnitOfWork()
+
+    class _FakeLogoResolver:
+        async def resolve_logo_url(
+            self,
+            *,
+            website_domain: str | None,
+            careers_url: str | None = None,
+        ) -> str | None:
+            _ = careers_url
+            return f"https://{website_domain}/apple-touch-icon.png" if website_domain else None
+
     app = create_app(settings=test_settings, clock=fake_clock)
     app.dependency_overrides[get_company_repository] = lambda: repo
+    app.dependency_overrides[get_company_logo_resolver] = lambda: _FakeLogoResolver()
     app.dependency_overrides[get_uow] = lambda: uow
 
     access = jwt_service.create_access_token(
@@ -150,6 +163,7 @@ async def test_companies_crud_and_aliases(
     company = create_res.json()
     assert company["normalized_name"] == "stripe"
     assert company["website_domain"] == "stripe.com"
+    assert company["logo_url"] == "https://stripe.com/apple-touch-icon.png"
     cid = company["id"]
 
     # Duplicate normalized name -> 409

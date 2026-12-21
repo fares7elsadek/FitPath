@@ -1,0 +1,400 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowUpRight, Building2, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { useForm } from "react-hook-form";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { z } from "zod";
+
+import {
+  useCompaniesQuery,
+  useCreateCompanyMutation,
+  useDeleteCompanyMutation,
+} from "@/api/queries/companies";
+import type { Company } from "@/api/types";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { EmptyState } from "@/components/common/EmptyState";
+import { PageHeader } from "@/components/common/PageHeader";
+import { PaginationBar } from "@/components/common/PaginationBar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { toUiError } from "@/lib/errors";
+import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+
+const createCompanySchema = z.object({
+  name: z.string().trim().min(1, "Company name is required.").max(200),
+  website_domain: z.string().trim().max(255).optional(),
+  careers_url: z.string().trim().optional(),
+  logo_url: z.string().trim().max(2048).optional(),
+  notes: z.string().optional(),
+});
+
+type CreateCompanyForm = z.infer<typeof createCompanySchema>;
+
+export function CompaniesPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Number(searchParams.get("page") || "1") || 1);
+  const urlQuery = searchParams.get("q") || "";
+
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Company | null>(null);
+
+  // Sync debounced search input -> URL search params
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (searchInput.trim() !== urlQuery) {
+        const next = new URLSearchParams(searchParams);
+        if (searchInput.trim()) {
+          next.set("q", searchInput.trim());
+        } else {
+          next.delete("q");
+        }
+        next.set("page", "1");
+        setSearchParams(next, { replace: true });
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, urlQuery, searchParams, setSearchParams]);
+
+  const companiesQuery = useCompaniesQuery({ page, size: 20, q: urlQuery });
+  const createCompany = useCreateCompanyMutation();
+  const deleteCompany = useDeleteCompanyMutation();
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateCompanyForm>({
+    resolver: zodResolver(createCompanySchema),
+    defaultValues: { name: "", website_domain: "", careers_url: "", logo_url: "", notes: "" },
+  });
+
+  function handlePageChange(nextPage: number) {
+    const next = new URLSearchParams(searchParams);
+    next.set("page", String(nextPage));
+    setSearchParams(next);
+  }
+
+  async function onCreateSubmit(values: CreateCompanyForm) {
+    try {
+      const created = await createCompany.mutateAsync({
+        name: values.name,
+        website_domain: values.website_domain || null,
+        careers_url: values.careers_url || null,
+        logo_url: values.logo_url || null,
+        notes: values.notes || null,
+      });
+      toast.success(`Created ${created.name}`);
+      reset();
+      setCreateOpen(false);
+    } catch (err) {
+      const ui = toUiError(err);
+      if (ui.status === 409) {
+        setError("name", { message: ui.message });
+      } else {
+        toast.error(ui.message);
+      }
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await deleteCompany.mutateAsync(deleteTarget.id);
+      toast.success(`Deleted ${deleteTarget.name}`);
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  function handleRowClick(event: MouseEvent<HTMLTableRowElement>, companyId: string) {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("a, button, input, select, textarea")) {
+      return;
+    }
+    navigate(`/companies/${companyId}`);
+  }
+
+  const companies = companiesQuery.data?.items ?? [];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Companies"
+        description="Track target companies, normalized domains, and aliases for future job deduplication."
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            New company
+          </Button>
+        }
+      />
+
+      <div className="flex items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search companies by name…"
+            className="pl-9"
+            aria-label="Search companies"
+          />
+        </div>
+      </div>
+
+      <Card className="overflow-hidden">
+        {companiesQuery.isLoading ? (
+          <div className="space-y-3 p-5">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : companies.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={<Building2 className="h-5 w-5" />}
+              title={urlQuery ? "No matching companies" : "No companies yet"}
+              description={
+                urlQuery
+                  ? `No companies matched "${urlQuery}".`
+                  : "Create a company manually or add a job source to auto-create one."
+              }
+              action={
+                !urlQuery ? (
+                  <Button size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    New company
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Domain</TableHead>
+                  <TableHead>Aliases</TableHead>
+                  <TableHead>Careers</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {companies.map((company) => (
+                  <TableRow
+                    key={company.id}
+                    className="cursor-pointer"
+                    onClick={(event) => handleRowClick(event, company.id)}
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <CompanyLogo name={company.name} logoUrl={company.logo_url} size="md" />
+                        <div className="flex flex-col">
+                          <Link
+                            to={`/companies/${company.id}`}
+                            className="font-medium hover:underline"
+                          >
+                            {company.name}
+                          </Link>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {company.normalized_name}
+                          </span>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {company.website_domain ?? "—"}
+                    </TableCell>
+                    <TableCell>
+                      {company.aliases && company.aliases.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {company.aliases.slice(0, 3).map((a) => (
+                            <Badge key={a.id} variant="secondary">
+                              {a.alias}
+                            </Badge>
+                          ))}
+                          {company.aliases.length > 3 ? (
+                            <Badge variant="muted">+{company.aliases.length - 3}</Badge>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {company.careers_url ? (
+                        <a
+                          href={company.careers_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          Careers
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="text-xs text-muted-foreground"
+                      title={formatAbsoluteTime(company.created_at)}
+                    >
+                      {formatRelativeTime(company.created_at)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Button asChild variant="outline" size="sm">
+                          <Link
+                            to={`/companies/${company.id}`}
+                            aria-label={`View ${company.name}`}
+                          >
+                            View
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${company.name}`}
+                          onClick={() => setDeleteTarget(company)}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
+            <PaginationBar
+              page={companiesQuery.data?.page ?? 1}
+              pages={companiesQuery.data?.pages ?? 1}
+              total={companiesQuery.data?.total ?? 0}
+              onPageChange={handlePageChange}
+            />
+          </>
+        )}
+      </Card>
+
+      {/* Create Company Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New company</DialogTitle>
+            <DialogDescription>
+              Company names and website domains are automatically normalized to avoid duplicates.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit(onCreateSubmit)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="company-name">Name</Label>
+              <Input
+                id="company-name"
+                placeholder="e.g. Stripe, Inc."
+                {...register("name")}
+              />
+              {errors.name ? (
+                <p className="text-xs text-destructive">{errors.name.message}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="company-domain">Website domain (optional)</Label>
+              <Input
+                id="company-domain"
+                placeholder="stripe.com"
+                {...register("website_domain")}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="company-careers">Careers URL (optional)</Label>
+              <Input
+                id="company-careers"
+                placeholder="https://stripe.com/jobs"
+                {...register("careers_url")}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="company-logo">Logo URL (optional)</Label>
+              <Input
+                id="company-logo"
+                placeholder="Auto-fetched from website domain if left blank"
+                {...register("logo_url")}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="company-notes">Notes (optional)</Label>
+              <Textarea
+                id="company-notes"
+                placeholder="Target team, referrals, tech stack notes…"
+                {...register("notes")}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Creating…" : "Create company"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={`Delete ${deleteTarget?.name ?? "company"}?`}
+        description="This removes the company and its aliases. Any linked job sources will remain active but become unlinked."
+        confirmLabel="Delete company"
+        destructive
+        isPending={deleteCompany.isPending}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </div>
+  );
+}

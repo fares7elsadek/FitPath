@@ -8,6 +8,7 @@ class CreateCompanyRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     website_domain: str | None = Field(default=None, max_length=255)
     careers_url: str | None = None
+    logo_url: str | None = Field(default=None, max_length=2048)
     notes: str | None = None
 
 
@@ -15,6 +16,7 @@ class UpdateCompanyRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     website_domain: str | None = Field(default=None, max_length=255)
     careers_url: str | None = None
+    logo_url: str | None = Field(default=None, max_length=2048)
     notes: str | None = None
 
 
@@ -39,6 +41,7 @@ class CompanyResponse(BaseModel):
     normalized_name: str
     website_domain: str | None
     careers_url: str | None
+    logo_url: str | None
     notes: str | None
     aliases: list[CompanyAliasResponse] = Field(default_factory=list)
     created_at: datetime

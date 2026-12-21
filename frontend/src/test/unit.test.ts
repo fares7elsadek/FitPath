@@ -1,0 +1,124 @@
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+import { getAccessToken, getRefreshToken, setRefreshToken } from "@/api/auth-storage";
+import { refreshAccessTokenOnce } from "@/api/client";
+import { toUiError } from "@/lib/errors";
+import { formatDurationMs, formatInterval } from "@/lib/format";
+import { getSourceHealth } from "@/lib/source-health";
+import { server } from "@/test/setup";
+
+describe("getSourceHealth", () => {
+  it("classifies healthy, pending, degraded, paused, and disabled sources", () => {
+    expect(
+      getSourceHealth({
+        enabled: true,
+        consecutive_failures: 0,
+        last_success_at: "2026-12-21T10:00:00Z",
+        last_error: null,
+      }).kind,
+    ).toBe("healthy");
+
+    expect(
+      getSourceHealth({
+        enabled: true,
+        consecutive_failures: 0,
+        last_success_at: null,
+        last_error: null,
+      }).kind,
+    ).toBe("pending");
+
+    expect(
+      getSourceHealth({
+        enabled: true,
+        consecutive_failures: 2,
+        last_success_at: "2026-12-21T10:00:00Z",
+        last_error: "HTTP 503",
+      }).kind,
+    ).toBe("degraded");
+
+    expect(
+      getSourceHealth({
+        enabled: false,
+        consecutive_failures: 5,
+        last_success_at: null,
+        last_error: "HTTP 503",
+      }).kind,
+    ).toBe("paused");
+
+    expect(
+      getSourceHealth({
+        enabled: false,
+        consecutive_failures: 0,
+        last_success_at: null,
+        last_error: null,
+      }).kind,
+    ).toBe("disabled");
+  });
+});
+
+describe("toUiError", () => {
+  it("normalizes AppException JSON and Retry-After headers", () => {
+    const res = new Response(null, {
+      status: 429,
+      headers: { "Retry-After": "900", "X-Request-ID": "req-abc" },
+    });
+    const err = toUiError({ error: "Account locked.", request_id: "req-abc" }, res);
+    expect(err.status).toBe(429);
+    expect(err.message).toBe("Account locked.");
+    expect(err.retryAfterSeconds).toBe(900);
+    expect(err.requestId).toBe("req-abc");
+  });
+
+  it("extracts field errors from FastAPI 422 validation payload", () => {
+    const res = new Response(null, { status: 422 });
+    const err = toUiError(
+      { detail: [{ loc: ["body", "email"], msg: "value is not a valid email" }] },
+      res,
+    );
+    expect(err.fieldErrors?.email).toBe("value is not a valid email");
+  });
+});
+
+describe("formatters", () => {
+  it("formats intervals and scan durations cleanly", () => {
+    expect(formatInterval(15)).toBe("15m");
+    expect(formatInterval(60)).toBe("1 hour");
+    expect(formatInterval(360)).toBe("6 hours");
+    expect(formatInterval(1440)).toBe("1 day");
+    expect(formatDurationMs("2026-12-21T10:00:00.000Z", "2026-12-21T10:00:00.825Z")).toBe("825ms");
+    expect(formatDurationMs("2026-12-21T10:00:00.000Z", "2026-12-21T10:00:03.500Z")).toBe("3.5s");
+  });
+});
+
+describe("refreshAccessTokenOnce", () => {
+  it("coalesces concurrent refresh attempts into a single network request", async () => {
+    let calls = 0;
+    server.use(
+      http.post("/api/v1/auth/refresh", async () => {
+        calls += 1;
+        return HttpResponse.json({
+          token_type: "bearer",
+          access_token: "fresh-access",
+          refresh_token: "rotated-refresh",
+          access_token_expires_at: "2026-12-22T01:00:00Z",
+          refresh_token_expires_at: "2027-01-05T00:00:00Z",
+        });
+      }),
+    );
+
+    setRefreshToken("old-refresh");
+    const [t1, t2, t3] = await Promise.all([
+      refreshAccessTokenOnce(),
+      refreshAccessTokenOnce(),
+      refreshAccessTokenOnce(),
+    ]);
+
+    expect(calls).toBe(1);
+    expect(t1).toBe("fresh-access");
+    expect(t2).toBe("fresh-access");
+    expect(t3).toBe("fresh-access");
+    expect(getAccessToken()).toBe("fresh-access");
+    expect(getRefreshToken()).toBe("rotated-refresh");
+  });
+});

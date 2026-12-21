@@ -32,6 +32,7 @@ class CompanyModel(Base):
     normalized_name: Mapped[str] = mapped_column(String(200), nullable=False)
     website_domain: Mapped[str | None] = mapped_column(String(255), nullable=True)
     careers_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(

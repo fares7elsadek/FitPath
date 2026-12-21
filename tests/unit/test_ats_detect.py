@@ -33,7 +33,43 @@ from app.shared.infrastructure.http_client import OutboundHttpClient
             {"board_token": "airbnb"},
         ),
         (
+            "https://job-boards.eu.greenhouse.io/navvis",
+            ProviderKind.GREENHOUSE,
+            "navvis",
+            {"board_token": "navvis"},
+        ),
+        (
+            "https://boards.eu.greenhouse.io/n26/jobs/98765",
+            ProviderKind.GREENHOUSE,
+            "n26",
+            {"board_token": "n26"},
+        ),
+        (
+            "https://job-boards.us.greenhouse.io/acme",
+            ProviderKind.GREENHOUSE,
+            "acme",
+            {"board_token": "acme"},
+        ),
+        (
+            "https://boards.eu.greenhouse.io/embed/job_board?for=celonis",
+            ProviderKind.GREENHOUSE,
+            "celonis",
+            {"board_token": "celonis"},
+        ),
+        (
+            "https://boards-api.greenhouse.io/v1/boards/navvis/jobs",
+            ProviderKind.GREENHOUSE,
+            "navvis",
+            {"board_token": "navvis"},
+        ),
+        (
             "https://jobs.lever.co/figma",
+            ProviderKind.LEVER,
+            "figma",
+            {"site": "figma", "region": "us"},
+        ),
+        (
+            "https://jobs.us.lever.co/figma",
             ProviderKind.LEVER,
             "figma",
             {"site": "figma", "region": "us"},
@@ -75,6 +111,14 @@ def test_detect_from_html_embeds() -> None:
     assert gh is not None
     assert gh.provider_kind == ProviderKind.GREENHOUSE
     assert gh.provider_key == "datadog"
+
+    gh_eu_html = (
+        '<html><body><a href="https://job-boards.eu.greenhouse.io/navvis">Careers</a></body></html>'
+    )
+    gh_eu = detect_from_html(gh_eu_html)
+    assert gh_eu is not None
+    assert gh_eu.provider_kind == ProviderKind.GREENHOUSE
+    assert gh_eu.provider_key == "navvis"
 
     ashby_html = '<html><body><iframe src="https://jobs.ashbyhq.com/vercel"></iframe></body></html>'
     ashby = detect_from_html(ashby_html)
