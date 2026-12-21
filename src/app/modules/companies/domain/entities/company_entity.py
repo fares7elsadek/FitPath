@@ -81,6 +81,7 @@ class Company(BaseModel):
     normalized_name: str = Field(min_length=1, max_length=200)
     website_domain: str | None = Field(default=None, max_length=255)
     careers_url: str | None = None
+    logo_url: str | None = None
     notes: str | None = None
     aliases: list[CompanyAlias] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

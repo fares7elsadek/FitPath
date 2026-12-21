@@ -1,0 +1,175 @@
+import { CheckCircle2, LogOut, Monitor, Moon, Server, Sun, XCircle } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+
+import { useLivenessQuery, useReadinessQuery } from "@/api/queries/health";
+import { PageHeader } from "@/components/common/PageHeader";
+import { useTheme, type Theme } from "@/components/common/ThemeProvider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { useAuth } from "@/features/auth/AuthContext";
+
+const THEME_OPTIONS: Array<{ value: Theme; label: string; icon: typeof Moon }> = [
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "system", label: "System", icon: Monitor },
+];
+
+export function SettingsPage() {
+  const { user, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const liveness = useLivenessQuery();
+  const readiness = useReadinessQuery();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleLogout(allDevices: boolean) {
+    setSigningOut(true);
+    try {
+      await logout({ allDevices });
+      toast.success(allDevices ? "Signed out of all sessions" : "Signed out");
+      navigate("/login", { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        description="Account profile, session management, appearance, and backend health."
+      />
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Account</CardTitle>
+            <CardDescription>Loaded from your authenticated profile (`/api/v1/auth/me`).</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex justify-between gap-4 border-b border-border pb-2">
+              <span className="text-muted-foreground">Name</span>
+              <span className="font-medium">
+                {user ? `${user.firstname} ${user.lastname}` : "—"}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 border-b border-border pb-2">
+              <span className="text-muted-foreground">Username</span>
+              <span className="font-mono text-xs">{user?.username ?? "—"}</span>
+            </div>
+            <div className="flex justify-between gap-4 border-b border-border pb-2">
+              <span className="text-muted-foreground">Email</span>
+              <span className="font-medium">{user?.email ?? "—"}</span>
+            </div>
+            <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">User ID</span>
+              <span className="font-mono text-xs text-muted-foreground">{user?.id ?? "—"}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Appearance</CardTitle>
+            <CardDescription>Choose your preferred dashboard color theme.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-3 gap-2">
+              {THEME_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = theme === opt.value;
+                return (
+                  <Button
+                    key={opt.value}
+                    variant={active ? "default" : "outline"}
+                    onClick={() => setTheme(opt.value)}
+                    className="justify-center"
+                  >
+                    <Icon className="h-4 w-4" />
+                    {opt.label}
+                  </Button>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Sessions</CardTitle>
+            <CardDescription>
+              Revoke the current device's token family or sign out everywhere.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={signingOut}
+              onClick={() => void handleLogout(false)}
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out this device
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={signingOut}
+              onClick={() => void handleLogout(true)}
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out all devices
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Server className="h-4 w-4 text-muted-foreground" />
+              Backend Health
+            </CardTitle>
+            <CardDescription>Live liveness (`/health`) and PostgreSQL + pgvector readiness (`/ready`).</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">API Liveness</span>
+              {liveness.data?.status === "healthy" ? (
+                <Badge variant="success">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Healthy
+                </Badge>
+              ) : (
+                <Badge variant="danger">
+                  <XCircle className="h-3 w-3" />
+                  Unavailable
+                </Badge>
+              )}
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Database & pgvector</span>
+              {readiness.data?.ok ? (
+                <Badge variant="success">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Ready
+                </Badge>
+              ) : (
+                <Badge variant="danger">
+                  <XCircle className="h-3 w-3" />
+                  {readiness.data?.detail ?? "Unready"}
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

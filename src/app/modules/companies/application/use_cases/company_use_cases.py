@@ -7,6 +7,7 @@ from app.modules.companies.domain.entities.company_entity import (
     normalize_domain,
 )
 from app.modules.companies.domain.repository.company_repository import CompanyRepository
+from app.modules.companies.infrastructure.logo_resolver import CompanyLogoResolver
 from app.shared.domain.clock import Clock, SystemClock
 from app.shared.domain.exceptions import (
     DuplicateException,
@@ -23,10 +24,28 @@ class CompanyService:
         company_repo: CompanyRepository,
         uow: UnitOfWork,
         clock: Clock | None = None,
+        logo_resolver: CompanyLogoResolver | None = None,
     ) -> None:
         self.company_repo = company_repo
         self.uow = uow
         self.clock: Clock = clock or SystemClock()
+        self.logo_resolver = logo_resolver
+
+    async def _resolve_logo(
+        self,
+        *,
+        explicit_logo_url: str | None,
+        website_domain: str | None,
+        careers_url: str | None,
+    ) -> str | None:
+        if explicit_logo_url and explicit_logo_url.strip():
+            return explicit_logo_url.strip()
+        if self.logo_resolver is None:
+            return None
+        return await self.logo_resolver.resolve_logo_url(
+            website_domain=website_domain,
+            careers_url=careers_url,
+        )
 
     async def create_company(
         self,
@@ -34,6 +53,7 @@ class CompanyService:
         name: str,
         website_domain: str | None = None,
         careers_url: str | None = None,
+        logo_url: str | None = None,
         notes: str | None = None,
     ) -> Company:
         normalized = normalize_company_name(name)
@@ -50,12 +70,20 @@ class CompanyService:
         ):
             raise DuplicateException("company domain", norm_domain)
 
+        cleaned_careers = careers_url.strip() if careers_url else None
+        resolved_logo = await self._resolve_logo(
+            explicit_logo_url=logo_url,
+            website_domain=norm_domain,
+            careers_url=cleaned_careers,
+        )
+
         now = self.clock.now()
         company = Company(
             name=name.strip(),
             normalized_name=normalized,
             website_domain=norm_domain,
-            careers_url=careers_url.strip() if careers_url else None,
+            careers_url=cleaned_careers,
+            logo_url=resolved_logo,
             notes=notes,
             created_at=now,
             updated_at=now,
@@ -83,11 +111,19 @@ class CompanyService:
         if by_alias is not None:
             return by_alias
 
+        cleaned_careers = careers_url.strip() if careers_url else None
+        resolved_logo = await self._resolve_logo(
+            explicit_logo_url=None,
+            website_domain=None,
+            careers_url=cleaned_careers,
+        )
+
         now = self.clock.now()
         company = Company(
             name=name.strip(),
             normalized_name=normalized,
-            careers_url=careers_url.strip() if careers_url else None,
+            careers_url=cleaned_careers,
+            logo_url=resolved_logo,
             created_at=now,
             updated_at=now,
         )
@@ -114,11 +150,13 @@ class CompanyService:
         name: str | None = None,
         website_domain: str | None = None,
         careers_url: str | None = None,
+        logo_url: str | None = None,
         notes: str | None = None,
         fields_set: set[str] | None = None,
     ) -> Company:
         company = await self.get_company(company_id)
         provided = fields_set if fields_set is not None else set()
+        domain_changed = False
 
         if name is not None:
             normalized = normalize_company_name(name)
@@ -136,10 +174,20 @@ class CompanyService:
                 existing_dom = await self.company_repo.get_by_domain(norm_domain)
                 if existing_dom is not None and existing_dom.id != company.id:
                     raise DuplicateException("company domain", norm_domain)
+            domain_changed = norm_domain != company.website_domain
             company.website_domain = norm_domain
 
         if "careers_url" in provided or careers_url is not None:
             company.careers_url = careers_url.strip() if careers_url else None
+
+        if "logo_url" in provided:
+            company.logo_url = logo_url.strip() if logo_url and logo_url.strip() else None
+        elif domain_changed and not company.logo_url:
+            company.logo_url = await self._resolve_logo(
+                explicit_logo_url=None,
+                website_domain=company.website_domain,
+                careers_url=company.careers_url,
+            )
 
         if "notes" in provided or notes is not None:
             company.notes = notes

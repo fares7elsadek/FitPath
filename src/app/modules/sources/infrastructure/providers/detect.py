@@ -8,13 +8,13 @@ from selectolax.lexbor import LexborHTMLParser
 from app.modules.sources.domain.entities.source_entity import ProviderKind
 from app.shared.infrastructure.http_client import OutboundHttpClient
 
-_GH_HOSTS = frozenset({"boards.greenhouse.io", "job-boards.greenhouse.io"})
-_LEVER_US_HOSTS = frozenset({"jobs.lever.co"})
+_GH_HOST_RE = re.compile(r"^(?:job-)?boards(?:\.[a-z]{2,4})?\.greenhouse\.io$")
+_LEVER_US_HOSTS = frozenset({"jobs.lever.co", "jobs.us.lever.co"})
 _LEVER_EU_HOSTS = frozenset({"jobs.eu.lever.co"})
-_ASHBY_HOSTS = frozenset({"jobs.ashbyhq.com"})
+_ASHBY_HOST_RE = re.compile(r"^jobs(?:\.[a-z]{2,4})?\.ashbyhq\.com$")
 
 _EMBED_GH_RE = re.compile(
-    r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board(?:[/.]js)?\?[^\"'\s]*for=|([a-zA-Z0-9._-]+))",
+    r"(?:job-)?boards(?:\.[a-z]{2,4})?\.greenhouse\.io/([a-zA-Z0-9._-]+)",
     re.IGNORECASE,
 )
 _EMBED_GH_FOR_RE = re.compile(
@@ -22,11 +22,11 @@ _EMBED_GH_FOR_RE = re.compile(
     re.IGNORECASE,
 )
 _EMBED_LEVER_RE = re.compile(
-    r"jobs\.(eu\.)?lever\.co/([a-zA-Z0-9._-]+)",
+    r"jobs\.(?:(eu|us)\.)?lever\.co/([a-zA-Z0-9._-]+)",
     re.IGNORECASE,
 )
 _EMBED_ASHBY_RE = re.compile(
-    r"jobs\.ashbyhq\.com/([a-zA-Z0-9._-]+)",
+    r"jobs(?:\.[a-z]{2,4})?\.ashbyhq\.com/([a-zA-Z0-9._-]+)",
     re.IGNORECASE,
 )
 
@@ -52,7 +52,7 @@ def detect_from_url_only(url: str) -> DetectedSource | None:
     host = (parsed.hostname or "").lower()
     segments = [seg for seg in parsed.path.split("/") if seg]
 
-    if host in _GH_HOSTS:
+    if _GH_HOST_RE.match(host):
         if segments and segments[0].lower() == "embed":
             qs = parse_qs(parsed.query)
             qs_for = qs.get("for")
@@ -75,6 +75,22 @@ def detect_from_url_only(url: str) -> DetectedSource | None:
                 confidence="direct_url",
             )
 
+    if (
+        host == "boards-api.greenhouse.io"
+        and len(segments) >= 3
+        and segments[0].lower() == "v1"
+        and segments[1].lower() == "boards"
+        and segments[2].lower() not in _IGNORED_SEGMENTS
+    ):
+        token = segments[2]
+        return DetectedSource(
+            provider_kind=ProviderKind.GREENHOUSE,
+            provider_key=token.lower(),
+            config={"board_token": token},
+            suggested_name=_humanize_slug(token),
+            confidence="direct_url",
+        )
+
     if host in _LEVER_US_HOSTS and segments and segments[0].lower() not in _IGNORED_SEGMENTS:
         site = segments[0]
         return DetectedSource(
@@ -95,7 +111,7 @@ def detect_from_url_only(url: str) -> DetectedSource | None:
             confidence="direct_url",
         )
 
-    if host in _ASHBY_HOSTS and segments and segments[0].lower() not in _IGNORED_SEGMENTS:
+    if _ASHBY_HOST_RE.match(host) and segments and segments[0].lower() not in _IGNORED_SEGMENTS:
         board = segments[0]
         return DetectedSource(
             provider_kind=ProviderKind.ASHBY,
@@ -129,7 +145,7 @@ def detect_from_html(html_content: str) -> DetectedSource | None:
             confidence="html_embed",
         )
 
-    if match := _EMBED_GH_RE.search(blob):
+    for match in _EMBED_GH_RE.finditer(blob):
         token = match.group(1)
         if token and token.lower() not in _IGNORED_SEGMENTS:
             return DetectedSource(
@@ -140,8 +156,8 @@ def detect_from_html(html_content: str) -> DetectedSource | None:
                 confidence="html_embed",
             )
 
-    if match := _EMBED_LEVER_RE.search(blob):
-        is_eu = bool(match.group(1))
+    for match in _EMBED_LEVER_RE.finditer(blob):
+        is_eu = (match.group(1) or "").lower() == "eu"
         site = match.group(2)
         if site.lower() not in _IGNORED_SEGMENTS:
             region = "eu" if is_eu else "us"
@@ -153,7 +169,7 @@ def detect_from_html(html_content: str) -> DetectedSource | None:
                 confidence="html_embed",
             )
 
-    if match := _EMBED_ASHBY_RE.search(blob):
+    for match in _EMBED_ASHBY_RE.finditer(blob):
         board = match.group(1)
         if board.lower() not in _IGNORED_SEGMENTS:
             return DetectedSource(

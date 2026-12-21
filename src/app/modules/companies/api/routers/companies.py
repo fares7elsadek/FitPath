@@ -37,6 +37,7 @@ async def create_company(
         name=request.name,
         website_domain=request.website_domain,
         careers_url=request.careers_url,
+        logo_url=request.logo_url,
         notes=request.notes,
     )
     return CompanyResponse.model_validate(created)
@@ -88,6 +89,7 @@ async def update_company(
         name=request.name,
         website_domain=request.website_domain,
         careers_url=request.careers_url,
+        logo_url=request.logo_url,
         notes=request.notes,
         fields_set=set(request.model_fields_set),
     )
