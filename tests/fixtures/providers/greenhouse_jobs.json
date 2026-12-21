@@ -1,0 +1,33 @@
+{
+  "jobs": [
+    {
+      "id": 4012345,
+      "title": "Senior Backend Engineer",
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/4012345",
+      "location": {
+        "name": "Remote - Europe"
+      },
+      "content": "&lt;div&gt;&lt;h3&gt;About the role&lt;/h3&gt;&lt;p&gt;Build scalable Python &amp; PostgreSQL services.&lt;/p&gt;&lt;/div&gt;",
+      "updated_at": "2026-12-18T10:30:00Z",
+      "first_published": "2026-12-15T09:00:00Z",
+      "requisition_id": "REQ-2026-01",
+      "departments": [
+        {
+          "id": 10,
+          "name": "Engineering"
+        }
+      ]
+    },
+    {
+      "id": 4012346,
+      "title": "Staff Platform Engineer",
+      "absolute_url": "https://boards.greenhouse.io/acme/jobs/4012346",
+      "location": {
+        "name": "Berlin, Germany (Hybrid)"
+      },
+      "content": "<p>Own Kubernetes and observability.</p>",
+      "updated_at": "2026-12-19T12:00:00Z",
+      "departments": []
+    }
+  ]
+}

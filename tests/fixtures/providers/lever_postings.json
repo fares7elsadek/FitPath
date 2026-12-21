@@ -1,0 +1,31 @@
+[
+  {
+    "id": "a1b2c3d4-1111-2222-3333-444455556666",
+    "text": "Backend Software Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/a1b2c3d4-1111-2222-3333-444455556666",
+    "applyUrl": "https://jobs.lever.co/acme/a1b2c3d4-1111-2222-3333-444455556666/apply",
+    "workplaceType": "remote",
+    "categories": {
+      "location": "London, UK",
+      "allLocations": ["London, UK", "Remote - EU"],
+      "commitment": "Full-time",
+      "department": "Engineering",
+      "team": "Core API"
+    },
+    "descriptionPlain": "Join our Core API team.",
+    "lists": [
+      {
+        "text": "Requirements",
+        "content": "<li>5+ years Python</li><li>PostgreSQL</li>"
+      }
+    ],
+    "additionalPlain": "Great benefits.",
+    "salaryRange": {
+      "min": 90000,
+      "max": 120000,
+      "currency": "GBP",
+      "interval": "per-year-salary"
+    },
+    "createdAt": 1766000000000
+  }
+]

@@ -3,6 +3,7 @@ import asyncio
 from datetime import UTC, datetime
 import logging
 import sys
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -15,7 +16,26 @@ from app.modules.auth.infrastructure.repositories.sqlalchemy_refreshtoken_reposi
 from app.modules.auth.infrastructure.repositories.sqlalchemy_user_repository import (
     SqlAlchemyUserRepository,
 )
+from app.modules.sources.application.use_cases.scan_source_use_case import (
+    ScanSourceUseCase,
+)
+import app.modules.sources.infrastructure.providers  # noqa: F401
+from app.modules.sources.infrastructure.repositories.sqlalchemy_scan_run_repository import (
+    SqlAlchemyScanRunRepository,
+)
+from app.modules.sources.infrastructure.repositories.sqlalchemy_source_repository import (
+    SqlAlchemyJobSourceRepository,
+)
+from app.shared.domain.clock import SystemClock
 from app.shared.infrastructure.logging import configure_logging
+from app.shared.infrastructure.uow import SqlAlchemyUnitOfWork
+from app.shared.infrastructure.worker import (
+    WorkerRuntime,
+    configure_windows_event_loop,
+    create_outbound_http_client,
+    create_procrastinate_app,
+    set_worker_runtime,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +115,67 @@ async def _run_seed_user(reset_password: bool) -> int:
         await engine.dispose()
 
 
+async def _run_scan_source(source_id: UUID, force: bool) -> int:
+    settings = get_settings()
+    configure_logging(level=settings.log_level, json_logs=settings.log_json)
+    engine = create_async_engine(settings.database_url.unicode_string(), pool_pre_ping=True)
+    sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    http_client = create_outbound_http_client(settings)
+    try:
+        async with sessionmaker() as session:
+            usecase = ScanSourceUseCase(
+                source_repo=SqlAlchemyJobSourceRepository(session=session),
+                scan_run_repo=SqlAlchemyScanRunRepository(session=session),
+                http_client=http_client,
+                uow=SqlAlchemyUnitOfWork(session=session),
+                settings=settings,
+            )
+            run = await usecase.execute(source_id, force=force)
+            if run is None:
+                print(f"scan-source: skipped (source {source_id} missing or disabled)")
+                return 1
+            print(
+                f"scan-source: status={run.status.value} seen={run.postings_seen} "
+                f"http_requests={run.http_requests}"
+            )
+            return 0 if run.status.value == "succeeded" else 1
+    finally:
+        await http_client.aclose()
+        await engine.dispose()
+
+
+async def _run_worker(concurrency: int | None) -> int:
+    settings = get_settings()
+    configure_logging(level=settings.log_level, json_logs=settings.log_json)
+    engine = create_async_engine(settings.database_url.unicode_string(), pool_pre_ping=True)
+    sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    http_client = create_outbound_http_client(settings)
+    procrastinate_app = create_procrastinate_app(settings=settings)
+
+    runtime = WorkerRuntime(
+        settings=settings,
+        sessionmaker=sessionmaker,
+        http_client=http_client,
+        procrastinate_app=procrastinate_app,
+        clock=SystemClock(),
+    )
+    set_worker_runtime(runtime)
+    try:
+        async with procrastinate_app.open_async():
+            logger.info(
+                "Starting Procrastinate worker (concurrency=%d).",
+                concurrency or settings.worker_concurrency,
+            )
+            await procrastinate_app.run_worker_async(
+                concurrency=concurrency or settings.worker_concurrency,
+            )
+        return 0
+    finally:
+        set_worker_runtime(None)
+        await http_client.aclose()
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fitpath", description="FitPath management CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -109,9 +190,36 @@ def main(argv: list[str] | None = None) -> int:
         help="Explicitly update the existing user's password and revoke all active sessions.",
     )
 
+    worker_parser = subparsers.add_parser(
+        "worker",
+        help="Run the Procrastinate background task worker and periodic scheduler.",
+    )
+    worker_parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=None,
+        help="Override worker task concurrency.",
+    )
+
+    scan_parser = subparsers.add_parser(
+        "scan-source",
+        help="Synchronously scan a single job source by UUID (for debugging/manual runs).",
+    )
+    scan_parser.add_argument("source_id", type=UUID, help="UUID of the job source to scan.")
+    scan_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Run scan even if the source is disabled.",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "seed-user":
         return asyncio.run(_run_seed_user(reset_password=args.reset_password))
+    if args.command == "scan-source":
+        return asyncio.run(_run_scan_source(source_id=args.source_id, force=args.force))
+    if args.command == "worker":
+        configure_windows_event_loop()
+        return asyncio.run(_run_worker(concurrency=args.concurrency))
     return 1
 
 
