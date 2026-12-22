@@ -1,0 +1,245 @@
+skills:
+  # Programming Languages
+  - id: python
+    label: Python
+    category: language
+    patterns: ['\bpython\b', '\bpython3\b']
+  - id: go
+    label: Go
+    category: language
+    case_sensitive: true
+    patterns:
+      - '\b[Gg][Oo][Ll][Aa][Nn][Gg]\b'
+      - '\bGo\b(?=\s*(?:[,/)&+]|developer|engineer|backend|services?|microservices?|programming|language|codebase|stack|or\b|and\b|\())'
+  - id: java
+    label: Java
+    category: language
+    patterns: ['\bjava\b(?!\s*script)']
+  - id: kotlin
+    label: Kotlin
+    category: language
+    patterns: ['\bkotlin\b']
+  - id: rust
+    label: Rust
+    category: language
+    patterns: ['\brust\b(?!\s*(?:belt|free))']
+  - id: typescript
+    label: TypeScript
+    category: language
+    patterns: ['\btypescript\b']
+  - id: javascript
+    label: JavaScript
+    category: language
+    patterns: ['\bjavascript\b', '\becmascript\b']
+  - id: csharp
+    label: C#
+    category: language
+    patterns: ['(?<!\w)c#(?=\W|$)', '\bcsharp\b']
+  - id: cpp
+    label: C++
+    category: language
+    patterns: ['(?<!\w)c\+\+(?=\W|$)', '\bcpp\b']
+  - id: c
+    label: C
+    category: language
+    case_sensitive: true
+    patterns: ['\bC\b(?=\s*(?:[/,&]|language|programming|embedded|kernel|systems?\b))']
+  - id: ruby
+    label: Ruby
+    category: language
+    patterns: ['\bruby\b']
+  - id: php
+    label: PHP
+    category: language
+    patterns: ['\bphp\b']
+  - id: scala
+    label: Scala
+    category: language
+    patterns: ['\bscala\b']
+  - id: elixir
+    label: Elixir
+    category: language
+    patterns: ['\belixir\b']
+  - id: swift
+    label: Swift
+    category: language
+    patterns: ['\bswift\b(?!\s*(?:transfer|code|payment|bic|response|action))']
+  - id: dart
+    label: Dart
+    category: language
+    patterns: ['\bdart\b']
+  - id: perl
+    label: Perl
+    category: language
+    patterns: ['\bperl\b']
+  - id: r_lang
+    label: R
+    category: language
+    case_sensitive: true
+    patterns: ['\bR\b(?=\s*(?:programming|language|studio|shiny|or\s+Python|and\s+Python))']
+
+  # Frameworks (imply their language)
+  - id: fastapi
+    label: FastAPI
+    category: framework
+    implies: [python]
+    patterns: ['\bfastapi\b', '\bfast\s+api\b']
+  - id: django
+    label: Django
+    category: framework
+    implies: [python]
+    patterns: ['\bdjango\b']
+  - id: flask
+    label: Flask
+    category: framework
+    implies: [python]
+    patterns: ['\bflask\b']
+  - id: spring
+    label: Spring / Spring Boot
+    category: framework
+    implies: [java]
+    patterns: ['\bspring\s*boot\b', '\bspring\s+framework\b']
+  - id: dotnet
+    label: .NET / ASP.NET
+    category: framework
+    implies: [csharp]
+    patterns: ['(?<!\w)\.net(?:\s*core|\s*\d+)?\b', '\basp\.net\b', '\bdotnet\b']
+  - id: ruby_on_rails
+    label: Ruby on Rails
+    category: framework
+    implies: [ruby]
+    patterns: ['\bruby\s+on\s+rails\b', '\brails\b', '\bror\b']
+  - id: laravel
+    label: Laravel
+    category: framework
+    implies: [php]
+    patterns: ['\blaravel\b']
+  - id: symfony
+    label: Symfony
+    category: framework
+    implies: [php]
+    patterns: ['\bsymfony\b']
+  - id: nodejs
+    label: Node.js
+    category: framework
+    implies: [javascript, typescript]
+    patterns: ['\bnode\.?js\b']
+  - id: nestjs
+    label: NestJS
+    category: framework
+    implies: [typescript, javascript]
+    patterns: ['\bnest\.?js\b']
+  - id: expressjs
+    label: Express.js
+    category: framework
+    implies: [javascript]
+    patterns: ['\bexpress\.?js\b']
+  - id: nextjs
+    label: Next.js
+    category: framework
+    implies: [typescript, javascript]
+    patterns: ['\bnext\.?js\b']
+  - id: react
+    label: React
+    category: framework
+    implies: [javascript, typescript]
+    patterns: ['\breact(?:\.?js)?\b(?!\s*native)']
+  - id: react_native
+    label: React Native
+    category: framework
+    implies: [javascript, typescript]
+    patterns: ['\breact\s+native\b']
+  - id: vue
+    label: Vue.js
+    category: framework
+    implies: [javascript]
+    patterns: ['\bvue(?:\.?js)?\b']
+  - id: angular
+    label: Angular
+    category: framework
+    implies: [typescript]
+    patterns: ['\bangular\b']
+  - id: phoenix
+    label: Phoenix
+    category: framework
+    implies: [elixir]
+    patterns: ['\bphoenix\s+framework\b', '\belixir[/\s]+phoenix\b']
+  - id: flutter
+    label: Flutter
+    category: framework
+    implies: [dart]
+    patterns: ['\bflutter\b']
+
+  # Databases, Cloud & Tools (captured as facts/gaps, never cause hard rejections)
+  - id: sql
+    label: SQL
+    category: database
+    patterns: ['\bsql\b']
+  - id: postgresql
+    label: PostgreSQL
+    category: database
+    patterns: ['\bpostgres(?:ql)?\b']
+  - id: mysql
+    label: MySQL
+    category: database
+    patterns: ['\bmysql\b', '\bmariadb\b']
+  - id: mongodb
+    label: MongoDB
+    category: database
+    patterns: ['\bmongodb\b', '\bmongo\b']
+  - id: redis
+    label: Redis
+    category: database
+    patterns: ['\bredis\b']
+  - id: elasticsearch
+    label: Elasticsearch
+    category: database
+    patterns: ['\belasticsearch\b', '\bopensearch\b']
+  - id: kafka
+    label: Kafka
+    category: tool
+    patterns: ['\bkafka\b']
+  - id: rabbitmq
+    label: RabbitMQ
+    category: tool
+    patterns: ['\brabbitmq\b']
+  - id: celery
+    label: Celery
+    category: tool
+    patterns: ['\bcelery\b']
+  - id: docker
+    label: Docker
+    category: tool
+    patterns: ['\bdocker\b']
+  - id: kubernetes
+    label: Kubernetes
+    category: tool
+    patterns: ['\bkubernetes\b', '\bk8s\b']
+  - id: terraform
+    label: Terraform
+    category: tool
+    patterns: ['\bterraform\b']
+  - id: aws
+    label: AWS
+    category: cloud
+    patterns: ['\baws\b', '\bamazon\s+web\s+services\b']
+  - id: gcp
+    label: GCP
+    category: cloud
+    patterns: ['\bgcp\b', '\bgoogle\s+cloud\b']
+  - id: azure
+    label: Azure
+    category: cloud
+    patterns: ['\bazure\b']
+  - id: graphql
+    label: GraphQL
+    category: tool
+    patterns: ['\bgraphql\b']
+  - id: grpc
+    label: gRPC
+    category: tool
+    patterns: ['\bgrpc\b']
+  - id: linux
+    label: Linux
+    category: tool
+    patterns: ['\blinux\b']

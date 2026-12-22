@@ -10,6 +10,9 @@ import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { CompaniesPage } from "@/features/companies/CompaniesPage";
 import { CompanyDetailPage } from "@/features/companies/CompanyDetailPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { FilterSettingsPage } from "@/features/filters/FilterSettingsPage";
+import { JobDetailPage } from "@/features/jobs/JobDetailPage";
+import { JobsPage } from "@/features/jobs/JobsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { NewSourcePage } from "@/features/sources/NewSourcePage";
 import { SourceDetailPage } from "@/features/sources/SourceDetailPage";
@@ -37,6 +40,9 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
+          <Route path="jobs" element={<JobsPage />} />
+          <Route path="jobs/:jobId" element={<JobDetailPage />} />
+          <Route path="filters" element={<FilterSettingsPage />} />
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="companies/:companyId" element={<CompanyDetailPage />} />
           <Route path="sources" element={<SourcesPage />} />

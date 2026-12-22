@@ -1,0 +1,310 @@
+# Curated mapping of common tech-hub city names (including native spellings)
+# to canonical city slug and ISO 3166-1 alpha-2 country code.
+cities:
+  # Egypt & MENA
+  cairo: { canonical: cairo, country: EG }
+  new cairo: { canonical: cairo, country: EG }
+  smart village: { canonical: cairo, country: EG }
+  maadi: { canonical: cairo, country: EG }
+  nasr city: { canonical: cairo, country: EG }
+  heliopolis: { canonical: cairo, country: EG }
+  6th of october: { canonical: giza, country: EG }
+  giza: { canonical: giza, country: EG }
+  alexandria: { canonical: alexandria, country: EG }
+  mansoura: { canonical: mansoura, country: EG }
+  dubai: { canonical: dubai, country: AE }
+  abu dhabi: { canonical: abu_dhabi, country: AE }
+  sharjah: { canonical: sharjah, country: AE }
+  riyadh: { canonical: riyadh, country: SA }
+  jeddah: { canonical: jeddah, country: SA }
+  dammam: { canonical: dammam, country: SA }
+  khobar: { canonical: khobar, country: SA }
+  doha: { canonical: doha, country: QA }
+  kuwait city: { canonical: kuwait_city, country: KW }
+  manama: { canonical: manama, country: BH }
+  muscat: { canonical: muscat, country: OM }
+  amman: { canonical: amman, country: JO }
+  beirut: { canonical: beirut, country: LB }
+  casablanca: { canonical: casablanca, country: MA }
+  rabat: { canonical: rabat, country: MA }
+  tunis: { canonical: tunis, country: TN }
+  istanbul: { canonical: istanbul, country: TR }
+  ankara: { canonical: ankara, country: TR }
+  izmir: { canonical: izmir, country: TR }
+
+  # Germany (DACH)
+  berlin: { canonical: berlin, country: DE }
+  munich: { canonical: munich, country: DE }
+  münchen: { canonical: munich, country: DE }
+  muenchen: { canonical: munich, country: DE }
+  hamburg: { canonical: hamburg, country: DE }
+  frankfurt: { canonical: frankfurt, country: DE }
+  frankfurt am main: { canonical: frankfurt, country: DE }
+  cologne: { canonical: cologne, country: DE }
+  köln: { canonical: cologne, country: DE }
+  koeln: { canonical: cologne, country: DE }
+  stuttgart: { canonical: stuttgart, country: DE }
+  düsseldorf: { canonical: dusseldorf, country: DE }
+  dusseldorf: { canonical: dusseldorf, country: DE }
+  duesseldorf: { canonical: dusseldorf, country: DE }
+  leipzig: { canonical: leipzig, country: DE }
+  dresden: { canonical: dresden, country: DE }
+  karlsruhe: { canonical: karlsruhe, country: DE }
+  nuremberg: { canonical: nuremberg, country: DE }
+  nürnberg: { canonical: nuremberg, country: DE }
+  nuernberg: { canonical: nuremberg, country: DE }
+  hanover: { canonical: hanover, country: DE }
+  hannover: { canonical: hanover, country: DE }
+  bonn: { canonical: bonn, country: DE }
+  aachen: { canonical: aachen, country: DE }
+  dortmund: { canonical: dortmund, country: DE }
+  essen: { canonical: essen, country: DE }
+  bremen: { canonical: bremen, country: DE }
+  heidelberg: { canonical: heidelberg, country: DE }
+  mannheim: { canonical: mannheim, country: DE }
+  freiburg: { canonical: freiburg, country: DE }
+  walldorf: { canonical: walldorf, country: DE }
+  potsdam: { canonical: potsdam, country: DE }
+  augsburg: { canonical: augsburg, country: DE }
+  regensburg: { canonical: regensburg, country: DE }
+  jena: { canonical: jena, country: DE }
+  darmstadt: { canonical: darmstadt, country: DE }
+  wiesbaden: { canonical: wiesbaden, country: DE }
+  mainz: { canonical: mainz, country: DE }
+  münster: { canonical: munster, country: DE }
+  erlangen: { canonical: erlangen, country: DE }
+
+  # Austria & Switzerland
+  vienna: { canonical: vienna, country: AT }
+  wien: { canonical: vienna, country: AT }
+  graz: { canonical: graz, country: AT }
+  linz: { canonical: linz, country: AT }
+  salzburg: { canonical: salzburg, country: AT }
+  innsbruck: { canonical: innsbruck, country: AT }
+  zurich: { canonical: zurich, country: CH }
+  zürich: { canonical: zurich, country: CH }
+  zuerich: { canonical: zurich, country: CH }
+  geneva: { canonical: geneva, country: CH }
+  genève: { canonical: geneva, country: CH }
+  genf: { canonical: geneva, country: CH }
+  basel: { canonical: basel, country: CH }
+  bern: { canonical: bern, country: CH }
+  lausanne: { canonical: lausanne, country: CH }
+  zug: { canonical: zug, country: CH }
+
+  # Netherlands & Belgium & Luxembourg
+  amsterdam: { canonical: amsterdam, country: NL }
+  rotterdam: { canonical: rotterdam, country: NL }
+  utrecht: { canonical: utrecht, country: NL }
+  eindhoven: { canonical: eindhoven, country: NL }
+  the hague: { canonical: the_hague, country: NL }
+  den haag: { canonical: the_hague, country: NL }
+  delft: { canonical: delft, country: NL }
+  groningen: { canonical: groningen, country: NL }
+  haarlem: { canonical: haarlem, country: NL }
+  leiden: { canonical: leiden, country: NL }
+  brussels: { canonical: brussels, country: BE }
+  bruxelles: { canonical: brussels, country: BE }
+  brussel: { canonical: brussels, country: BE }
+  antwerp: { canonical: antwerp, country: BE }
+  antwerpen: { canonical: antwerp, country: BE }
+  ghent: { canonical: ghent, country: BE }
+  gent: { canonical: ghent, country: BE }
+  leuven: { canonical: leuven, country: BE }
+  luxembourg: { canonical: luxembourg, country: LU }
+  luxembourg city: { canonical: luxembourg, country: LU }
+
+  # UK & Ireland
+  london: { canonical: london, country: GB }
+  manchester: { canonical: manchester, country: GB }
+  edinburgh: { canonical: edinburgh, country: GB }
+  bristol: { canonical: bristol, country: GB }
+  cambridge: { canonical: cambridge, country: GB }
+  oxford: { canonical: oxford, country: GB }
+  birmingham: { canonical: birmingham, country: GB }
+  glasgow: { canonical: glasgow, country: GB }
+  leeds: { canonical: leeds, country: GB }
+  belfast: { canonical: belfast, country: GB }
+  cardiff: { canonical: cardiff, country: GB }
+  reading: { canonical: reading, country: GB }
+  brighton: { canonical: brighton, country: GB }
+  newcastle: { canonical: newcastle, country: GB }
+  dublin: { canonical: dublin, country: IE }
+  cork: { canonical: cork, country: IE }
+  galway: { canonical: galway, country: IE }
+
+  # France
+  paris: { canonical: paris, country: FR }
+  lyon: { canonical: lyon, country: FR }
+  marseille: { canonical: marseille, country: FR }
+  toulouse: { canonical: toulouse, country: FR }
+  bordeaux: { canonical: bordeaux, country: FR }
+  nantes: { canonical: nantes, country: FR }
+  lille: { canonical: lille, country: FR }
+  nice: { canonical: nice, country: FR }
+  sophia antipolis: { canonical: nice, country: FR }
+  strasbourg: { canonical: strasbourg, country: FR }
+  montpellier: { canonical: montpellier, country: FR }
+  grenoble: { canonical: grenoble, country: FR }
+  rennes: { canonical: rennes, country: FR }
+
+  # Spain & Portugal & Italy
+  madrid: { canonical: madrid, country: ES }
+  barcelona: { canonical: barcelona, country: ES }
+  valencia: { canonical: valencia, country: ES }
+  malaga: { canonical: malaga, country: ES }
+  málaga: { canonical: malaga, country: ES }
+  seville: { canonical: seville, country: ES }
+  sevilla: { canonical: seville, country: ES }
+  bilbao: { canonical: bilbao, country: ES }
+  lisbon: { canonical: lisbon, country: PT }
+  lisboa: { canonical: lisbon, country: PT }
+  porto: { canonical: porto, country: PT }
+  braga: { canonical: braga, country: PT }
+  milan: { canonical: milan, country: IT }
+  milano: { canonical: milan, country: IT }
+  rome: { canonical: rome, country: IT }
+  roma: { canonical: rome, country: IT }
+  turin: { canonical: turin, country: IT }
+  torino: { canonical: turin, country: IT }
+  bologna: { canonical: bologna, country: IT }
+  florence: { canonical: florence, country: IT }
+  firenze: { canonical: florence, country: IT }
+
+  # Nordics & Baltics
+  stockholm: { canonical: stockholm, country: SE }
+  gothenburg: { canonical: gothenburg, country: SE }
+  göteborg: { canonical: gothenburg, country: SE }
+  malmo: { canonical: malmo, country: SE }
+  malmö: { canonical: malmo, country: SE }
+  copenhagen: { canonical: copenhagen, country: DK }
+  københavn: { canonical: copenhagen, country: DK }
+  aarhus: { canonical: aarhus, country: DK }
+  oslo: { canonical: oslo, country: NO }
+  bergen: { canonical: bergen, country: NO }
+  trondheim: { canonical: trondheim, country: NO }
+  helsinki: { canonical: helsinki, country: FI }
+  espoo: { canonical: espoo, country: FI }
+  tampere: { canonical: tampere, country: FI }
+  tallinn: { canonical: tallinn, country: EE }
+  riga: { canonical: riga, country: LV }
+  vilnius: { canonical: vilnius, country: LT }
+  kaunas: { canonical: kaunas, country: LT }
+
+  # Central & Eastern Europe
+  warsaw: { canonical: warsaw, country: PL }
+  warszawa: { canonical: warsaw, country: PL }
+  krakow: { canonical: krakow, country: PL }
+  kraków: { canonical: krakow, country: PL }
+  wroclaw: { canonical: wroclaw, country: PL }
+  wrocław: { canonical: wroclaw, country: PL }
+  gdansk: { canonical: gdansk, country: PL }
+  gdańsk: { canonical: gdansk, country: PL }
+  poznan: { canonical: poznan, country: PL }
+  poznań: { canonical: poznan, country: PL }
+  katowice: { canonical: katowice, country: PL }
+  prague: { canonical: prague, country: CZ }
+  praha: { canonical: prague, country: CZ }
+  brno: { canonical: brno, country: CZ }
+  budapest: { canonical: budapest, country: HU }
+  bucharest: { canonical: bucharest, country: RO }
+  bucurești: { canonical: bucharest, country: RO }
+  cluj-napoca: { canonical: cluj, country: RO }
+  cluj: { canonical: cluj, country: RO }
+  timisoara: { canonical: timisoara, country: RO }
+  iasi: { canonical: iasi, country: RO }
+  sofia: { canonical: sofia, country: BG }
+  athens: { canonical: athens, country: GR }
+  thessaloniki: { canonical: thessaloniki, country: GR }
+  zagreb: { canonical: zagreb, country: HR }
+  ljubljana: { canonical: ljubljana, country: SI }
+  bratislava: { canonical: bratislava, country: SK }
+  belgrade: { canonical: belgrade, country: RS }
+  kyiv: { canonical: kyiv, country: UA }
+  lviv: { canonical: lviv, country: UA }
+
+  # North America
+  san francisco: { canonical: san_francisco, country: US }
+  sf: { canonical: san_francisco, country: US }
+  bay area: { canonical: san_francisco, country: US }
+  san jose: { canonical: san_jose, country: US }
+  palo alto: { canonical: palo_alto, country: US }
+  mountain view: { canonical: mountain_view, country: US }
+  menlo park: { canonical: menlo_park, country: US }
+  sunnyvale: { canonical: sunnyvale, country: US }
+  cupertino: { canonical: cupertino, country: US }
+  redwood city: { canonical: redwood_city, country: US }
+  oakland: { canonical: oakland, country: US }
+  new york: { canonical: new_york, country: US }
+  new york city: { canonical: new_york, country: US }
+  nyc: { canonical: new_york, country: US }
+  brooklyn: { canonical: new_york, country: US }
+  manhattan: { canonical: new_york, country: US }
+  seattle: { canonical: seattle, country: US }
+  bellevue: { canonical: bellevue, country: US }
+  redmond: { canonical: redmond, country: US }
+  austin: { canonical: austin, country: US }
+  dallas: { canonical: dallas, country: US }
+  houston: { canonical: houston, country: US }
+  boston: { canonical: boston, country: US }
+  chicago: { canonical: chicago, country: US }
+  los angeles: { canonical: los_angeles, country: US }
+  santa monica: { canonical: los_angeles, country: US }
+  san diego: { canonical: san_diego, country: US }
+  denver: { canonical: denver, country: US }
+  boulder: { canonical: boulder, country: US }
+  atlanta: { canonical: atlanta, country: US }
+  miami: { canonical: miami, country: US }
+  washington: { canonical: washington_dc, country: US }
+  washington dc: { canonical: washington_dc, country: US }
+  "washington, d.c.": { canonical: washington_dc, country: US }
+  philadelphia: { canonical: philadelphia, country: US }
+  phoenix: { canonical: phoenix, country: US }
+  portland: { canonical: portland, country: US }
+  salt lake city: { canonical: salt_lake_city, country: US }
+  raleigh: { canonical: raleigh, country: US }
+  durham: { canonical: durham, country: US }
+  minneapolis: { canonical: minneapolis, country: US }
+  pittsburgh: { canonical: pittsburgh, country: US }
+  detroit: { canonical: detroit, country: US }
+  toronto: { canonical: toronto, country: CA }
+  vancouver: { canonical: vancouver, country: CA }
+  montreal: { canonical: montreal, country: CA }
+  montréal: { canonical: montreal, country: CA }
+  ottawa: { canonical: ottawa, country: CA }
+  waterloo: { canonical: waterloo, country: CA }
+  calgary: { canonical: calgary, country: CA }
+
+  # APAC & LATAM
+  singapore: { canonical: singapore, country: SG }
+  tokyo: { canonical: tokyo, country: JP }
+  osaka: { canonical: osaka, country: JP }
+  seoul: { canonical: seoul, country: KR }
+  sydney: { canonical: sydney, country: AU }
+  melbourne: { canonical: melbourne, country: AU }
+  brisbane: { canonical: brisbane, country: AU }
+  auckland: { canonical: auckland, country: NZ }
+  bengaluru: { canonical: bengaluru, country: IN }
+  bangalore: { canonical: bengaluru, country: IN }
+  hyderabad: { canonical: hyderabad, country: IN }
+  pune: { canonical: pune, country: IN }
+  mumbai: { canonical: mumbai, country: IN }
+  delhi: { canonical: delhi, country: IN }
+  new delhi: { canonical: delhi, country: IN }
+  gurugram: { canonical: gurugram, country: IN }
+  gurgaon: { canonical: gurugram, country: IN }
+  noida: { canonical: noida, country: IN }
+  chennai: { canonical: chennai, country: IN }
+  hong kong: { canonical: hong_kong, country: HK }
+  taipei: { canonical: taipei, country: TW }
+  sao paulo: { canonical: sao_paulo, country: BR }
+  são paulo: { canonical: sao_paulo, country: BR }
+  rio de janeiro: { canonical: rio_de_janeiro, country: BR }
+  mexico city: { canonical: mexico_city, country: MX }
+  cdmx: { canonical: mexico_city, country: MX }
+  buenos aires: { canonical: buenos_aires, country: AR }
+  bogota: { canonical: bogota, country: CO }
+  bogotá: { canonical: bogota, country: CO }
+  santiago: { canonical: santiago, country: CL }
+  medellin: { canonical: medellin, country: CO }
+  medellín: { canonical: medellin, country: CO }

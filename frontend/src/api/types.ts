@@ -21,3 +21,21 @@ export type UpdateSourceRequest = components["schemas"]["UpdateSourceRequest"];
 export type TriggerScanResponse = components["schemas"]["TriggerScanResponse"];
 export type PageJobSource = components["schemas"]["Page_JobSourceResponse_"];
 export type PageScanRun = components["schemas"]["Page_ScanRunResponse_"];
+
+export type FilterDecision = components["schemas"]["FilterDecision"];
+export type JobStatus = components["schemas"]["JobStatus"];
+export type RuleResult = components["schemas"]["RuleResultResponse"];
+export type JobSummary = components["schemas"]["JobSummaryResponse"];
+export type LinkedPosting = components["schemas"]["LinkedPostingResponse"];
+export type JobDetail = components["schemas"]["JobDetailResponse"];
+export type JobStats = components["schemas"]["JobStatsResponse"];
+export type PageJobSummary = components["schemas"]["Page_JobSummaryResponse_"];
+export type OverrideResponse = components["schemas"]["OverrideResponse"];
+export type UnmergeResponse = components["schemas"]["UnmergeResponse"];
+
+export type UnknownVisaPolicy = components["schemas"]["UnknownVisaPolicy"];
+export type FilterProfilePayload = components["schemas"]["FilterProfilePayload"];
+export type FilterProfile = components["schemas"]["FilterProfileResponse"];
+export type FilterOptions = components["schemas"]["FilterOptionsResponse"];
+export type FilterPreview = components["schemas"]["FilterPreviewResponse"];
+export type ReevaluateResponse = components["schemas"]["ReevaluateResponse"];

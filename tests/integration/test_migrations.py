@@ -31,7 +31,7 @@ async def test_migrations_upgrade_downgrade_roundtrip_and_no_drift(
     def _run_roundtrip(sync_conn: object) -> list[object]:
         cfg.attributes["connection"] = sync_conn
         # Downgrade only our application branch (Procrastinate's branch is irreversible)
-        command.downgrade(cfg, "5e9f3a2b1c05@base")
+        command.downgrade(cfg, "6f1a4b3c2d06@base")
         command.upgrade(cfg, "heads")
 
         mc = MigrationContext.configure(

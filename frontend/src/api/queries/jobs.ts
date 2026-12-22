@@ -1,0 +1,142 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, unwrapOrThrow } from "@/api/client";
+import type {
+  FilterDecision,
+  JobDetail,
+  JobStats,
+  JobStatus,
+  OverrideResponse,
+  PageJobSummary,
+  UnmergeResponse,
+} from "@/api/types";
+
+export interface JobListFilters {
+  page?: number;
+  size?: number;
+  decision?: FilterDecision;
+  status?: JobStatus;
+  company_id?: string;
+  source_id?: string;
+  work_mode?: string;
+  country?: string;
+  q?: string;
+  rejected_by?: string;
+  sort?: "newest" | "company" | "title";
+}
+
+export const jobKeys = {
+  all: ["jobs"] as const,
+  lists: () => [...jobKeys.all, "list"] as const,
+  list: (filters: JobListFilters) => [...jobKeys.lists(), filters] as const,
+  stats: () => [...jobKeys.all, "stats"] as const,
+  details: () => [...jobKeys.all, "detail"] as const,
+  detail: (id: string) => [...jobKeys.details(), id] as const,
+};
+
+export function useJobsQuery(filters: JobListFilters = {}) {
+  const query = {
+    page: filters.page ?? 1,
+    size: filters.size ?? 20,
+    ...(filters.decision ? { decision: filters.decision } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.company_id ? { company_id: filters.company_id } : {}),
+    ...(filters.source_id ? { source_id: filters.source_id } : {}),
+    ...(filters.work_mode ? { work_mode: filters.work_mode } : {}),
+    ...(filters.country ? { country: filters.country } : {}),
+    ...(filters.q ? { q: filters.q } : {}),
+    ...(filters.rejected_by ? { rejected_by: filters.rejected_by } : {}),
+    ...(filters.sort ? { sort: filters.sort } : {}),
+  };
+
+  return useQuery({
+    queryKey: jobKeys.list(query),
+    queryFn: async (): Promise<PageJobSummary> => {
+      const res = await api.GET("/api/v1/jobs", { params: { query } });
+      return unwrapOrThrow(res);
+    },
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useJobStatsQuery(options?: { refetchInterval?: number | false }) {
+  return useQuery({
+    queryKey: jobKeys.stats(),
+    queryFn: async (): Promise<JobStats> => {
+      const res = await api.GET("/api/v1/jobs/stats");
+      return unwrapOrThrow(res);
+    },
+    refetchInterval: options?.refetchInterval,
+  });
+}
+
+export function useJobDetailQuery(jobId: string | undefined) {
+  return useQuery({
+    queryKey: jobKeys.detail(jobId ?? ""),
+    enabled: Boolean(jobId),
+    queryFn: async (): Promise<JobDetail> => {
+      const res = await api.GET("/api/v1/jobs/{job_id}", {
+        params: { path: { job_id: jobId! } },
+      });
+      return unwrapOrThrow(res);
+    },
+  });
+}
+
+export function useSetJobOverrideMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: {
+      jobId: string;
+      decision: FilterDecision;
+      note?: string | null;
+    }): Promise<OverrideResponse> => {
+      const res = await api.PUT("/api/v1/jobs/{job_id}/override", {
+        params: { path: { job_id: vars.jobId } },
+        body: { decision: vars.decision, note: vars.note ?? null },
+      });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: jobKeys.detail(vars.jobId) });
+      void qc.invalidateQueries({ queryKey: jobKeys.lists() });
+      void qc.invalidateQueries({ queryKey: jobKeys.stats() });
+    },
+  });
+}
+
+export function useDeleteJobOverrideMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (jobId: string): Promise<void> => {
+      const res = await api.DELETE("/api/v1/jobs/{job_id}/override", {
+        params: { path: { job_id: jobId } },
+      });
+      if (res.error !== undefined || !res.response.ok) {
+        unwrapOrThrow(res);
+      }
+    },
+    onSuccess: (_data, jobId) => {
+      void qc.invalidateQueries({ queryKey: jobKeys.detail(jobId) });
+      void qc.invalidateQueries({ queryKey: jobKeys.lists() });
+      void qc.invalidateQueries({ queryKey: jobKeys.stats() });
+    },
+  });
+}
+
+export function useUnmergePostingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: { jobId: string; postingId: string }): Promise<UnmergeResponse> => {
+      const res = await api.POST("/api/v1/jobs/{job_id}/postings/{posting_id}/unmerge", {
+        params: { path: { job_id: vars.jobId, posting_id: vars.postingId } },
+      });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: jobKeys.detail(vars.jobId) });
+      void qc.invalidateQueries({ queryKey: jobKeys.lists() });
+      void qc.invalidateQueries({ queryKey: jobKeys.stats() });
+    },
+  });
+}

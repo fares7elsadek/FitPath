@@ -63,6 +63,16 @@ describe("LoginPage", () => {
       http.get("/api/v1/companies", () =>
         HttpResponse.json({ items: [], total: 0, page: 1, size: 1, pages: 0 }),
       ),
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 0,
+          total_closed: 0,
+          by_decision: { relevant: 0, needs_review: 0, rejected: 0, pending: 0 },
+          top_rejection_rules: [],
+          new_today: 0,
+          new_last_7_days: 0,
+        }),
+      ),
     );
 
     renderWithProviders(<AppRoutes />, { initialEntries: ["/login"] });

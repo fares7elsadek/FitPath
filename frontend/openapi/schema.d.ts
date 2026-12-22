@@ -231,6 +231,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job Stats */
+        get: operations["get_job_stats_api_v1_jobs_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Jobs */
+        get: operations["list_jobs_api_v1_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job Detail */
+        get: operations["get_job_detail_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Job Override */
+        put: operations["set_job_override_api_v1_jobs__job_id__override_put"];
+        post?: never;
+        /** Delete Job Override */
+        delete: operations["delete_job_override_api_v1_jobs__job_id__override_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/postings/{posting_id}/unmerge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unmerge Job Posting */
+        post: operations["unmerge_job_posting_api_v1_jobs__job_id__postings__posting_id__unmerge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Filter Profile */
+        get: operations["get_filter_profile_api_v1_filters_profile_get"];
+        /** Update Filter Profile */
+        put: operations["update_filter_profile_api_v1_filters_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Filter Options */
+        get: operations["get_filter_options_api_v1_filters_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Filter Profile */
+        post: operations["preview_filter_profile_api_v1_filters_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/reevaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Reevaluate */
+        post: operations["trigger_reevaluate_api_v1_filters_reevaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -324,6 +479,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CountryOptionItem */
+        CountryOptionItem: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
         /** CreateAliasRequest */
         CreateAliasRequest: {
             /** Alias */
@@ -401,10 +563,251 @@ export interface components {
             /** Confidence */
             confidence: string;
         };
+        /**
+         * FilterDecision
+         * @enum {string}
+         */
+        FilterDecision: "pending" | "relevant" | "needs_review" | "rejected";
+        /** FilterOptionsResponse */
+        FilterOptionsResponse: {
+            /** Role Families */
+            role_families: components["schemas"]["OptionItem"][];
+            /** Skills */
+            skills: components["schemas"]["SkillOptionItem"][];
+            /** Spoken Languages */
+            spoken_languages: components["schemas"]["OptionItem"][];
+            /** Countries */
+            countries: components["schemas"]["CountryOptionItem"][];
+            /** Relocation Regions */
+            relocation_regions: components["schemas"]["RegionOptionItem"][];
+            /** Seniority Levels */
+            seniority_levels: components["schemas"]["OptionItem"][];
+            /** Work Modes */
+            work_modes: components["schemas"]["OptionItem"][];
+            /** Employment Types */
+            employment_types: components["schemas"]["OptionItem"][];
+            /** Unknown Visa Policies */
+            unknown_visa_policies: components["schemas"]["OptionItem"][];
+        };
+        /** FilterPreviewResponse */
+        FilterPreviewResponse: {
+            /** Evaluated Count */
+            evaluated_count: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Top Rejection Rules */
+            top_rejection_rules: components["schemas"]["RejectionRuleCount"][];
+            /** Samples */
+            samples: {
+                [key: string]: components["schemas"]["PreviewSampleJobResponse"][];
+            };
+        };
+        /** FilterProfilePayload */
+        FilterProfilePayload: {
+            /**
+             * Home Country Code
+             * @default EG
+             */
+            home_country_code: string;
+            /** Target Role Families */
+            target_role_families?: string[];
+            /** Include Title Keywords */
+            include_title_keywords?: string[];
+            /** Exclude Title Keywords */
+            exclude_title_keywords?: string[];
+            /** Excluded Seniority */
+            excluded_seniority?: string[];
+            /**
+             * Years Of Experience
+             * @default 1
+             */
+            years_of_experience: number;
+            /**
+             * Experience Tolerance Years
+             * @default 1
+             */
+            experience_tolerance_years: number;
+            /** Known Skills */
+            known_skills?: string[];
+            /** Known Languages */
+            known_languages?: string[];
+            /** Accepted Work Modes */
+            accepted_work_modes?: string[];
+            /** Relocation Regions */
+            relocation_regions?: string[];
+            /** Excluded Employment Types */
+            excluded_employment_types?: string[];
+            /** @default needs_review */
+            unknown_visa_policy: components["schemas"]["UnknownVisaPolicy"];
+            /**
+             * Respect Remote Scope
+             * @default true
+             */
+            respect_remote_scope: boolean;
+        };
+        /** FilterProfileResponse */
+        FilterProfileResponse: {
+            /**
+             * Home Country Code
+             * @default EG
+             */
+            home_country_code: string;
+            /** Target Role Families */
+            target_role_families?: string[];
+            /** Include Title Keywords */
+            include_title_keywords?: string[];
+            /** Exclude Title Keywords */
+            exclude_title_keywords?: string[];
+            /** Excluded Seniority */
+            excluded_seniority?: string[];
+            /**
+             * Years Of Experience
+             * @default 1
+             */
+            years_of_experience: number;
+            /**
+             * Experience Tolerance Years
+             * @default 1
+             */
+            experience_tolerance_years: number;
+            /** Known Skills */
+            known_skills?: string[];
+            /** Known Languages */
+            known_languages?: string[];
+            /** Accepted Work Modes */
+            accepted_work_modes?: string[];
+            /** Relocation Regions */
+            relocation_regions?: string[];
+            /** Excluded Employment Types */
+            excluded_employment_types?: string[];
+            /** @default needs_review */
+            unknown_visa_policy: components["schemas"]["UnknownVisaPolicy"];
+            /**
+             * Respect Remote Scope
+             * @default true
+             */
+            respect_remote_scope: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** JobDetailResponse */
+        JobDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Company Logo Url */
+            company_logo_url: string | null;
+            /** Company Website Domain */
+            company_website_domain: string | null;
+            /** Primary Posting Id */
+            primary_posting_id: string | null;
+            /** Title */
+            title: string;
+            /** Title Normalized */
+            title_normalized: string;
+            /** Seniority */
+            seniority: string | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Employment Type */
+            employment_type: string | null;
+            /** Department */
+            department: string | null;
+            /** Location Keys */
+            location_keys: string[];
+            /** Countries */
+            countries: string[];
+            /** Locations Raw */
+            locations_raw: {
+                [key: string]: unknown;
+            }[];
+            status: components["schemas"]["JobStatus"];
+            /** Posting Count */
+            posting_count: number;
+            /** Is Repost */
+            is_repost: boolean;
+            filter_decision: components["schemas"]["FilterDecision"];
+            evaluation_decision: components["schemas"]["FilterDecision"] | null;
+            override_decision: components["schemas"]["FilterDecision"] | null;
+            /** Override Note */
+            override_note: string | null;
+            /** Description Html */
+            description_html: string | null;
+            /** Description Text */
+            description_text: string;
+            /** Apply Url */
+            apply_url: string | null;
+            /** Posting Url */
+            posting_url: string | null;
+            /** Salary Min */
+            salary_min: string | null;
+            /** Salary Max */
+            salary_max: string | null;
+            /** Salary Currency */
+            salary_currency: string | null;
+            /** Salary Interval */
+            salary_interval: string | null;
+            /** Published At */
+            published_at: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Evaluated At */
+            evaluated_at: string | null;
+            /** Profile Version */
+            profile_version: number | null;
+            /** Rules Version */
+            rules_version: number | null;
+            /** Rule Results */
+            rule_results: components["schemas"]["RuleResultResponse"][];
+            /** Extracted Facts */
+            extracted_facts: {
+                [key: string]: unknown;
+            };
+            /** Postings */
+            postings: components["schemas"]["LinkedPostingResponse"][];
         };
         /** JobSourceResponse */
         JobSourceResponse: {
@@ -455,6 +858,143 @@ export interface components {
              */
             updated_at: string;
         };
+        /** JobStatsResponse */
+        JobStatsResponse: {
+            /** Total Open */
+            total_open: number;
+            /** Total Closed */
+            total_closed: number;
+            /** By Decision */
+            by_decision: {
+                [key: string]: number;
+            };
+            /** Top Rejection Rules */
+            top_rejection_rules: components["schemas"]["RejectionRuleCount"][];
+            /** New Today */
+            new_today: number;
+            /** New Last 7 Days */
+            new_last_7_days: number;
+        };
+        /**
+         * JobStatus
+         * @enum {string}
+         */
+        JobStatus: "open" | "closed";
+        /** JobSummaryResponse */
+        JobSummaryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Company Id */
+            company_id: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Company Logo Url */
+            company_logo_url: string | null;
+            /** Title */
+            title: string;
+            /** Seniority */
+            seniority: string | null;
+            /** Work Mode */
+            work_mode: string | null;
+            /** Employment Type */
+            employment_type: string | null;
+            /** Location Keys */
+            location_keys: string[];
+            /** Countries */
+            countries: string[];
+            /** Locations Raw */
+            locations_raw: {
+                [key: string]: unknown;
+            }[];
+            status: components["schemas"]["JobStatus"];
+            /** Posting Count */
+            posting_count: number;
+            /** Is Repost */
+            is_repost: boolean;
+            filter_decision: components["schemas"]["FilterDecision"];
+            /** Has Override */
+            has_override: boolean;
+            override_decision: components["schemas"]["FilterDecision"] | null;
+            /** Override Note */
+            override_note: string | null;
+            /** Apply Url */
+            apply_url: string | null;
+            /** Posting Url */
+            posting_url: string | null;
+            /** Salary Min */
+            salary_min: string | null;
+            /** Salary Max */
+            salary_max: string | null;
+            /** Salary Currency */
+            salary_currency: string | null;
+            /** Salary Interval */
+            salary_interval: string | null;
+            /** Rule Results */
+            rule_results: components["schemas"]["RuleResultResponse"][];
+            /** Extracted Facts */
+            extracted_facts: {
+                [key: string]: unknown;
+            };
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+        };
+        /** LinkedPostingResponse */
+        LinkedPostingResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Source Display Name */
+            source_display_name: string | null;
+            /** Source Provider Kind */
+            source_provider_kind: string | null;
+            /** External Id */
+            external_id: string;
+            /** Title */
+            title: string;
+            status: components["schemas"]["JobStatus"];
+            /** Posting Url */
+            posting_url: string;
+            /** Apply Url */
+            apply_url: string;
+            /** Requisition Id */
+            requisition_id: string | null;
+            /** Department */
+            department: string | null;
+            /** Locations Raw */
+            locations_raw: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Closed At */
+            closed_at: string | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -498,6 +1038,29 @@ export interface components {
              */
             message: string;
         };
+        /** OptionItem */
+        OptionItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** OverrideResponse */
+        OverrideResponse: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            decision: components["schemas"]["FilterDecision"];
+            /** Note */
+            note: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** Page[CompanyResponse] */
         Page_CompanyResponse_: {
             /** Items */
@@ -524,6 +1087,19 @@ export interface components {
             /** Pages */
             pages: number;
         };
+        /** Page[JobSummaryResponse] */
+        Page_JobSummaryResponse_: {
+            /** Items */
+            items: components["schemas"]["JobSummaryResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+            /** Pages */
+            pages: number;
+        };
         /** Page[ScanRunResponse] */
         Page_ScanRunResponse_: {
             /** Items */
@@ -537,11 +1113,37 @@ export interface components {
             /** Pages */
             pages: number;
         };
+        /** PreviewSampleJobResponse */
+        PreviewSampleJobResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Company Name */
+            company_name: string | null;
+            decision: components["schemas"]["FilterDecision"];
+            /** Rejection Reasons */
+            rejection_reasons: string[];
+            /** Work Mode */
+            work_mode: string | null;
+            /** Countries */
+            countries: string[];
+        };
         /**
          * ProviderKind
          * @enum {string}
          */
         ProviderKind: "greenhouse" | "lever" | "ashby" | "manual";
+        /** ReevaluateResponse */
+        ReevaluateResponse: {
+            /** Enqueued */
+            enqueued: boolean;
+            /** Message */
+            message: string;
+        };
         /** RefreshTokenSuccessResponse */
         RefreshTokenSuccessResponse: {
             /**
@@ -557,6 +1159,31 @@ export interface components {
              * Format: date-time
              */
             access_token_expires_at: string;
+        };
+        /** RegionOptionItem */
+        RegionOptionItem: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+        };
+        /** RejectionRuleCount */
+        RejectionRuleCount: {
+            /** Rule */
+            rule: string;
+            /** Count */
+            count: number;
+        };
+        /** RuleResultResponse */
+        RuleResultResponse: {
+            /** Rule */
+            rule: string;
+            /** Outcome */
+            outcome: string;
+            /** Message */
+            message: string;
+            /** Evidence */
+            evidence?: string | null;
         };
         /** ScanRunResponse */
         ScanRunResponse: {
@@ -600,6 +1227,23 @@ export interface components {
          * @enum {string}
          */
         ScanStatus: "running" | "succeeded" | "failed" | "anomalous";
+        /** SetOverrideRequest */
+        SetOverrideRequest: {
+            decision: components["schemas"]["FilterDecision"];
+            /** Note */
+            note?: string | null;
+        };
+        /** SkillOptionItem */
+        SkillOptionItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Category */
+            category: string;
+            /** Implies */
+            implies: string[];
+        };
         /** TriggerScanResponse */
         TriggerScanResponse: {
             /**
@@ -611,6 +1255,29 @@ export interface components {
             enqueued: boolean;
             /** Message */
             message: string;
+        };
+        /**
+         * UnknownVisaPolicy
+         * @enum {string}
+         */
+        UnknownVisaPolicy: "needs_review" | "reject";
+        /** UnmergeResponse */
+        UnmergeResponse: {
+            /**
+             * Original Job Id
+             * Format: uuid
+             */
+            original_job_id: string;
+            /**
+             * New Job Id
+             * Format: uuid
+             */
+            new_job_id: string;
+            /**
+             * Posting Id
+             * Format: uuid
+             */
+            posting_id: string;
         };
         /** UpdateCompanyRequest */
         UpdateCompanyRequest: {
@@ -1253,6 +1920,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_stats_api_v1_jobs_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatsResponse"];
+                };
+            };
+        };
+    };
+    list_jobs_api_v1_jobs_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                decision?: components["schemas"]["FilterDecision"] | null;
+                status?: components["schemas"]["JobStatus"] | null;
+                company_id?: string | null;
+                source_id?: string | null;
+                work_mode?: string | null;
+                country?: string | null;
+                q?: string | null;
+                rejected_by?: string | null;
+                first_seen_after?: string | null;
+                sort?: "newest" | "company" | "title";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_JobSummaryResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_detail_api_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_job_override_api_v1_jobs__job_id__override_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverrideResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_job_override_api_v1_jobs__job_id__override_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmerge_job_posting_api_v1_jobs__job_id__postings__posting_id__unmerge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                posting_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmergeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_filter_profile_api_v1_filters_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterProfileResponse"];
+                };
+            };
+        };
+    };
+    update_filter_profile_api_v1_filters_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterProfilePayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_filter_options_api_v1_filters_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterOptionsResponse"];
+                };
+            };
+        };
+    };
+    preview_filter_profile_api_v1_filters_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterProfilePayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_reevaluate_api_v1_filters_reevaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReevaluateResponse"];
                 };
             };
         };

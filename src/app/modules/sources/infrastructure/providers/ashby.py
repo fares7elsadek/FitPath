@@ -170,13 +170,17 @@ class AshbyProvider:
         except ValidationError as exc:
             raise ProviderPayloadError(f"Invalid Ashby raw payload: {exc}") from exc
 
+        work_mode = _map_ashby_work_mode(job.workplaceType, job.isRemote)
+
         locations: list[RawLocation] = []
         if job.location and job.location.strip():
             loc_str = job.location.strip()
             locations.append(
                 RawLocation(
                     raw=loc_str,
-                    is_remote=bool(job.isRemote or "remote" in loc_str.lower()),
+                    is_remote=bool(
+                        work_mode == WorkMode.REMOTE or "remote" in loc_str.lower()
+                    ),
                 )
             )
         for sec in job.secondaryLocations:
@@ -195,7 +199,7 @@ class AshbyProvider:
             title=job.title.strip(),
             locations=locations,
             employment_type=_map_ashby_employment_type(job.employmentType),
-            work_mode=_map_ashby_work_mode(job.workplaceType, job.isRemote),
+            work_mode=work_mode,
             description_html=job.descriptionHtml,
             description_text=description_text,
             salary=_extract_ashby_salary(job.compensation),

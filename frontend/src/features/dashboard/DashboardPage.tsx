@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Briefcase,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Plus,
   Radar,
   RefreshCw,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -15,6 +17,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { toast } from "sonner";
 
 import { useCompaniesQuery } from "@/api/queries/companies";
+import { useJobStatsQuery } from "@/api/queries/jobs";
 import {
   useSourcesQuery,
   useTriggerScanMutation,
@@ -42,6 +45,7 @@ export function DashboardPage() {
     { refetchInterval: 30_000 },
   );
   const companiesQuery = useCompaniesQuery({ page: 1, size: 1 });
+  const jobStatsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
   const triggerScan = useTriggerScanMutation();
   const updateSource = useUpdateSourceMutation();
 
@@ -127,6 +131,7 @@ export function DashboardPage() {
               onClick={() => {
                 void sourcesQuery.refetch();
                 void companiesQuery.refetch();
+                void jobStatsQuery.refetch();
               }}
               disabled={sourcesQuery.isFetching}
             >
@@ -400,21 +405,79 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Upcoming milestones teaser */}
+      {/* Discovered Jobs Pipeline Summary */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className="border-dashed">
-          <CardHeader>
-            <CardTitle className="text-sm">Discovered Jobs & Deduplication</CardTitle>
-            <CardDescription>
-              Coming in Milestone 3 — canonical job feed, change detection, and manual URL import.
-            </CardDescription>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Briefcase className="h-4 w-4 text-primary" />
+                Discovered Jobs Pipeline
+              </CardTitle>
+              <CardDescription>
+                Deduplicated open jobs classified by your filter rules.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/filters">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Filters
+                </Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link to="/jobs">Browse jobs</Link>
+              </Button>
+            </div>
           </CardHeader>
+          <CardContent>
+            {jobStatsQuery.isLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : (
+              <div className="grid grid-cols-4 gap-3 text-center">
+                <Link
+                  to="/jobs?decision=relevant"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-emerald-500">
+                    {jobStatsQuery.data?.by_decision.relevant ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Relevant</p>
+                </Link>
+                <Link
+                  to="/jobs?decision=needs_review"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-amber-500">
+                    {jobStatsQuery.data?.by_decision.needs_review ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Review</p>
+                </Link>
+                <Link
+                  to="/jobs?decision=rejected"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-red-500">
+                    {jobStatsQuery.data?.by_decision.rejected ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Rejected</p>
+                </Link>
+                <div className="rounded-md border border-border p-2.5">
+                  <p className="text-xl font-semibold">
+                    {jobStatsQuery.data?.new_today ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">New 24h</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
         </Card>
         <Card className="border-dashed">
           <CardHeader>
-            <CardTitle className="text-sm">Applications Pipeline & AI Matching</CardTitle>
+            <CardTitle className="text-sm">Applications Pipeline &amp; AI Matching</CardTitle>
             <CardDescription>
-              Coming in Milestones 4–6 — application tracker, verified profile RAG, and match scores.
+              Coming in Milestones 4–6 — application tracker, verified profile RAG, and AI match
+              scores for Needs Review jobs.
             </CardDescription>
           </CardHeader>
         </Card>

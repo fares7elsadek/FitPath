@@ -16,6 +16,16 @@ from app.modules.auth.infrastructure.repositories.sqlalchemy_refreshtoken_reposi
 from app.modules.auth.infrastructure.repositories.sqlalchemy_user_repository import (
     SqlAlchemyUserRepository,
 )
+from app.modules.filtering.application.use_cases.filter_use_cases import FilterService
+from app.modules.filtering.domain.rules.base import JobView
+from app.modules.filtering.domain.rules.engine import evaluate_job
+from app.modules.filtering.infrastructure.repositories.sqlalchemy_filter_repository import (
+    SqlAlchemyFilterRepository,
+)
+from app.modules.jobs.application.ingestion_sink import JobIngestionSink
+from app.modules.jobs.infrastructure.repositories.sqlalchemy_job_repository import (
+    SqlAlchemyJobRepository,
+)
 from app.modules.sources.application.use_cases.scan_source_use_case import (
     ScanSourceUseCase,
 )
@@ -131,24 +141,93 @@ async def _run_scan_source(source_id: UUID, force: bool) -> int:
     http_client = create_outbound_http_client(settings)
     try:
         async with sessionmaker() as session:
+            job_repo = SqlAlchemyJobRepository(session=session)
+            sink = JobIngestionSink(job_repo=job_repo, settings=settings)
             usecase = ScanSourceUseCase(
                 source_repo=SqlAlchemyJobSourceRepository(session=session),
                 scan_run_repo=SqlAlchemyScanRunRepository(session=session),
                 http_client=http_client,
                 uow=SqlAlchemyUnitOfWork(session=session),
                 settings=settings,
+                sink=sink,
             )
             run = await usecase.execute(source_id, force=force)
             if run is None:
                 print(f"scan-source: skipped (source {source_id} missing or disabled)")
                 return 1
+            if sink.last_changed_job_ids:
+                filter_repo = SqlAlchemyFilterRepository(session=session)
+                profiles = await filter_repo.list_all_profiles()
+                if profiles:
+                    filter_service = FilterService(
+                        filter_repo=filter_repo,
+                        job_repo=job_repo,
+                        uow=SqlAlchemyUnitOfWork(session=session),
+                    )
+                    for profile in profiles:
+                        await filter_service.evaluate_jobs_for_profile(
+                            profile, sink.last_changed_job_ids
+                        )
             print(
                 f"scan-source: status={run.status.value} seen={run.postings_seen} "
-                f"http_requests={run.http_requests}"
+                f"new={run.postings_new} updated={run.postings_updated} "
+                f"closed={run.postings_closed} http_requests={run.http_requests}"
             )
             return 0 if run.status.value == "succeeded" else 1
     finally:
         await http_client.aclose()
+        await engine.dispose()
+
+
+async def _run_explain_job(job_id: UUID) -> int:
+    settings = get_settings()
+    configure_logging(level=settings.log_level, json_logs=settings.log_json)
+    engine = create_async_engine(
+        settings.asyncpg_database_url(),
+        pool_pre_ping=True,
+        connect_args=settings.asyncpg_connect_args(),
+    )
+    sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with sessionmaker() as session:
+            job_repo = SqlAlchemyJobRepository(session=session)
+            filter_repo = SqlAlchemyFilterRepository(session=session)
+            inputs = await job_repo.get_evaluation_inputs([job_id])
+            if not inputs:
+                print(f"explain-job: job {job_id} not found")
+                return 1
+            item = inputs[0]
+            profiles = await filter_repo.list_all_profiles()
+            if not profiles:
+                print("explain-job: no filter profile found in database")
+                return 1
+            profile = profiles[0]
+            view = JobView(
+                title=item.job.title,
+                title_normalized=item.job.title_normalized,
+                seniority=item.job.seniority,
+                work_mode=item.job.work_mode,
+                employment_type=item.job.employment_type,
+                department=item.primary_posting.department,
+                description_text=item.primary_posting.description_text,
+                locations_parsed=item.primary_posting.locations_parsed,
+                location_keys=item.job.location_keys,
+                countries=item.job.countries,
+            )
+            outcome = evaluate_job(
+                job=view,
+                profile=profile,
+                description_html=item.primary_posting.description_html,
+            )
+            print(f"Job:      {item.job.title} ({item.company_name or 'Unknown company'})")
+            print(f"Decision: {outcome.decision.value.upper()}")
+            print(f"Facts:    {outcome.extracted_facts.to_dict()}")
+            print("Rules:")
+            for r in outcome.rule_results:
+                ev = f" | evidence: {r.evidence}" if r.evidence else ""
+                print(f"  [{r.outcome.value.upper():7s}] {r.rule}: {r.message}{ev}")
+        return 0
+    finally:
         await engine.dispose()
 
 
@@ -224,11 +303,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Run scan even if the source is disabled.",
     )
 
+    explain_parser = subparsers.add_parser(
+        "explain-job",
+        help="Print extracted facts and rule-by-rule filtering explanation for a canonical job.",
+    )
+    explain_parser.add_argument("job_id", type=UUID, help="UUID of the canonical job.")
+
     args = parser.parse_args(argv)
     if args.command == "seed-user":
         return asyncio.run(_run_seed_user(reset_password=args.reset_password))
     if args.command == "scan-source":
         return asyncio.run(_run_scan_source(source_id=args.source_id, force=args.force))
+    if args.command == "explain-job":
+        return asyncio.run(_run_explain_job(job_id=args.job_id))
     if args.command == "worker":
         configure_windows_event_loop()
         return asyncio.run(_run_worker(concurrency=args.concurrency))

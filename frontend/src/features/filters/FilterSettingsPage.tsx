@@ -1,0 +1,610 @@
+import { Eye, RefreshCw, Save, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+
+import {
+  useFilterOptionsQuery,
+  useFilterProfileQuery,
+  usePreviewFilterProfileMutation,
+  useTriggerReevaluateMutation,
+  useUpdateFilterProfileMutation,
+} from "@/api/queries/filters";
+import type { FilterPreview, FilterProfilePayload, UnknownVisaPolicy } from "@/api/types";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { toUiError } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+
+function ChipToggle({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+        selected
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-card text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {label}
+    </button>
+  );
+}
+
+function toggleItem(list: string[], value: string): string[] {
+  return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+}
+
+export function FilterSettingsPage() {
+  const profileQuery = useFilterProfileQuery();
+  const optionsQuery = useFilterOptionsQuery();
+  const updateProfile = useUpdateFilterProfileMutation();
+  const previewMutation = usePreviewFilterProfileMutation();
+  const reevaluateMutation = useTriggerReevaluateMutation();
+
+  const [draft, setDraft] = useState<FilterProfilePayload | null>(null);
+  const [includeKwText, setIncludeKwText] = useState("");
+  const [excludeKwText, setExcludeKwText] = useState("");
+  const [preview, setPreview] = useState<FilterPreview | null>(null);
+
+  useEffect(() => {
+    if (profileQuery.data && draft === null) {
+      const p = profileQuery.data;
+      setDraft({
+        home_country_code: p.home_country_code ?? "EG",
+        target_role_families: p.target_role_families ?? [],
+        include_title_keywords: p.include_title_keywords ?? [],
+        exclude_title_keywords: p.exclude_title_keywords ?? [],
+        excluded_seniority: p.excluded_seniority ?? [],
+        years_of_experience: p.years_of_experience ?? 1,
+        experience_tolerance_years: p.experience_tolerance_years ?? 1,
+        known_skills: p.known_skills ?? [],
+        known_languages: p.known_languages ?? [],
+        accepted_work_modes: p.accepted_work_modes ?? [],
+        relocation_regions: p.relocation_regions ?? [],
+        excluded_employment_types: p.excluded_employment_types ?? [],
+        unknown_visa_policy: p.unknown_visa_policy ?? "needs_review",
+        respect_remote_scope: p.respect_remote_scope ?? true,
+      });
+      setIncludeKwText((p.include_title_keywords ?? []).join(", "));
+      setExcludeKwText((p.exclude_title_keywords ?? []).join(", "));
+    }
+  }, [profileQuery.data, draft]);
+
+  function buildPayload(): FilterProfilePayload {
+    const base = draft!;
+    return {
+      ...base,
+      include_title_keywords: includeKwText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      exclude_title_keywords: excludeKwText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
+
+  async function handlePreview() {
+    if (!draft) return;
+    try {
+      const res = await previewMutation.mutateAsync(buildPayload());
+      setPreview(res);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  async function handleSave() {
+    if (!draft) return;
+    try {
+      const saved = await updateProfile.mutateAsync(buildPayload());
+      toast.success(
+        `Saved filter profile (v${saved.version}) and queued re-evaluation for open jobs`,
+      );
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  async function handleReevaluateNow() {
+    try {
+      const res = await reevaluateMutation.mutateAsync();
+      toast.success(res.message);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  if (profileQuery.isLoading || optionsQuery.isLoading || !draft || !optionsQuery.data) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    );
+  }
+
+  const options = optionsQuery.data;
+  const maxYearsAccepted = (draft.years_of_experience ?? 0) + (draft.experience_tolerance_years ?? 0);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Job Filter Settings"
+        description="Configure your personal criteria so irrelevant postings are filtered out before AI scoring."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={reevaluateMutation.isPending}
+              onClick={() => void handleReevaluateNow()}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Re-evaluate all
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={previewMutation.isPending}
+              onClick={() => void handlePreview()}
+            >
+              <Eye className="h-4 w-4" />
+              {previewMutation.isPending ? "Previewing…" : "Preview impact"}
+            </Button>
+            <Button
+              size="sm"
+              disabled={updateProfile.isPending}
+              onClick={() => void handleSave()}
+            >
+              <Save className="h-4 w-4" />
+              {updateProfile.isPending ? "Saving…" : "Save & re-evaluate"}
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Left: Questionnaire */}
+        <div className="space-y-6 lg:col-span-2">
+          {/* Location, Relocation & Remote Scope */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Location, Relocation & Visa Rules</CardTitle>
+              <CardDescription>
+                Jobs in your home country skip visa checks. Onsite/hybrid jobs in target relocation
+                regions look for visa sponsorship or relocation signals.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="home-country">Home country</Label>
+                  <select
+                    id="home-country"
+                    value={draft.home_country_code}
+                    onChange={(e) =>
+                      setDraft({ ...draft, home_country_code: e.target.value })
+                    }
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    {options.countries.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="unknown-visa">When no visa/relocation text is found</Label>
+                  <select
+                    id="unknown-visa"
+                    value={draft.unknown_visa_policy}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        unknown_visa_policy: e.target.value as UnknownVisaPolicy,
+                      })
+                    }
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    {options.unknown_visa_policies.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Target relocation regions (for onsite/hybrid abroad)</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.relocation_regions.map((r) => (
+                    <ChipToggle
+                      key={r.code}
+                      label={r.label}
+                      selected={(draft.relocation_regions ?? []).includes(r.code)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          relocation_regions: toggleItem(draft.relocation_regions ?? [], r.code),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Accepted work modes</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.work_modes.map((m) => (
+                    <ChipToggle
+                      key={m.id}
+                      label={m.label}
+                      selected={(draft.accepted_work_modes ?? []).includes(m.id)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          accepted_work_modes: toggleItem(draft.accepted_work_modes ?? [], m.id),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-md border border-border p-3">
+                <div className="space-y-0.5 pr-4">
+                  <p className="text-sm font-medium">Reject country-locked remote roles</p>
+                  <p className="text-xs text-muted-foreground">
+                    Rejects postings like “Remote – US only” or “Remote – Germany” if your home
+                    country is not covered (global &amp; regional remote covering your country still
+                    pass).
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Reject country-locked remote roles"
+                  checked={Boolean(draft.respect_remote_scope)}
+                  onCheckedChange={(checked) =>
+                    setDraft({ ...draft, respect_remote_scope: checked })
+                  }
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Role & Seniority */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Role Families, Seniority & Experience</CardTitle>
+              <CardDescription>
+                Skip non-engineering roles (Accountant, Sales, etc.), overly senior levels, and
+                postings asking for more years of experience than your ceiling.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>Target role families</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.role_families.map((rf) => (
+                    <ChipToggle
+                      key={rf.id}
+                      label={rf.label}
+                      selected={(draft.target_role_families ?? []).includes(rf.id)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          target_role_families: toggleItem(
+                            draft.target_role_families ?? [],
+                            rf.id,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="years-exp">Your years of experience</Label>
+                  <Input
+                    id="years-exp"
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={draft.years_of_experience ?? 1}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        years_of_experience: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="exp-tol">Experience tolerance (+years)</Label>
+                  <Input
+                    id="exp-tol"
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={draft.experience_tolerance_years ?? 1}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        experience_tolerance_years: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Current ceiling: accepts roles asking for up to{" "}
+                <span className="font-medium text-foreground">{maxYearsAccepted}+ years</span>;
+                rejects {maxYearsAccepted + 1}+ years.
+              </p>
+
+              <div className="space-y-2">
+                <Label>Excluded seniority levels</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.seniority_levels.map((s) => (
+                    <ChipToggle
+                      key={s.id}
+                      label={s.label}
+                      selected={(draft.excluded_seniority ?? []).includes(s.id)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          excluded_seniority: toggleItem(draft.excluded_seniority ?? [], s.id),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Excluded employment types</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.employment_types.map((et) => (
+                    <ChipToggle
+                      key={et.id}
+                      label={et.label}
+                      selected={(draft.excluded_employment_types ?? []).includes(et.id)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          excluded_employment_types: toggleItem(
+                            draft.excluded_employment_types ?? [],
+                            et.id,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="include-kw">Extra include title keywords</Label>
+                  <Input
+                    id="include-kw"
+                    value={includeKwText}
+                    onChange={(e) => setIncludeKwText(e.target.value)}
+                    placeholder="e.g. distributed, api, payments"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="exclude-kw">Extra exclude title keywords</Label>
+                  <Input
+                    id="exclude-kw"
+                    value={excludeKwText}
+                    onChange={(e) => setExcludeKwText(e.target.value)}
+                    placeholder="e.g. embedded, firmware, sales"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Tech Stack & Spoken Languages */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Programming Languages, Frameworks & Spoken Languages</CardTitle>
+              <CardDescription>
+                Jobs requiring only programming languages you don&apos;t list (e.g. Ruby on Rails)
+                or requiring fluent German/Dutch will be rejected.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>Programming languages</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.skills
+                    .filter((s) => s.category === "language")
+                    .map((s) => (
+                      <ChipToggle
+                        key={s.id}
+                        label={s.label}
+                        selected={(draft.known_skills ?? []).includes(s.id)}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            known_skills: toggleItem(draft.known_skills ?? [], s.id),
+                          })
+                        }
+                      />
+                    ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Frameworks</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.skills
+                    .filter((s) => s.category === "framework")
+                    .map((s) => (
+                      <ChipToggle
+                        key={s.id}
+                        label={s.label}
+                        selected={(draft.known_skills ?? []).includes(s.id)}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            known_skills: toggleItem(draft.known_skills ?? [], s.id),
+                          })
+                        }
+                      />
+                    ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Spoken languages you know</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.spoken_languages.map((lang) => (
+                    <ChipToggle
+                      key={lang.id}
+                      label={lang.label}
+                      selected={(draft.known_languages ?? []).includes(lang.id)}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          known_languages: toggleItem(draft.known_languages ?? [], lang.id),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Live Dry-Run Preview Panel */}
+        <div className="space-y-4">
+          <Card className="sticky top-20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                Live Dry-Run Preview
+              </CardTitle>
+              <CardDescription>
+                Test your draft settings against open jobs without saving.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                className="w-full"
+                variant="outline"
+                disabled={previewMutation.isPending}
+                onClick={() => void handlePreview()}
+              >
+                <Eye className="h-4 w-4" />
+                {previewMutation.isPending ? "Running preview…" : "Run preview"}
+              </Button>
+
+              {preview ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-muted-foreground">
+                    Evaluated <span className="font-medium text-foreground">{preview.evaluated_count}</span>{" "}
+                    open jobs:
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-lg font-semibold text-emerald-500">
+                        {preview.counts.relevant ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Relevant</p>
+                    </div>
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-lg font-semibold text-amber-500">
+                        {preview.counts.needs_review ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Review</p>
+                    </div>
+                    <div className="rounded-md border border-border p-2">
+                      <p className="text-lg font-semibold text-red-500">
+                        {preview.counts.rejected ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Rejected</p>
+                    </div>
+                  </div>
+
+                  {preview.top_rejection_rules.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">Top rejection reasons</p>
+                      <ul className="space-y-1 text-xs">
+                        {preview.top_rejection_rules.map((r) => (
+                          <li key={r.rule} className="flex items-center justify-between">
+                            <span className="capitalize">{r.rule.replace(/_/g, " ")}</span>
+                            <Badge variant="muted">{r.count}</Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {(preview.samples.relevant?.length ?? 0) > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">Sample Relevant</p>
+                      <ul className="space-y-1 text-xs">
+                        {preview.samples.relevant!.slice(0, 3).map((s) => (
+                          <li key={s.id} className="truncate">
+                            <Link to={`/jobs/${s.id}`} className="hover:underline">
+                              {s.title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Click <strong>Run preview</strong> after tweaking any setting to see how many
+                  open jobs pass, need review, or get rejected.
+                </p>
+              )}
+
+              {profileQuery.data ? (
+                <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
+                  Saved profile version: v{profileQuery.data.version}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

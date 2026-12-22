@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import (
 from app.config import Settings, get_settings
 from app.modules.auth.api.routers.auth import auth_router
 from app.modules.companies.api.routers.companies import companies_router
+from app.modules.filtering.api.routers.filters import filters_router
+from app.modules.jobs.api.routers.jobs import jobs_router
 from app.modules.sources.api.routers.sources import sources_router
 import app.modules.sources.infrastructure.providers  # noqa: F401
 from app.shared.api.exception_handlers import (
@@ -101,6 +103,8 @@ def create_app(
     application.include_router(auth_router, prefix="/api/v1")
     application.include_router(companies_router, prefix="/api/v1")
     application.include_router(sources_router, prefix="/api/v1")
+    application.include_router(jobs_router, prefix="/api/v1")
+    application.include_router(filters_router, prefix="/api/v1")
 
     @application.get("/health", tags=["Health"])
     async def health() -> dict[str, str]:

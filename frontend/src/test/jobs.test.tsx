@@ -1,0 +1,228 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { AppRoutes } from "@/App";
+import { server } from "@/test/setup";
+import { renderWithProviders } from "@/test/utils";
+
+const JOB_ID = "77777777-7777-7777-7777-777777777777";
+
+function mockAuth() {
+  server.use(
+    http.post("/api/v1/auth/refresh", () =>
+      HttpResponse.json({
+        token_type: "bearer",
+        access_token: "acc-token",
+        access_token_expires_at: "2026-12-22T01:00:00Z",
+      }),
+    ),
+    http.get("/api/v1/auth/me", () =>
+      HttpResponse.json({
+        id: "11111111-1111-1111-1111-111111111111",
+        firstname: "Fares",
+        lastname: "Elsadek",
+        email: "fares@example.com",
+        username: "fares",
+      }),
+    ),
+  );
+}
+
+describe("Jobs & Filters flows", () => {
+  beforeEach(() => {
+    mockAuth();
+  });
+
+  it("renders Jobs list with decision tabs and navigates to job detail", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 3,
+          total_closed: 0,
+          by_decision: { relevant: 1, needs_review: 1, rejected: 1, pending: 0 },
+          top_rejection_rules: [{ rule: "experience", count: 1 }],
+          new_today: 3,
+          new_last_7_days: 3,
+        }),
+      ),
+      http.get("/api/v1/jobs", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: JOB_ID,
+              company_id: "88888888-8888-8888-8888-888888888888",
+              company_name: "NavVis",
+              company_logo_url: null,
+              title: "Backend Engineer (Python)",
+              seniority: null,
+              work_mode: "hybrid",
+              employment_type: "full_time",
+              location_keys: ["city:berlin|DE"],
+              countries: ["DE"],
+              locations_raw: [{ raw: "Berlin, Germany", is_remote: false }],
+              status: "open",
+              posting_count: 2,
+              is_repost: false,
+              filter_decision: "relevant",
+              has_override: false,
+              override_decision: null,
+              override_note: null,
+              apply_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+              posting_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+              salary_min: null,
+              salary_max: null,
+              salary_currency: null,
+              salary_interval: null,
+              rule_results: [
+                {
+                  rule: "role_relevance",
+                  outcome: "pass",
+                  message: "Matches target role family: backend.",
+                  evidence: "Backend Engineer (Python)",
+                },
+              ],
+              extracted_facts: { min_years: 1, skills_required_languages: ["python"] },
+              first_seen_at: "2026-12-22T10:00:00Z",
+              last_seen_at: "2026-12-22T10:00:00Z",
+            },
+          ],
+          total: 1,
+          page: 1,
+          size: 20,
+          pages: 1,
+        }),
+      ),
+      http.get(`/api/v1/jobs/${JOB_ID}`, () =>
+        HttpResponse.json({
+          id: JOB_ID,
+          company_id: "88888888-8888-8888-8888-888888888888",
+          company_name: "NavVis",
+          company_logo_url: null,
+          company_website_domain: "navvis.com",
+          primary_posting_id: "99999999-9999-9999-9999-999999999999",
+          title: "Backend Engineer (Python)",
+          title_normalized: "backend engineer python",
+          seniority: null,
+          work_mode: "hybrid",
+          employment_type: "full_time",
+          department: "Engineering",
+          location_keys: ["city:berlin|DE"],
+          countries: ["DE"],
+          locations_raw: [{ raw: "Berlin, Germany", is_remote: false }],
+          status: "open",
+          posting_count: 1,
+          is_repost: false,
+          filter_decision: "relevant",
+          evaluation_decision: "relevant",
+          override_decision: null,
+          override_note: null,
+          description_html: null,
+          description_text: "Build Python APIs with visa sponsorship.",
+          apply_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+          posting_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+          salary_min: null,
+          salary_max: null,
+          salary_currency: null,
+          salary_interval: null,
+          published_at: null,
+          first_seen_at: "2026-12-22T10:00:00Z",
+          last_seen_at: "2026-12-22T10:00:00Z",
+          closed_at: null,
+          evaluated_at: "2026-12-22T10:01:00Z",
+          profile_version: 1,
+          rules_version: 1,
+          rule_results: [
+            {
+              rule: "location_and_work_mode",
+              outcome: "pass",
+              message: "Visa sponsorship supported.",
+              evidence: "We provide visa sponsorship.",
+            },
+          ],
+          extracted_facts: { min_years: 1, skills_required_languages: ["python"] },
+          postings: [],
+        }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/jobs"] });
+
+    expect(await screen.findByText("Backend Engineer (Python)")).toBeInTheDocument();
+    expect(screen.getByText("2 sources")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "View Backend Engineer (Python)" }));
+    expect(await screen.findByText("Rule Evaluation")).toBeInTheDocument();
+    expect(screen.getByText("Visa sponsorship supported.")).toBeInTheDocument();
+  });
+
+  it("loads Filter Settings and runs a dry-run preview", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("/api/v1/filters/profile", () =>
+        HttpResponse.json({
+          id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          user_id: "11111111-1111-1111-1111-111111111111",
+          home_country_code: "EG",
+          target_role_families: ["backend"],
+          include_title_keywords: [],
+          exclude_title_keywords: [],
+          excluded_seniority: ["senior", "staff"],
+          years_of_experience: 1,
+          experience_tolerance_years: 1,
+          known_skills: ["python", "fastapi"],
+          known_languages: ["english", "arabic"],
+          accepted_work_modes: ["remote", "hybrid", "onsite"],
+          relocation_regions: ["EU", "UK"],
+          excluded_employment_types: ["internship"],
+          unknown_visa_policy: "needs_review",
+          respect_remote_scope: true,
+          version: 1,
+          created_at: "2026-12-22T00:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get("/api/v1/filters/options", () =>
+        HttpResponse.json({
+          role_families: [{ id: "backend", label: "Backend Engineering" }],
+          skills: [
+            { id: "python", label: "Python", category: "language", implies: [] },
+            { id: "fastapi", label: "FastAPI", category: "framework", implies: ["python"] },
+          ],
+          spoken_languages: [
+            { id: "english", label: "English" },
+            { id: "arabic", label: "Arabic" },
+          ],
+          countries: [{ code: "EG", name: "Egypt" }],
+          relocation_regions: [{ code: "EU", label: "European Union (EU)" }],
+          seniority_levels: [{ id: "senior", label: "Senior" }],
+          work_modes: [{ id: "remote", label: "Remote" }],
+          employment_types: [{ id: "internship", label: "Internship" }],
+          unknown_visa_policies: [
+            { id: "needs_review", label: "Mark as Needs Review" },
+            { id: "reject", label: "Reject automatically" },
+          ],
+        }),
+      ),
+      http.post("/api/v1/filters/preview", () =>
+        HttpResponse.json({
+          evaluated_count: 10,
+          counts: { relevant: 4, needs_review: 2, rejected: 4 },
+          top_rejection_rules: [{ rule: "experience", count: 3 }],
+          samples: { relevant: [], needs_review: [], rejected: [] },
+        }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/filters"] });
+
+    expect(await screen.findByText("Job Filter Settings")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Run preview" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Top rejection reasons")).toBeInTheDocument();
+    });
+  });
+});

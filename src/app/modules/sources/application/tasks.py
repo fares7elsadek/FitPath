@@ -1,7 +1,13 @@
+import logging
 from uuid import UUID
 
 import procrastinate
 
+from app.modules.filtering.infrastructure.queue import ProcrastinateFilteringQueue
+from app.modules.jobs.application.ingestion_sink import JobIngestionSink
+from app.modules.jobs.infrastructure.repositories.sqlalchemy_job_repository import (
+    SqlAlchemyJobRepository,
+)
 from app.modules.sources.application.use_cases.dispatch_due_sources_use_case import (
     DispatchDueSourcesUseCase,
 )
@@ -21,6 +27,8 @@ from app.modules.sources.infrastructure.repositories.sqlalchemy_source_repositor
 from app.shared.infrastructure.uow import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.worker import get_worker_runtime
 
+logger = logging.getLogger(__name__)
+
 
 def build_sources_blueprint() -> procrastinate.Blueprint:
     blueprint = procrastinate.Blueprint()
@@ -35,15 +43,32 @@ def build_sources_blueprint() -> procrastinate.Blueprint:
         parsed_id = UUID(source_id)
 
         async with runtime.sessionmaker() as session:
+            sink = JobIngestionSink(
+                job_repo=SqlAlchemyJobRepository(session=session),
+                settings=runtime.settings,
+                clock=runtime.clock,
+            )
             usecase = ScanSourceUseCase(
                 source_repo=SqlAlchemyJobSourceRepository(session=session),
                 scan_run_repo=SqlAlchemyScanRunRepository(session=session),
                 http_client=runtime.http_client,
                 uow=SqlAlchemyUnitOfWork(session=session),
                 settings=runtime.settings,
+                sink=sink,
                 clock=runtime.clock,
             )
             await usecase.execute(parsed_id, force=force)
+
+        # Defer filtering AFTER the ingestion transaction has committed
+        if sink.last_changed_job_ids:
+            try:
+                f_queue = ProcrastinateFilteringQueue(runtime.procrastinate_app)
+                await f_queue.enqueue_evaluate_jobs(sink.last_changed_job_ids)
+            except Exception:
+                logger.exception(
+                    "Failed to enqueue filtering:evaluate_jobs for %d jobs; sweeper will retry.",
+                    len(sink.last_changed_job_ids),
+                )
 
     @blueprint.periodic(cron="*/15 * * * *", queue="scheduler")
     @blueprint.task(name="dispatch_due_sources", queue="scheduler")
