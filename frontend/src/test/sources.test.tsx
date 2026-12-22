@@ -181,4 +181,213 @@ describe("Sources flows", () => {
       expect(createdPayload?.provider_kind).toBe("ashby");
     });
   });
+
+  it("stops polling when a triggered scan succeeds even with server clock skew", async () => {
+    const user = userEvent.setup();
+    const sourceId = "55555555-5555-5555-5555-555555555555";
+    let runsPollCount = 0;
+    let scanCompleted = false;
+
+    const baseSource = {
+      id: sourceId,
+      company_id: null,
+      provider_kind: "ashby",
+      provider_key: "acme",
+      display_name: "Acme",
+      careers_url: "https://jobs.ashbyhq.com/acme",
+      config: { board_name: "acme" },
+      enabled: true,
+      scan_interval_minutes: 60,
+      next_scan_at: "2026-12-22T01:00:00Z",
+      last_scan_started_at: null,
+      last_success_at: null,
+      last_error_at: null,
+      last_error: null,
+      consecutive_failures: 0,
+      last_posting_count: null,
+      created_at: "2026-12-21T21:00:00Z",
+      updated_at: "2026-12-21T21:00:00Z",
+    };
+
+    const previousRun = {
+      id: "run-old",
+      source_id: sourceId,
+      started_at: "2026-12-21T22:00:00Z",
+      finished_at: "2026-12-21T22:00:05Z",
+      status: "failed",
+      is_complete: false,
+      postings_seen: 0,
+      postings_new: 0,
+      postings_updated: 0,
+      postings_closed: 0,
+      http_requests: 1,
+      error_type: "TimeoutError",
+      error_detail: "Timed out",
+    };
+
+    server.use(
+      http.get(`/api/v1/sources/${sourceId}`, () =>
+        HttpResponse.json(
+          scanCompleted
+            ? {
+                ...baseSource,
+                last_success_at: "2020-01-01T00:00:05Z",
+                last_posting_count: 12,
+              }
+            : baseSource,
+        ),
+      ),
+      http.get(`/api/v1/sources/${sourceId}/runs`, () => {
+        runsPollCount += 1;
+        if (runsPollCount === 1) {
+          return HttpResponse.json({
+            items: [previousRun],
+            total: 1,
+            page: 1,
+            size: 15,
+            pages: 1,
+          });
+        }
+        if (runsPollCount === 2) {
+          // Server timestamp intentionally far behind Date.now() to simulate clock skew
+          return HttpResponse.json({
+            items: [
+              {
+                ...previousRun,
+                id: "run-new",
+                started_at: "2020-01-01T00:00:00Z",
+                finished_at: null,
+                status: "running",
+                error_type: null,
+                error_detail: null,
+              },
+              previousRun,
+            ],
+            total: 2,
+            page: 1,
+            size: 15,
+            pages: 1,
+          });
+        }
+        scanCompleted = true;
+        return HttpResponse.json({
+          items: [
+            {
+              ...previousRun,
+              id: "run-new",
+              started_at: "2020-01-01T00:00:00Z",
+              finished_at: "2020-01-01T00:00:05Z",
+              status: "succeeded",
+              is_complete: true,
+              postings_seen: 12,
+              http_requests: 2,
+              error_type: null,
+              error_detail: null,
+            },
+            previousRun,
+          ],
+          total: 2,
+          page: 1,
+          size: 15,
+          pages: 1,
+        });
+      }),
+      http.post(`/api/v1/sources/${sourceId}/scan`, () =>
+        HttpResponse.json({
+          source_id: sourceId,
+          enqueued: true,
+          message: "Scan task enqueued.",
+        }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: [`/sources/${sourceId}`] });
+
+    expect(await screen.findByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(screen.getByText("Pending")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Scan now" }));
+
+    expect(await screen.findByRole("button", { name: /Scanning/i })).toBeDisabled();
+
+    // Wait for the next poll (3s interval) to observe completion and stop polling
+    await waitFor(
+      () => {
+        expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
+        expect(screen.getByText("Succeeded")).toBeInTheDocument();
+        expect(screen.getByText("Healthy")).toBeInTheDocument();
+      },
+      { timeout: 6_000 },
+    );
+  });
+
+  it("automatically polls an in-progress run loaded on page mount until completion", async () => {
+    const sourceId = "66666666-6666-6666-6666-666666666666";
+    let runsPollCount = 0;
+
+    server.use(
+      http.get(`/api/v1/sources/${sourceId}`, () =>
+        HttpResponse.json({
+          id: sourceId,
+          company_id: null,
+          provider_kind: "greenhouse",
+          provider_key: "stripe",
+          display_name: "Stripe",
+          careers_url: "https://boards.greenhouse.io/stripe",
+          config: { board_token: "stripe" },
+          enabled: true,
+          scan_interval_minutes: 60,
+          next_scan_at: "2026-12-22T01:00:00Z",
+          last_scan_started_at: "2026-12-22T00:00:00Z",
+          last_success_at: runsPollCount >= 2 ? "2026-12-22T00:00:04Z" : null,
+          last_error_at: null,
+          last_error: null,
+          consecutive_failures: 0,
+          last_posting_count: runsPollCount >= 2 ? 25 : null,
+          created_at: "2026-12-21T21:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get(`/api/v1/sources/${sourceId}/runs`, () => {
+        runsPollCount += 1;
+        return HttpResponse.json({
+          items: [
+            {
+              id: "run-active",
+              source_id: sourceId,
+              started_at: "2026-12-22T00:00:00Z",
+              finished_at: runsPollCount >= 2 ? "2026-12-22T00:00:04Z" : null,
+              status: runsPollCount >= 2 ? "succeeded" : "running",
+              is_complete: runsPollCount >= 2,
+              postings_seen: runsPollCount >= 2 ? 25 : 0,
+              postings_new: 0,
+              postings_updated: 0,
+              postings_closed: 0,
+              http_requests: runsPollCount >= 2 ? 3 : 0,
+              error_type: null,
+              error_detail: null,
+            },
+          ],
+          total: 1,
+          page: 1,
+          size: 15,
+          pages: 1,
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: [`/sources/${sourceId}`] });
+
+    expect(await screen.findByText("Running")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Scanning/i })).toBeDisabled();
+
+    await waitFor(
+      () => {
+        expect(screen.getByText("Succeeded")).toBeInTheDocument();
+        expect(screen.getByText("Healthy")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Scan now" })).toBeEnabled();
+      },
+      { timeout: 6_000 },
+    );
+  });
 });
