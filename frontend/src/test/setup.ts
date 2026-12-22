@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
@@ -50,7 +51,11 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = ResizeObserverStub;
 }
 
-export const server = setupServer();
+export const server = setupServer(
+  http.post("/api/v1/auth/refresh", () =>
+    HttpResponse.json({ error: "Missing refresh token." }, { status: 401 }),
+  ),
+);
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });

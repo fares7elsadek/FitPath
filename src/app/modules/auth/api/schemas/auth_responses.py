@@ -18,9 +18,7 @@ class CurrentUserResponse(BaseModel):
 class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     access_token: str
-    refresh_token: str
     access_token_expires_at: datetime
-    refresh_token_expires_at: datetime
 
 
 class LoginSuccessResponse(TokenResponse):

@@ -53,16 +53,6 @@
         ],
         "summary": "Refresh",
         "operationId": "refresh_api_v1_auth_refresh_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -70,16 +60,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefreshTokenSuccessResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -132,7 +112,7 @@
                     "type": "null"
                   }
                 ],
-                "title": "Request"
+                "title": "Body"
               }
             }
           }
@@ -1621,19 +1601,10 @@
             "type": "string",
             "title": "Access Token"
           },
-          "refresh_token": {
-            "type": "string",
-            "title": "Refresh Token"
-          },
           "access_token_expires_at": {
             "type": "string",
             "format": "date-time",
             "title": "Access Token Expires At"
-          },
-          "refresh_token_expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Refresh Token Expires At"
           },
           "user": {
             "$ref": "#/components/schemas/CurrentUserResponse"
@@ -1642,26 +1613,17 @@
         "type": "object",
         "required": [
           "access_token",
-          "refresh_token",
           "access_token_expires_at",
-          "refresh_token_expires_at",
           "user"
         ],
         "title": "LoginSuccessResponse"
       },
       "LogoutRequest": {
         "properties": {
-          "refresh_token": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Refresh Token"
+          "all_devices": {
+            "type": "boolean",
+            "title": "All Devices",
+            "default": false
           }
         },
         "type": "object",
@@ -1796,20 +1758,6 @@
         ],
         "title": "ProviderKind"
       },
-      "RefreshTokenRequest": {
-        "properties": {
-          "refresh_token": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Refresh Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "refresh_token"
-        ],
-        "title": "RefreshTokenRequest"
-      },
       "RefreshTokenSuccessResponse": {
         "properties": {
           "token_type": {
@@ -1822,27 +1770,16 @@
             "type": "string",
             "title": "Access Token"
           },
-          "refresh_token": {
-            "type": "string",
-            "title": "Refresh Token"
-          },
           "access_token_expires_at": {
             "type": "string",
             "format": "date-time",
             "title": "Access Token Expires At"
-          },
-          "refresh_token_expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Refresh Token Expires At"
           }
         },
         "type": "object",
         "required": [
           "access_token",
-          "refresh_token",
-          "access_token_expires_at",
-          "refresh_token_expires_at"
+          "access_token_expires_at"
         ],
         "title": "RefreshTokenSuccessResponse"
       },

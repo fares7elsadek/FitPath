@@ -15,9 +15,9 @@ export async function fetchMeApi(): Promise<CurrentUser> {
   return unwrapOrThrow(res);
 }
 
-export async function logoutApi(refreshToken?: string | null): Promise<void> {
+export async function logoutApi(allDevices = false): Promise<void> {
   const res = await api.POST("/api/v1/auth/logout", {
-    body: refreshToken ? { refresh_token: refreshToken } : null,
+    body: { all_devices: allDevices },
   });
   unwrapOrThrow(res);
 }

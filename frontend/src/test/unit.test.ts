@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
-import { getAccessToken, getRefreshToken, setRefreshToken } from "@/api/auth-storage";
+import { getAccessToken } from "@/api/auth-storage";
 import { refreshAccessTokenOnce } from "@/api/client";
 import { toUiError } from "@/lib/errors";
 import { formatDurationMs, formatInterval } from "@/lib/format";
@@ -92,22 +92,21 @@ describe("formatters", () => {
 });
 
 describe("refreshAccessTokenOnce", () => {
-  it("coalesces concurrent refresh attempts into a single network request", async () => {
+  it("coalesces concurrent refresh attempts into a single cookie-authenticated request", async () => {
     let calls = 0;
+    let bodyText = "";
     server.use(
-      http.post("/api/v1/auth/refresh", async () => {
+      http.post("/api/v1/auth/refresh", async ({ request }) => {
         calls += 1;
+        bodyText = await request.text();
         return HttpResponse.json({
           token_type: "bearer",
           access_token: "fresh-access",
-          refresh_token: "rotated-refresh",
           access_token_expires_at: "2026-12-22T01:00:00Z",
-          refresh_token_expires_at: "2027-01-05T00:00:00Z",
         });
       }),
     );
 
-    setRefreshToken("old-refresh");
     const [t1, t2, t3] = await Promise.all([
       refreshAccessTokenOnce(),
       refreshAccessTokenOnce(),
@@ -115,10 +114,11 @@ describe("refreshAccessTokenOnce", () => {
     ]);
 
     expect(calls).toBe(1);
+    expect(bodyText).toBe("");
     expect(t1).toBe("fresh-access");
     expect(t2).toBe("fresh-access");
     expect(t3).toBe("fresh-access");
     expect(getAccessToken()).toBe("fresh-access");
-    expect(getRefreshToken()).toBe("rotated-refresh");
+    expect(window.localStorage.length).toBe(0);
   });
 });
