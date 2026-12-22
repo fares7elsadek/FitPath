@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -7,8 +8,8 @@ import {
   Play,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   CartesianGrid,
   Line,
@@ -22,13 +23,14 @@ import { toast } from "sonner";
 
 import { useCompanyQuery } from "@/api/queries/companies";
 import {
+  sourceKeys,
   useDeleteSourceMutation,
   useSourceQuery,
   useSourceRunsQuery,
   useTriggerScanMutation,
   useUpdateSourceMutation,
 } from "@/api/queries/sources";
-import type { ScanRun } from "@/api/types";
+import type { PageScanRun } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -77,25 +79,43 @@ import {
 
 const POLL_INTERVAL_MS = 3_000;
 const POLL_TIMEOUT_MS = 120_000;
+const RUNS_PAGE_SIZE = 15;
+
+interface ScanPollState {
+  startedAtMs: number;
+  baselineRunId: string | null;
+  baselineWasRunning: boolean;
+}
 
 export function SourceDetailPage() {
   const { sourceId } = useParams<{ sourceId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+
+  const initialScanTriggered = Boolean(
+    (location.state as { scanTriggered?: boolean } | null)?.scanTriggered,
+  );
 
   const [runsPage, setRunsPage] = useState(1);
-  const [pollStartMs, setPollStartMs] = useState<number | null>(null);
-  const [selectedRun, setSelectedRun] = useState<ScanRun | null>(null);
+  const [pollState, setPollState] = useState<ScanPollState | null>(() =>
+    initialScanTriggered
+      ? { startedAtMs: Date.now(), baselineRunId: null, baselineWasRunning: false }
+      : null,
+  );
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const timedOutRunIdRef = useRef<string | null>(null);
 
-  const isPolling = pollStartMs !== null;
+  const isPolling = pollState !== null;
 
   const sourceQuery = useSourceQuery(sourceId, {
     refetchInterval: isPolling ? POLL_INTERVAL_MS : false,
   });
   const runsQuery = useSourceRunsQuery(
     sourceId,
-    { page: runsPage, size: 15 },
+    { page: runsPage, size: RUNS_PAGE_SIZE },
     { refetchInterval: isPolling ? POLL_INTERVAL_MS : false },
   );
   const companyQuery = useCompanyQuery(sourceQuery.data?.company_id ?? undefined);
@@ -103,6 +123,25 @@ export function SourceDetailPage() {
   const triggerScan = useTriggerScanMutation();
   const updateSource = useUpdateSourceMutation();
   const deleteSource = useDeleteSourceMutation();
+
+  // Reset local view/polling state if navigating between different sources
+  const prevSourceIdRef = useRef(sourceId);
+  useEffect(() => {
+    if (prevSourceIdRef.current !== sourceId) {
+      prevSourceIdRef.current = sourceId;
+      setRunsPage(1);
+      setSelectedRunId(null);
+      timedOutRunIdRef.current = null;
+      const triggered = Boolean(
+        (location.state as { scanTriggered?: boolean } | null)?.scanTriggered,
+      );
+      setPollState(
+        triggered
+          ? { startedAtMs: Date.now(), baselineRunId: null, baselineWasRunning: false }
+          : null,
+      );
+    }
+  }, [sourceId, location.state]);
 
   // Edit form state
   const [editName, setEditName] = useState("");
@@ -119,37 +158,68 @@ export function SourceDetailPage() {
     }
   }, [sourceQuery.data, editOpen]);
 
-  // Stop polling when a run newer than the trigger finishes, or on timeout
+  // Detect scan completion (or automatically watch a run that is already in progress)
+  // using run IDs and status transitions rather than comparing client vs server clocks.
   useEffect(() => {
-    if (pollStartMs === null) return;
+    if (runsPage !== 1 || runsQuery.isPlaceholderData) return;
 
     const latestRun = runsQuery.data?.items[0];
-    if (latestRun) {
-      const startedMs = new Date(latestRun.started_at).getTime();
-      if (startedMs >= pollStartMs - 5_000 && latestRun.status !== "running") {
-        setPollStartMs(null);
-        if (latestRun.status === "succeeded") {
-          toast.success(`Scan finished: ${latestRun.postings_seen} postings observed`);
-        } else if (latestRun.status === "anomalous") {
-          toast.warning("Scan flagged as anomalous drop");
-        } else {
-          toast.error(`Scan failed: ${latestRun.error_type ?? "Error"}`);
-        }
-        return;
+    if (!latestRun) return;
+
+    if (pollState === null) {
+      if (latestRun.status === "running" && latestRun.id !== timedOutRunIdRef.current) {
+        setPollState({
+          startedAtMs: Date.now(),
+          baselineRunId: latestRun.id,
+          baselineWasRunning: true,
+        });
       }
+      return;
     }
 
-    const remaining = POLL_TIMEOUT_MS - (Date.now() - pollStartMs);
+    const isNewRun = latestRun.id !== pollState.baselineRunId;
+    const isFinished = latestRun.status !== "running";
+
+    if (isFinished && (isNewRun || pollState.baselineWasRunning)) {
+      setPollState(null);
+      timedOutRunIdRef.current = null;
+      if (sourceId) {
+        void queryClient.invalidateQueries({ queryKey: sourceKeys.detail(sourceId) });
+        void queryClient.invalidateQueries({ queryKey: sourceKeys.lists() });
+      }
+      if (latestRun.status === "succeeded") {
+        toast.success(`Scan finished: ${latestRun.postings_seen} postings observed`);
+      } else if (latestRun.status === "anomalous") {
+        toast.warning("Scan flagged as anomalous drop");
+      } else {
+        toast.error(`Scan failed: ${latestRun.error_type ?? "Error"}`);
+      }
+    }
+  }, [pollState, runsPage, runsQuery.data, runsQuery.isPlaceholderData, sourceId, queryClient]);
+
+  // Safety timeout so polling never runs indefinitely if the worker is offline
+  useEffect(() => {
+    if (pollState === null) return;
+
+    const remaining = POLL_TIMEOUT_MS - (Date.now() - pollState.startedAtMs);
     if (remaining <= 0) {
-      setPollStartMs(null);
+      const latestRun = runsPage === 1 ? runsQuery.data?.items[0] : undefined;
+      if (latestRun?.status === "running") {
+        timedOutRunIdRef.current = latestRun.id;
+      }
+      setPollState(null);
       return;
     }
 
     const timer = window.setTimeout(() => {
-      setPollStartMs(null);
+      const latestRun = runsPage === 1 ? runsQuery.data?.items[0] : undefined;
+      if (latestRun?.status === "running") {
+        timedOutRunIdRef.current = latestRun.id;
+      }
+      setPollState(null);
     }, remaining);
     return () => window.clearTimeout(timer);
-  }, [pollStartMs, runsQuery.data]);
+  }, [pollState, runsPage, runsQuery.data]);
 
   const chartData = useMemo(() => {
     const items = runsQuery.data?.items ?? [];
@@ -193,12 +263,28 @@ export function SourceDetailPage() {
 
   const source = sourceQuery.data;
   const runs = runsQuery.data?.items ?? [];
+  const selectedRun = selectedRunId
+    ? (runs.find((r) => r.id === selectedRunId) ?? null)
+    : null;
 
   async function handleScanNow() {
+    const pageOneRuns =
+      runsPage === 1 && !runsQuery.isPlaceholderData
+        ? runsQuery.data
+        : queryClient.getQueryData<PageScanRun>(
+            sourceKeys.runs(source.id, { page: 1, size: RUNS_PAGE_SIZE }),
+          );
+    const baselineRun = pageOneRuns?.items[0] ?? null;
+
     try {
       const res = await triggerScan.mutateAsync(source.id);
+      timedOutRunIdRef.current = null;
       setRunsPage(1);
-      setPollStartMs(Date.now());
+      setPollState({
+        startedAtMs: Date.now(),
+        baselineRunId: baselineRun?.id ?? null,
+        baselineWasRunning: baselineRun?.status === "running",
+      });
       if (res.enqueued) {
         toast.success("Scan queued — watching for worker completion…");
       } else {
@@ -296,7 +382,7 @@ export function SourceDetailPage() {
             ) : null}
             <Button
               size="sm"
-              disabled={triggerScan.isPending}
+              disabled={triggerScan.isPending || isPolling}
               onClick={() => void handleScanNow()}
             >
               {isPolling ? (
@@ -432,7 +518,11 @@ export function SourceDetailPage() {
               title="No scan runs yet"
               description="Click 'Scan now' above to queue the first scan with the worker."
               action={
-                <Button size="sm" onClick={() => void handleScanNow()}>
+                <Button
+                  size="sm"
+                  disabled={triggerScan.isPending || isPolling}
+                  onClick={() => void handleScanNow()}
+                >
                   <Play className="h-4 w-4" />
                   Scan now
                 </Button>
@@ -457,7 +547,7 @@ export function SourceDetailPage() {
                   <TableRow
                     key={run.id}
                     className="cursor-pointer"
-                    onClick={() => setSelectedRun(run)}
+                    onClick={() => setSelectedRunId(run.id)}
                   >
                     <TableCell
                       className="text-xs"
@@ -495,7 +585,7 @@ export function SourceDetailPage() {
       <Dialog
         open={Boolean(selectedRun)}
         onOpenChange={(open) => {
-          if (!open) setSelectedRun(null);
+          if (!open) setSelectedRunId(null);
         }}
       >
         <DialogContent>

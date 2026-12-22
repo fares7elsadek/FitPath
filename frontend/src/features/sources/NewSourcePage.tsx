@@ -149,15 +149,17 @@ export function NewSourcePage() {
     try {
       const created = await createSource.mutateAsync(payload);
       toast.success(`Added source "${created.display_name}"`);
+      let scanTriggered = false;
       if (scanImmediately && created.enabled) {
         try {
           await triggerScan.mutateAsync(created.id);
+          scanTriggered = true;
           toast.info("Initial scan enqueued");
         } catch {
           // Source was created; scan trigger failure shouldn't block navigation
         }
       }
-      navigate(`/sources/${created.id}`);
+      navigate(`/sources/${created.id}`, { state: { scanTriggered } });
     } catch (err) {
       const ui = toUiError(err);
       setSubmitError(ui.message);
