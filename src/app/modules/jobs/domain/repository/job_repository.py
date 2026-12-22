@@ -45,6 +45,8 @@ class JobListRow:
     has_override: bool
     override_decision: FilterDecision | None
     override_note: str | None
+    application_id: UUID | None = None
+    application_status: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +72,8 @@ class JobDetailRow:
     rules_version: int | None
     override_decision: FilterDecision | None
     override_note: str | None
+    application_id: UUID | None = None
+    application_status: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

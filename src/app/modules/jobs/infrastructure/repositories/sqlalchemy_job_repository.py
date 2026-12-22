@@ -6,6 +6,9 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.applications.infrastructure.models.application_model import (
+    ApplicationModel,
+)
 from app.modules.companies.infrastructure.models.company_model import CompanyModel
 from app.modules.filtering.infrastructure.models.filter_model import (
     JobDecisionOverrideModel,
@@ -481,11 +484,14 @@ class SqlAlchemyJobRepository:
                 JobFilterEvaluationModel.extracted_facts.label("extracted_facts"),
                 JobDecisionOverrideModel.decision.label("override_decision"),
                 JobDecisionOverrideModel.note.label("override_note"),
+                ApplicationModel.id.label("application_id"),
+                ApplicationModel.status.label("application_status"),
             )
             .outerjoin(CompanyModel, JobModel.company_id == CompanyModel.id)
             .outerjoin(JobPostingModel, JobModel.primary_posting_id == JobPostingModel.id)
             .outerjoin(JobFilterEvaluationModel, JobModel.id == JobFilterEvaluationModel.job_id)
             .outerjoin(JobDecisionOverrideModel, JobModel.id == JobDecisionOverrideModel.job_id)
+            .outerjoin(ApplicationModel, JobModel.id == ApplicationModel.job_id)
         )
 
         conds: list[Any] = []
@@ -563,6 +569,8 @@ class SqlAlchemyJobRepository:
                     FilterDecision(row.override_decision) if row.override_decision else None
                 ),
                 override_note=row.override_note,
+                application_id=row.application_id,
+                application_status=row.application_status,
             )
             for row in rows
         ]
@@ -610,6 +618,13 @@ class SqlAlchemyJobRepository:
 
         eval_model = await self.session.get(JobFilterEvaluationModel, job_id)
         override_model = await self.session.get(JobDecisionOverrideModel, job_id)
+        app_row = (
+            await self.session.execute(
+                select(ApplicationModel.id, ApplicationModel.status)
+                .where(ApplicationModel.job_id == job_id)
+                .limit(1)
+            )
+        ).one_or_none()
 
         return JobDetailRow(
             job=self._to_job_entity(job_model),
@@ -630,6 +645,8 @@ class SqlAlchemyJobRepository:
                 FilterDecision(override_model.decision) if override_model else None
             ),
             override_note=override_model.note if override_model else None,
+            application_id=app_row[0] if app_row else None,
+            application_status=app_row[1] if app_row else None,
         )
 
     async def get_stats(self, now: datetime) -> JobStatsData:

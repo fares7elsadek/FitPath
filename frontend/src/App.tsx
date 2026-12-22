@@ -4,6 +4,9 @@ import { Toaster } from "sonner";
 
 import { AppShell } from "@/components/common/AppShell";
 import { ThemeProvider, useTheme } from "@/components/common/ThemeProvider";
+import { ApplicationDetailPage } from "@/features/applications/ApplicationDetailPage";
+import { ApplicationSettingsPage } from "@/features/applications/ApplicationSettingsPage";
+import { ApplicationsPage } from "@/features/applications/ApplicationsPage";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
@@ -42,6 +45,9 @@ export function AppRoutes() {
           <Route index element={<DashboardPage />} />
           <Route path="jobs" element={<JobsPage />} />
           <Route path="jobs/:jobId" element={<JobDetailPage />} />
+          <Route path="applications" element={<ApplicationsPage />} />
+          <Route path="applications/settings" element={<ApplicationSettingsPage />} />
+          <Route path="applications/:applicationId" element={<ApplicationDetailPage />} />
           <Route path="filters" element={<FilterSettingsPage />} />
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="companies/:companyId" element={<CompanyDetailPage />} />

@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   PauseCircle,
   Play,
   Plus,
@@ -16,6 +17,7 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
+import { useApplicationsBoardQuery } from "@/api/queries/applications";
 import { useCompaniesQuery } from "@/api/queries/companies";
 import { useJobStatsQuery } from "@/api/queries/jobs";
 import {
@@ -46,6 +48,7 @@ export function DashboardPage() {
   );
   const companiesQuery = useCompaniesQuery({ page: 1, size: 1 });
   const jobStatsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
+  const appBoardQuery = useApplicationsBoardQuery(false, { refetchInterval: 30_000 });
   const triggerScan = useTriggerScanMutation();
   const updateSource = useUpdateSourceMutation();
 
@@ -132,6 +135,7 @@ export function DashboardPage() {
                 void sourcesQuery.refetch();
                 void companiesQuery.refetch();
                 void jobStatsQuery.refetch();
+                void appBoardQuery.refetch();
               }}
               disabled={sourcesQuery.isFetching}
             >
@@ -472,14 +476,64 @@ export function DashboardPage() {
             )}
           </CardContent>
         </Card>
-        <Card className="border-dashed">
-          <CardHeader>
-            <CardTitle className="text-sm">Applications Pipeline &amp; AI Matching</CardTitle>
-            <CardDescription>
-              Coming in Milestones 4–6 — application tracker, verified profile RAG, and AI match
-              scores for Needs Review jobs.
-            </CardDescription>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ClipboardList className="h-4 w-4 text-primary" />
+                Applications Tracker
+              </CardTitle>
+              <CardDescription>
+                Active job applications, interviews, and follow-up reminders.
+              </CardDescription>
+            </div>
+            <Button asChild size="sm">
+              <Link to="/applications">Open board</Link>
+            </Button>
           </CardHeader>
+          <CardContent>
+            {appBoardQuery.isLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : (
+              <div className="grid grid-cols-4 gap-3 text-center">
+                <Link
+                  to="/applications"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-amber-500">
+                    {appBoardQuery.data?.counts_by_status.preparing ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Preparing</p>
+                </Link>
+                <Link
+                  to="/applications"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-sky-500">
+                    {appBoardQuery.data?.counts_by_status.applied ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Applied</p>
+                </Link>
+                <Link
+                  to="/applications"
+                  className="rounded-md border border-border p-2.5 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xl font-semibold text-emerald-500">
+                    {(appBoardQuery.data?.counts_by_status.interview ?? 0) +
+                      (appBoardQuery.data?.counts_by_status.final_interview ?? 0) +
+                      (appBoardQuery.data?.counts_by_status.screening ?? 0)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Interviews</p>
+                </Link>
+                <div className="rounded-md border border-border p-2.5">
+                  <p className="text-xl font-semibold">
+                    {appBoardQuery.data?.overdue_follow_ups ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Follow-ups</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
         </Card>
       </div>
     </div>

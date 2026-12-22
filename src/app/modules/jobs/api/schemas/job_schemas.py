@@ -31,6 +31,8 @@ class JobSummaryResponse(BaseModel):
     has_override: bool
     override_decision: FilterDecision | None
     override_note: str | None
+    application_id: UUID | None = None
+    application_status: str | None = None
     apply_url: str | None
     posting_url: str | None
     salary_min: Decimal | None
@@ -84,6 +86,8 @@ class JobDetailResponse(BaseModel):
     evaluation_decision: FilterDecision | None
     override_decision: FilterDecision | None
     override_note: str | None
+    application_id: UUID | None = None
+    application_status: str | None = None
     description_html: str | None
     description_text: str
     apply_url: str | None

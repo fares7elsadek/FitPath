@@ -1,14 +1,16 @@
 import {
   ArrowUpRight,
   Briefcase,
-  ExternalLink,
   Layers,
   Search,
+  Send,
   SlidersHorizontal,
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
+import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
 import { useJobsQuery, useJobStatsQuery } from "@/api/queries/jobs";
 import type { FilterDecision, JobStatus, JobSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
@@ -28,6 +30,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
+import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -128,6 +132,7 @@ export function JobsPage() {
   }, [searchInput, urlQuery, searchParams, setSearchParams]);
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
+  const startApplication = useStartApplicationFromJobMutation();
   const jobsQuery = useJobsQuery({
     page,
     size: 20,
@@ -157,6 +162,15 @@ export function JobsPage() {
     const next = new URLSearchParams(searchParams);
     next.set("page", String(nextPage));
     setSearchParams(next);
+  }
+
+  async function handleStartApply(jobId: string) {
+    try {
+      const res = await startApplication.mutateAsync(jobId);
+      navigate(`/applications/${res.application_id}`);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
   }
 
   function handleRowClick(event: MouseEvent<HTMLTableRowElement>, jobId: string) {
@@ -407,25 +421,31 @@ export function JobsPage() {
                         {formatRelativeTime(job.first_seen_at)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
+                          {job.application_id && job.application_status ? (
+                            <Link
+                              to={`/applications/${job.application_id}`}
+                              title="Open tracked application"
+                            >
+                              <ApplicationStatusBadge status={job.application_status} />
+                            </Link>
+                          ) : (
+                            <Button
+                              variant="default"
+                              size="sm"
+                              disabled={startApplication.isPending}
+                              onClick={() => void handleStartApply(job.id)}
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              Apply
+                            </Button>
+                          )}
                           <Button asChild variant="outline" size="sm">
                             <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                               View
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </Link>
                           </Button>
-                          {job.apply_url ? (
-                            <Button asChild variant="ghost" size="icon" title="Apply externally">
-                              <a
-                                href={job.apply_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`Apply to ${job.title}`}
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                              </a>
-                            </Button>
-                          ) : null}
                         </div>
                       </TableCell>
                     </TableRow>

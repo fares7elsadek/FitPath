@@ -13,6 +13,10 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.config import Settings, get_settings
+from app.modules.applications.api.routers.applications import applications_router
+from app.modules.applications.infrastructure.renderers.rendercv_renderer import (
+    RenderCvDocumentRenderer,
+)
 from app.modules.auth.api.routers.auth import auth_router
 from app.modules.companies.api.routers.companies import companies_router
 from app.modules.filtering.api.routers.filters import filters_router
@@ -87,6 +91,10 @@ def create_app(
     application.state.settings = app_settings
     application.state.clock = app_clock
     application.state.http_client = create_outbound_http_client(app_settings)
+    application.state.document_renderer = RenderCvDocumentRenderer(
+        max_concurrency=1,
+        timeout_seconds=30.0,
+    )
 
     application.add_middleware(RequestIDMiddleware)
     application.add_middleware(
@@ -105,6 +113,7 @@ def create_app(
     application.include_router(sources_router, prefix="/api/v1")
     application.include_router(jobs_router, prefix="/api/v1")
     application.include_router(filters_router, prefix="/api/v1")
+    application.include_router(applications_router, prefix="/api/v1")
 
     @application.get("/health", tags=["Health"])
     async def health() -> dict[str, str]:
