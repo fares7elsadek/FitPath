@@ -75,6 +75,10 @@ async def test_failed_login_persists_lockout_in_real_postgres(
         )
         assert ok.status_code == 200
         tokens = ok.json()
+        assert "refresh_token" not in tokens
+        cookie_name = settings.refresh_cookie_name
+        old_refresh = ok.cookies.get(cookie_name)
+        assert old_refresh is not None
 
         me = await client.get(
             "/api/v1/auth/me",
@@ -83,24 +87,21 @@ async def test_failed_login_persists_lockout_in_real_postgres(
         assert me.status_code == 200
         assert me.json()["email"] == "e2e@example.com"
 
-        rotated = await client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": tokens["refresh_token"]},
-        )
+        rotated = await client.post("/api/v1/auth/refresh")
         assert rotated.status_code == 200
-        new_refresh = rotated.json()["refresh_token"]
+        new_refresh = rotated.cookies.get(cookie_name)
+        assert new_refresh is not None
+        assert new_refresh != old_refresh
 
         # Replay old refresh token -> 401 AND revokes new_refresh permanently in DB
-        replay = await client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": tokens["refresh_token"]},
-        )
+        client.cookies.clear()
+        client.cookies.set(cookie_name, old_refresh, path=settings.refresh_cookie_path)
+        replay = await client.post("/api/v1/auth/refresh")
         assert replay.status_code == 401
 
-        after_replay = await client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": new_refresh},
-        )
+        client.cookies.clear()
+        client.cookies.set(cookie_name, new_refresh, path=settings.refresh_cookie_path)
+        after_replay = await client.post("/api/v1/auth/refresh")
         assert after_replay.status_code == 401
 
     app.dependency_overrides.clear()

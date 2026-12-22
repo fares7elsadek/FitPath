@@ -2,10 +2,10 @@ import createClient, { type Middleware } from "openapi-fetch";
 
 import type { paths } from "../../openapi/schema";
 import {
+  clearSessionTokens,
   getAccessToken,
-  getRefreshToken,
   notifySessionExpired,
-  setSessionTokens,
+  setAccessToken,
 } from "./auth-storage";
 import { ApiRequestError, toUiError } from "@/lib/errors";
 
@@ -17,19 +17,20 @@ const AUTH_SKIP_REFRESH_PATHS = new Set([
 ]);
 
 let inflightRefresh: Promise<string | null> | null = null;
+let shouldNotifyOnRefreshFailure = false;
 
 /**
  * Single-flight token refresh: concurrent 401s share one POST /api/v1/auth/refresh call
- * so refresh-token rotation never triggers false reuse detection.
+ * (authenticated via HttpOnly refresh cookie) so rotation never triggers false reuse detection.
  */
-export async function refreshAccessTokenOnce(): Promise<string | null> {
+export async function refreshAccessTokenOnce(options?: {
+  notifyOnFailure?: boolean;
+}): Promise<string | null> {
+  const notifyOnFailure = options?.notifyOnFailure ?? true;
+  shouldNotifyOnRefreshFailure = shouldNotifyOnRefreshFailure || notifyOnFailure;
+
   if (inflightRefresh) {
     return inflightRefresh;
-  }
-
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    return null;
   }
 
   inflightRefresh = (async () => {
@@ -37,25 +38,28 @@ export async function refreshAccessTokenOnce(): Promise<string | null> {
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const response = await fetch(`${origin}/api/v1/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        credentials: "include",
       });
 
       if (!response.ok) {
-        notifySessionExpired();
+        if (shouldNotifyOnRefreshFailure) {
+          notifySessionExpired();
+        } else {
+          clearSessionTokens();
+        }
         return null;
       }
 
       const payload = (await response.json()) as {
         access_token: string;
-        refresh_token: string;
       };
-      setSessionTokens(payload.access_token, payload.refresh_token);
+      setAccessToken(payload.access_token);
       return payload.access_token;
     } catch {
       return null;
     } finally {
       inflightRefresh = null;
+      shouldNotifyOnRefreshFailure = false;
     }
   })();
 
@@ -105,6 +109,7 @@ const authMiddleware: Middleware = {
 
 export const api = createClient<paths>({
   baseUrl: typeof window !== "undefined" ? window.location.origin : "",
+  credentials: "include",
   fetch: (input: Request) => globalThis.fetch(input),
 });
 

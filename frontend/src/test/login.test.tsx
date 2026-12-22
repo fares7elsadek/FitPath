@@ -47,9 +47,7 @@ describe("LoginPage", () => {
         HttpResponse.json({
           token_type: "bearer",
           access_token: "acc-123",
-          refresh_token: "ref-123",
           access_token_expires_at: "2026-12-22T01:00:00Z",
-          refresh_token_expires_at: "2027-01-05T00:00:00Z",
           user: {
             id: "11111111-1111-1111-1111-111111111111",
             firstname: "Fares",
@@ -76,5 +74,6 @@ describe("LoginPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
     });
+    expect(window.localStorage.getItem("fitpath.refresh_token")).toBeNull();
   });
 });

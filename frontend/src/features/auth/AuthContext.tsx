@@ -11,9 +11,8 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   clearSessionTokens,
-  getRefreshToken,
   onSessionExpired,
-  setSessionTokens,
+  setAccessToken,
 } from "@/api/auth-storage";
 import { refreshAccessTokenOnce } from "@/api/client";
 import { fetchMeApi, loginApi, logoutApi } from "@/api/queries/auth";
@@ -42,16 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     async function hydrateSession(): Promise<void> {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        if (active) {
-          setUser(null);
-          setStatus("unauthenticated");
-        }
-        return;
-      }
-
-      const accessToken = await refreshAccessTokenOnce();
+      const accessToken = await refreshAccessTokenOnce({ notifyOnFailure: false });
       if (!accessToken) {
         if (active) {
           setUser(null);
@@ -93,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await loginApi({ email, password });
-    setSessionTokens(data.access_token, data.refresh_token);
+    setAccessToken(data.access_token);
     setSessionExpired(false);
     setUser(data.user);
     setStatus("authenticated");
@@ -101,9 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(
     async (options?: { allDevices?: boolean }) => {
-      const refreshToken = options?.allDevices ? null : getRefreshToken();
       try {
-        await logoutApi(refreshToken);
+        await logoutApi(Boolean(options?.allDevices));
       } catch {
         // Always clear local session even if the server token was already revoked
       } finally {

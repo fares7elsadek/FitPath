@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 14
+    refresh_cookie_name: str = "fitpath_refresh_token"
+    refresh_cookie_path: str = "/api/v1/auth"
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    refresh_cookie_secure: bool | None = None
+    refresh_cookie_domain: str | None = None
     login_max_failures: int = 5
     login_lockout_minutes: int = 15
     seed_user_email: EmailStr | None = None
@@ -57,6 +62,12 @@ class Settings(BaseSettings):
         if len(v.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
         return v
+
+    def refresh_cookie_is_secure(self) -> bool:
+        """Return whether the refresh token cookie should set the Secure attribute."""
+        if self.refresh_cookie_secure is not None:
+            return self.refresh_cookie_secure
+        return self.app_env == "prod"
 
     def psycopg_database_url(self) -> str:
         """Return a libpq/psycopg-compatible PostgreSQL DSN (without +asyncpg)."""

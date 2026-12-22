@@ -475,24 +475,20 @@ export interface components {
             token_type: "bearer";
             /** Access Token */
             access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
             /**
              * Access Token Expires At
              * Format: date-time
              */
             access_token_expires_at: string;
-            /**
-             * Refresh Token Expires At
-             * Format: date-time
-             */
-            refresh_token_expires_at: string;
             user: components["schemas"]["CurrentUserResponse"];
         };
         /** LogoutRequest */
         LogoutRequest: {
-            /** Refresh Token */
-            refresh_token?: string | null;
+            /**
+             * All Devices
+             * @default false
+             */
+            all_devices: boolean;
         };
         /** LogoutSuccessResponse */
         LogoutSuccessResponse: {
@@ -546,11 +542,6 @@ export interface components {
          * @enum {string}
          */
         ProviderKind: "greenhouse" | "lever" | "ashby" | "manual";
-        /** RefreshTokenRequest */
-        RefreshTokenRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
         /** RefreshTokenSuccessResponse */
         RefreshTokenSuccessResponse: {
             /**
@@ -561,18 +552,11 @@ export interface components {
             token_type: "bearer";
             /** Access Token */
             access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
             /**
              * Access Token Expires At
              * Format: date-time
              */
             access_token_expires_at: string;
-            /**
-             * Refresh Token Expires At
-             * Format: date-time
-             */
-            refresh_token_expires_at: string;
         };
         /** ScanRunResponse */
         ScanRunResponse: {
@@ -720,11 +704,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -733,15 +713,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefreshTokenSuccessResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

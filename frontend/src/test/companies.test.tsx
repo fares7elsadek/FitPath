@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { setRefreshToken } from "@/api/auth-storage";
 import { AppRoutes } from "@/App";
 import { server } from "@/test/setup";
 import { renderWithProviders } from "@/test/utils";
@@ -12,15 +11,12 @@ const COMPANY_ID = "55555555-5555-5555-5555-555555555555";
 
 describe("Companies flows", () => {
   beforeEach(() => {
-    setRefreshToken("valid-refresh");
     server.use(
       http.post("/api/v1/auth/refresh", () =>
         HttpResponse.json({
           token_type: "bearer",
           access_token: "acc-token",
-          refresh_token: "valid-refresh-2",
           access_token_expires_at: "2026-12-22T01:00:00Z",
-          refresh_token_expires_at: "2027-01-05T00:00:00Z",
         }),
       ),
       http.get("/api/v1/auth/me", () =>
