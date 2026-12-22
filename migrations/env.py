@@ -17,7 +17,7 @@ if not config.get_main_option("sqlalchemy.url") or config.get_main_option(
     "sqlalchemy.url"
 ) == "driver://user:pass@localhost/dbname":
     settings: Settings = get_settings()
-    config.set_main_option("sqlalchemy.url", settings.database_url.unicode_string())
+    config.set_main_option("sqlalchemy.url", settings.asyncpg_database_url())
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

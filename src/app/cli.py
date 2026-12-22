@@ -100,7 +100,11 @@ async def seed_user_in_session(
 async def _run_seed_user(reset_password: bool) -> int:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
-    engine = create_async_engine(settings.database_url.unicode_string(), pool_pre_ping=True)
+    engine = create_async_engine(
+        settings.asyncpg_database_url(),
+        pool_pre_ping=True,
+        connect_args=settings.asyncpg_connect_args(),
+    )
     sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     try:
         async with sessionmaker() as session:
@@ -118,7 +122,11 @@ async def _run_seed_user(reset_password: bool) -> int:
 async def _run_scan_source(source_id: UUID, force: bool) -> int:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
-    engine = create_async_engine(settings.database_url.unicode_string(), pool_pre_ping=True)
+    engine = create_async_engine(
+        settings.asyncpg_database_url(),
+        pool_pre_ping=True,
+        connect_args=settings.asyncpg_connect_args(),
+    )
     sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     http_client = create_outbound_http_client(settings)
     try:
@@ -147,7 +155,11 @@ async def _run_scan_source(source_id: UUID, force: bool) -> int:
 async def _run_worker(concurrency: int | None) -> int:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
-    engine = create_async_engine(settings.database_url.unicode_string(), pool_pre_ping=True)
+    engine = create_async_engine(
+        settings.asyncpg_database_url(),
+        pool_pre_ping=True,
+        connect_args=settings.asyncpg_connect_args(),
+    )
     sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     http_client = create_outbound_http_client(settings)
     procrastinate_app = create_procrastinate_app(settings=settings)

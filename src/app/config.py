@@ -1,11 +1,42 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import EmailStr, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+def normalize_asyncpg_url(raw_url: str) -> str:
+    """Translate libpq-only query params (sslmode, channel_binding) for asyncpg."""
+    parts = urlsplit(raw_url)
+    if not parts.query:
+        return raw_url
+
+    params = parse_qsl(parts.query, keep_blank_values=True)
+    has_ssl = any(k == "ssl" for k, _ in params)
+    cleaned: list[tuple[str, str]] = []
+    for key, value in params:
+        if key == "channel_binding":
+            continue
+        if key == "sslmode":
+            if not has_ssl:
+                cleaned.append(("ssl", value))
+                has_ssl = True
+            continue
+        cleaned.append((key, value))
+
+    return urlunsplit(parts._replace(query=urlencode(cleaned)))
+
+
+def asyncpg_connect_args(raw_url: str) -> dict[str, Any]:
+    """Return asyncpg connect_args (disables prepared statement cache on PgBouncer poolers)."""
+    hostname = urlsplit(raw_url).hostname or ""
+    if "-pooler." in hostname:
+        return {"statement_cache_size": 0}
+    return {}
 
 
 class Settings(BaseSettings):
@@ -68,6 +99,14 @@ class Settings(BaseSettings):
         if self.refresh_cookie_secure is not None:
             return self.refresh_cookie_secure
         return self.app_env == "prod"
+
+    def asyncpg_database_url(self) -> str:
+        """Return an asyncpg-compatible SQLAlchemy URL (translates sslmode/channel_binding)."""
+        return normalize_asyncpg_url(self.database_url.unicode_string())
+
+    def asyncpg_connect_args(self) -> dict[str, Any]:
+        """Return connect_args for create_async_engine."""
+        return asyncpg_connect_args(self.database_url.unicode_string())
 
     def psycopg_database_url(self) -> str:
         """Return a libpq/psycopg-compatible PostgreSQL DSN (without +asyncpg)."""

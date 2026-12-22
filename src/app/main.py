@@ -48,11 +48,12 @@ def create_app(
             json_logs=app_settings.log_json,
         )
         engine = create_async_engine(
-            app_settings.database_url.unicode_string(),
+            app_settings.asyncpg_database_url(),
             echo=app_settings.db_echo,
             pool_size=10,
             max_overflow=20,
             pool_pre_ping=True,
+            connect_args=app_settings.asyncpg_connect_args(),
         )
         application.state.engine = engine
         application.state.sessionmaker = async_sessionmaker(
