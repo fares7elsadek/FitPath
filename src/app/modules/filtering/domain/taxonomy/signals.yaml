@@ -1,0 +1,107 @@
+# Visa sponsorship & relocation signal patterns (checked at sentence level).
+# Negative patterns are ALWAYS evaluated before positive patterns.
+
+visa_negative:
+  - '\bno\s+visa\s+sponsorship\b'
+  - '\bnot\s+(?:able|eligible)\s+to\s+sponsor\b'
+  - '\bunable\s+to\s+(?:provide\s+|offer\s+)?(?:visa\s+)?sponsor(?:ship)?\b'
+  - '\bcannot\s+(?:provide\s+|offer\s+)?(?:visa\s+)?sponsor(?:ship)?\b'
+  - '\bcan\s+not\s+(?:provide\s+|offer\s+)?(?:visa\s+)?sponsor(?:ship)?\b'
+  - '\bdo(?:es)?\s+not\s+(?:provide\s+|offer\s+)?(?:visa\s+)?sponsor(?:ship)?\b'
+  - '\bdon''t\s+(?:provide\s+|offer\s+)?(?:visa\s+)?sponsor(?:ship)?\b'
+  - '\bwill\s+not\s+sponsor\b'
+  - '\bwithout\s+(?:the\s+need\s+for\s+)?(?:visa\s+)?sponsorship\b'
+  - '\bsponsorship\s+(?:is\s+)?not\s+(?:available|offered|provided)\b'
+  - '\bmust\s+(?:already\s+)?(?:have|hold|possess)\s+(?:the\s+)?(?:valid\s+)?(?:legal\s+)?(?:right|authorization|permit)\s+to\s+work\b'
+  - '\bmust\s+be\s+(?:legally\s+)?(?:authorized|eligible)\s+to\s+work\b'
+  - '\bexisting\s+(?:right\s+to\s+work|work\s+permit|work\s+authorization)\b'
+  - '\bvalid\s+(?:eu|european|uk|us|german|dutch)\s+work\s+permit\s+(?:is\s+)?required\b'
+  - '\beu\s+(?:citizenship|work\s+permit)\s+(?:is\s+)?required\b'
+  - '\bkeine\s+vis(?:a|um)[-\s]?(?:unterstützung|sponsoring)\b'
+  - '\barbeitserlaubnis\s+(?:ist\s+)?erforderlich\b'
+  - '\blocal\s+candidates?\s+only\b'
+  - '\bmust\s+(?:already\s+)?(?:be\s+)?(?:based|located|residing|living)\s+in\b'
+
+relocation_negative:
+  - '\bno\s+relocation\b'
+  - '\brelocation\s+(?:assistance|support|package)?\s*(?:is\s+)?not\s+(?:available|offered|provided)\b'
+  - '\bnot\s+offering\s+relocation\b'
+  - '\bkeine\s+umzugs(?:kosten|unterstützung)\b'
+
+visa_positive:
+  - '\bvisa\s+sponsor(?:ship|ing)?\b'
+  - '\b(?:we|company)\s+(?:can\s+|will\s+)?sponsor\s+(?:your\s+)?(?:work\s+)?visas?\b'
+  - '\bsponsorship\s+(?:is\s+)?(?:available|offered|provided)\b'
+  - '\bwork\s+(?:visa|permit)\s+(?:support|assistance|sponsorship)\b'
+  - '\bhelp\s+with\s+(?:your\s+)?(?:work\s+)?(?:visa|permit|immigration)\b'
+  - '\bimmigration\s+(?:support|assistance)\b'
+  - '\beu\s+blue\s+card\b'
+  - '\bblue\s+card\s+(?:support|sponsorship)\b'
+  - '\bvis(?:a|um)[-\s]?(?:unterstützung|sponsoring|hilfe)\b'
+  - '\bhilfe\s+beim\s+visum\b'
+
+relocation_positive:
+  - '\brelocation\s+(?:package|support|assistance|budget|allowance|bonus|grant|benefits?)\b'
+  - '\b(?:we|company)\s+(?:offer|provide|support|assist\s+with|help\s+with)\s+(?:your\s+)?relocation\b'
+  - '\bhelp\s+you\s+relocate\b'
+  - '\bmoving\s+(?:costs?|expenses?|allowance)\s+(?:covered|reimbursed|support)\b'
+  - '\bumzugs(?:paket|unterstützung|kostenübernahme|hilfe|zuschuss)\b'
+
+spoken_languages:
+  - id: english
+    label: English
+    patterns: ['\benglish\b', '\benglisch\b']
+  - id: arabic
+    label: Arabic
+    patterns: ['\barabic\b', '\barabisch\b']
+  - id: german
+    label: German
+    patterns: ['\bgerman\b', '\bdeutsch(?:kenntnisse|sprachig)?\b']
+  - id: dutch
+    label: Dutch
+    patterns: ['\bdutch\b', '\bnederlands\b']
+  - id: french
+    label: French
+    patterns: ['\bfrench\b', '\bfran[cç]ais\b', '\bfranzösisch\b']
+  - id: spanish
+    label: Spanish
+    patterns: ['\bspanish\b', '\bespa[nñ]ol\b', '\bspanisch\b']
+  - id: italian
+    label: Italian
+    patterns: ['\bitalian\b', '\bitaliano\b', '\bitalienisch\b']
+  - id: portuguese
+    label: Portuguese
+    patterns: ['\bportuguese\b', '\bportugu[eê]s\b']
+  - id: polish
+    label: Polish
+    patterns: ['\bpolish\b', '\bpolski\b']
+  - id: swedish
+    label: Swedish
+    patterns: ['\bswedish\b', '\bsvenska\b']
+  - id: danish
+    label: Danish
+    patterns: ['\bdanish\b', '\bdansk\b']
+  - id: norwegian
+    label: Norwegian
+    patterns: ['\bnorwegian\b', '\bnorsk\b']
+  - id: finnish
+    label: Finnish
+    patterns: ['\bfinnish\b', '\bsuomi\b']
+  - id: turkish
+    label: Turkish
+    patterns: ['\bturkish\b', '\btürk[cç]e\b']
+  - id: czech
+    label: Czech
+    patterns: ['\bczech\b', '\b[cč]e[sš]tina\b']
+  - id: japanese
+    label: Japanese
+    patterns: ['\bjapanese\b']
+  - id: mandarin
+    label: Mandarin / Chinese
+    patterns: ['\bmandarin\b', '\bchinese\b']
+  - id: korean
+    label: Korean
+    patterns: ['\bkorean\b']
+  - id: russian
+    label: Russian
+    patterns: ['\brussian\b']

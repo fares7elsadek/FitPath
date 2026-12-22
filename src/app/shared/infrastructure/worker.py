@@ -46,6 +46,7 @@ def create_procrastinate_app(
     settings: Settings | None = None,
     connector: procrastinate.BaseConnector | None = None,
 ) -> procrastinate.App:
+    from app.modules.filtering.application.tasks import build_filtering_blueprint  # noqa: PLC0415
     from app.modules.sources.application.tasks import build_sources_blueprint  # noqa: PLC0415
 
     resolved_connector: procrastinate.BaseConnector
@@ -59,6 +60,7 @@ def create_procrastinate_app(
 
     app = procrastinate.App(connector=resolved_connector)
     app.add_tasks_from(build_sources_blueprint(), namespace="sources")
+    app.add_tasks_from(build_filtering_blueprint(), namespace="filtering")
     return app
 
 

@@ -10,13 +10,29 @@ from app.modules.companies.infrastructure.models.company_model import (
     CompanyAliasModel,
     CompanyModel,
 )
+from app.modules.filtering.infrastructure.models.filter_model import (
+    FilterProfileModel,
+    JobDecisionOverrideModel,
+    JobFilterEvaluationModel,
+)
+from app.modules.jobs.infrastructure.models.job_model import (
+    JobModel,
+    JobPostingModel,
+    JobUnmergePairModel,
+)
 from app.modules.sources.infrastructure.models.scan_run_model import ScanRunModel
 from app.modules.sources.infrastructure.models.source_model import JobSourceModel
 
 __all__ = [
     "CompanyAliasModel",
     "CompanyModel",
+    "FilterProfileModel",
+    "JobDecisionOverrideModel",
+    "JobFilterEvaluationModel",
+    "JobModel",
+    "JobPostingModel",
     "JobSourceModel",
+    "JobUnmergePairModel",
     "RefreshTokenModel",
     "ScanRunModel",
     "UserModel",

@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     scanner_anomaly_drop_ratio: float = 0.30
     worker_concurrency: int = 4
 
+    # Job ingestion, deduplication & filtering
+    job_closure_missed_scans: int = 2
+    job_dedupe_fuzzy_title_threshold: float = 92.0
+    job_dedupe_fuzzy_desc_threshold: float = 0.85
+    filtering_reevaluate_batch_size: int = 200
+
     @field_validator("jwt_secret")
     @classmethod
     def _strong_secret(cls, v: SecretStr) -> SecretStr:

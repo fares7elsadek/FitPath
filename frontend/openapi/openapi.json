@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "fitpath-test",
-    "version": "0.1.0-test"
+    "title": "fitpath",
+    "version": "v1.0"
   },
   "paths": {
     "/api/v1/auth/login": {
@@ -981,6 +981,629 @@
         }
       }
     },
+    "/api/v1/jobs/stats": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job Stats",
+        "operationId": "get_job_stats_api_v1_jobs_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Jobs",
+        "operationId": "list_jobs_api_v1_jobs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Size"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FilterDecision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "open",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "company_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "work_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Mode"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "rejected_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rejected By"
+            }
+          },
+          {
+            "name": "first_seen_after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "First Seen After"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "newest",
+                "company",
+                "title"
+              ],
+              "type": "string",
+              "default": "newest",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_JobSummaryResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job Detail",
+        "operationId": "get_job_detail_api_v1_jobs__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/override": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Set Job Override",
+        "operationId": "set_job_override_api_v1_jobs__job_id__override_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrideResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Delete Job Override",
+        "operationId": "delete_job_override_api_v1_jobs__job_id__override_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/postings/{posting_id}/unmerge": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Unmerge Job Posting",
+        "operationId": "unmerge_job_posting_api_v1_jobs__job_id__postings__posting_id__unmerge_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "posting_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Posting Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmergeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/filters/profile": {
+      "get": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Get Filter Profile",
+        "operationId": "get_filter_profile_api_v1_filters_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Update Filter Profile",
+        "operationId": "update_filter_profile_api_v1_filters_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterProfilePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/options": {
+      "get": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Get Filter Options",
+        "operationId": "get_filter_options_api_v1_filters_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterOptionsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/preview": {
+      "post": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Preview Filter Profile",
+        "operationId": "preview_filter_profile_api_v1_filters_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterProfilePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/reevaluate": {
+      "post": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Trigger Reevaluate",
+        "operationId": "trigger_reevaluate_api_v1_filters_reevaluate_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReevaluateResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -1150,6 +1773,24 @@
           "updated_at"
         ],
         "title": "CompanyResponse"
+      },
+      "CountryOptionItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CountryOptionItem"
       },
       "CreateAliasRequest": {
         "properties": {
@@ -1393,6 +2034,365 @@
         ],
         "title": "DetectedSourceResponse"
       },
+      "FilterDecision": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "relevant",
+          "needs_review",
+          "rejected"
+        ],
+        "title": "FilterDecision"
+      },
+      "FilterOptionsResponse": {
+        "properties": {
+          "role_families": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Role Families"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillOptionItem"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "spoken_languages": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Spoken Languages"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/CountryOptionItem"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "relocation_regions": {
+            "items": {
+              "$ref": "#/components/schemas/RegionOptionItem"
+            },
+            "type": "array",
+            "title": "Relocation Regions"
+          },
+          "seniority_levels": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Seniority Levels"
+          },
+          "work_modes": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Work Modes"
+          },
+          "employment_types": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Employment Types"
+          },
+          "unknown_visa_policies": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "type": "array",
+            "title": "Unknown Visa Policies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_families",
+          "skills",
+          "spoken_languages",
+          "countries",
+          "relocation_regions",
+          "seniority_levels",
+          "work_modes",
+          "employment_types",
+          "unknown_visa_policies"
+        ],
+        "title": "FilterOptionsResponse"
+      },
+      "FilterPreviewResponse": {
+        "properties": {
+          "evaluated_count": {
+            "type": "integer",
+            "title": "Evaluated Count"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "top_rejection_rules": {
+            "items": {
+              "$ref": "#/components/schemas/RejectionRuleCount"
+            },
+            "type": "array",
+            "title": "Top Rejection Rules"
+          },
+          "samples": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/PreviewSampleJobResponse"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Samples"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluated_count",
+          "counts",
+          "top_rejection_rules",
+          "samples"
+        ],
+        "title": "FilterPreviewResponse"
+      },
+      "FilterProfilePayload": {
+        "properties": {
+          "home_country_code": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Home Country Code",
+            "default": "EG"
+          },
+          "target_role_families": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Role Families"
+          },
+          "include_title_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Include Title Keywords"
+          },
+          "exclude_title_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Title Keywords"
+          },
+          "excluded_seniority": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Excluded Seniority"
+          },
+          "years_of_experience": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Years Of Experience",
+            "default": 1
+          },
+          "experience_tolerance_years": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Experience Tolerance Years",
+            "default": 1
+          },
+          "known_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Known Skills"
+          },
+          "known_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Known Languages"
+          },
+          "accepted_work_modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Accepted Work Modes"
+          },
+          "relocation_regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Relocation Regions"
+          },
+          "excluded_employment_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Excluded Employment Types"
+          },
+          "unknown_visa_policy": {
+            "$ref": "#/components/schemas/UnknownVisaPolicy",
+            "default": "needs_review"
+          },
+          "respect_remote_scope": {
+            "type": "boolean",
+            "title": "Respect Remote Scope",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "FilterProfilePayload"
+      },
+      "FilterProfileResponse": {
+        "properties": {
+          "home_country_code": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Home Country Code",
+            "default": "EG"
+          },
+          "target_role_families": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Role Families"
+          },
+          "include_title_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Include Title Keywords"
+          },
+          "exclude_title_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Title Keywords"
+          },
+          "excluded_seniority": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Excluded Seniority"
+          },
+          "years_of_experience": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Years Of Experience",
+            "default": 1
+          },
+          "experience_tolerance_years": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Experience Tolerance Years",
+            "default": 1
+          },
+          "known_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Known Skills"
+          },
+          "known_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Known Languages"
+          },
+          "accepted_work_modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Accepted Work Modes"
+          },
+          "relocation_regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Relocation Regions"
+          },
+          "excluded_employment_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Excluded Employment Types"
+          },
+          "unknown_visa_policy": {
+            "$ref": "#/components/schemas/UnknownVisaPolicy",
+            "default": "needs_review"
+          },
+          "respect_remote_scope": {
+            "type": "boolean",
+            "title": "Respect Remote Scope",
+            "default": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FilterProfileResponse"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1405,6 +2405,403 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "JobDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "company_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Logo Url"
+          },
+          "company_website_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Website Domain"
+          },
+          "primary_posting_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Posting Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "title_normalized": {
+            "type": "string",
+            "title": "Title Normalized"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "location_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Location Keys"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "locations_raw": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Locations Raw"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "posting_count": {
+            "type": "integer",
+            "title": "Posting Count"
+          },
+          "is_repost": {
+            "type": "boolean",
+            "title": "Is Repost"
+          },
+          "filter_decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "evaluation_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Note"
+          },
+          "description_html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Html"
+          },
+          "description_text": {
+            "type": "string",
+            "title": "Description Text"
+          },
+          "apply_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
+          "posting_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posting Url"
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Min"
+          },
+          "salary_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Max"
+          },
+          "salary_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Currency"
+          },
+          "salary_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Interval"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "evaluated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluated At"
+          },
+          "profile_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Version"
+          },
+          "rules_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules Version"
+          },
+          "rule_results": {
+            "items": {
+              "$ref": "#/components/schemas/RuleResultResponse"
+            },
+            "type": "array",
+            "title": "Rule Results"
+          },
+          "extracted_facts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extracted Facts"
+          },
+          "postings": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPostingResponse"
+            },
+            "type": "array",
+            "title": "Postings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "company_id",
+          "company_name",
+          "company_logo_url",
+          "company_website_domain",
+          "primary_posting_id",
+          "title",
+          "title_normalized",
+          "seniority",
+          "work_mode",
+          "employment_type",
+          "department",
+          "location_keys",
+          "countries",
+          "locations_raw",
+          "status",
+          "posting_count",
+          "is_repost",
+          "filter_decision",
+          "evaluation_decision",
+          "override_decision",
+          "override_note",
+          "description_html",
+          "description_text",
+          "apply_url",
+          "posting_url",
+          "salary_min",
+          "salary_max",
+          "salary_currency",
+          "salary_interval",
+          "published_at",
+          "first_seen_at",
+          "last_seen_at",
+          "closed_at",
+          "evaluated_at",
+          "profile_version",
+          "rules_version",
+          "rule_results",
+          "extracted_facts",
+          "postings"
+        ],
+        "title": "JobDetailResponse"
       },
       "JobSourceResponse": {
         "properties": {
@@ -1568,6 +2965,445 @@
         ],
         "title": "JobSourceResponse"
       },
+      "JobStatsResponse": {
+        "properties": {
+          "total_open": {
+            "type": "integer",
+            "title": "Total Open"
+          },
+          "total_closed": {
+            "type": "integer",
+            "title": "Total Closed"
+          },
+          "by_decision": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Decision"
+          },
+          "top_rejection_rules": {
+            "items": {
+              "$ref": "#/components/schemas/RejectionRuleCount"
+            },
+            "type": "array",
+            "title": "Top Rejection Rules"
+          },
+          "new_today": {
+            "type": "integer",
+            "title": "New Today"
+          },
+          "new_last_7_days": {
+            "type": "integer",
+            "title": "New Last 7 Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_open",
+          "total_closed",
+          "by_decision",
+          "top_rejection_rules",
+          "new_today",
+          "new_last_7_days"
+        ],
+        "title": "JobStatsResponse"
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "JobStatus"
+      },
+      "JobSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "company_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Logo Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority"
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "location_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Location Keys"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "locations_raw": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Locations Raw"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "posting_count": {
+            "type": "integer",
+            "title": "Posting Count"
+          },
+          "is_repost": {
+            "type": "boolean",
+            "title": "Is Repost"
+          },
+          "filter_decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "has_override": {
+            "type": "boolean",
+            "title": "Has Override"
+          },
+          "override_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FilterDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Note"
+          },
+          "apply_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
+          "posting_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posting Url"
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Min"
+          },
+          "salary_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Max"
+          },
+          "salary_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Currency"
+          },
+          "salary_interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Interval"
+          },
+          "rule_results": {
+            "items": {
+              "$ref": "#/components/schemas/RuleResultResponse"
+            },
+            "type": "array",
+            "title": "Rule Results"
+          },
+          "extracted_facts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extracted Facts"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "company_id",
+          "company_name",
+          "company_logo_url",
+          "title",
+          "seniority",
+          "work_mode",
+          "employment_type",
+          "location_keys",
+          "countries",
+          "locations_raw",
+          "status",
+          "posting_count",
+          "is_repost",
+          "filter_decision",
+          "has_override",
+          "override_decision",
+          "override_note",
+          "apply_url",
+          "posting_url",
+          "salary_min",
+          "salary_max",
+          "salary_currency",
+          "salary_interval",
+          "rule_results",
+          "extracted_facts",
+          "first_seen_at",
+          "last_seen_at"
+        ],
+        "title": "JobSummaryResponse"
+      },
+      "LinkedPostingResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Id"
+          },
+          "source_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Display Name"
+          },
+          "source_provider_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Provider Kind"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "posting_url": {
+            "type": "string",
+            "title": "Posting Url"
+          },
+          "apply_url": {
+            "type": "string",
+            "title": "Apply Url"
+          },
+          "requisition_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requisition Id"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "locations_raw": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Locations Raw"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_id",
+          "source_display_name",
+          "source_provider_kind",
+          "external_id",
+          "title",
+          "status",
+          "posting_url",
+          "apply_url",
+          "requisition_id",
+          "department",
+          "locations_raw",
+          "first_seen_at",
+          "last_seen_at",
+          "closed_at"
+        ],
+        "title": "LinkedPostingResponse"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1639,6 +3475,60 @@
         },
         "type": "object",
         "title": "LogoutSuccessResponse"
+      },
+      "OptionItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "OptionItem"
+      },
+      "OverrideResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "decision",
+          "note",
+          "updated_at"
+        ],
+        "title": "OverrideResponse"
       },
       "Page_CompanyResponse_": {
         "properties": {
@@ -1712,6 +3602,42 @@
         ],
         "title": "Page[JobSourceResponse]"
       },
+      "Page_JobSummaryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummaryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size",
+          "pages"
+        ],
+        "title": "Page[JobSummaryResponse]"
+      },
       "Page_ScanRunResponse_": {
         "properties": {
           "items": {
@@ -1748,6 +3674,69 @@
         ],
         "title": "Page[ScanRunResponse]"
       },
+      "PreviewSampleJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "rejection_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rejection Reasons"
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Countries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "company_name",
+          "decision",
+          "rejection_reasons",
+          "work_mode",
+          "countries"
+        ],
+        "title": "PreviewSampleJobResponse"
+      },
       "ProviderKind": {
         "type": "string",
         "enum": [
@@ -1757,6 +3746,24 @@
           "manual"
         ],
         "title": "ProviderKind"
+      },
+      "ReevaluateResponse": {
+        "properties": {
+          "enqueued": {
+            "type": "boolean",
+            "title": "Enqueued"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enqueued",
+          "message"
+        ],
+        "title": "ReevaluateResponse"
       },
       "RefreshTokenSuccessResponse": {
         "properties": {
@@ -1782,6 +3789,76 @@
           "access_token_expires_at"
         ],
         "title": "RefreshTokenSuccessResponse"
+      },
+      "RegionOptionItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "RegionOptionItem"
+      },
+      "RejectionRuleCount": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "count"
+        ],
+        "title": "RejectionRuleCount"
+      },
+      "RuleResultResponse": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "outcome",
+          "message"
+        ],
+        "title": "RuleResultResponse"
       },
       "ScanRunResponse": {
         "properties": {
@@ -1890,6 +3967,61 @@
         ],
         "title": "ScanStatus"
       },
+      "SetOverrideRequest": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "SetOverrideRequest"
+      },
+      "SkillOptionItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "implies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Implies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "category",
+          "implies"
+        ],
+        "title": "SkillOptionItem"
+      },
       "TriggerScanResponse": {
         "properties": {
           "source_id": {
@@ -1913,6 +4045,40 @@
           "message"
         ],
         "title": "TriggerScanResponse"
+      },
+      "UnknownVisaPolicy": {
+        "type": "string",
+        "enum": [
+          "needs_review",
+          "reject"
+        ],
+        "title": "UnknownVisaPolicy"
+      },
+      "UnmergeResponse": {
+        "properties": {
+          "original_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Original Job Id"
+          },
+          "new_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "New Job Id"
+          },
+          "posting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Posting Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "original_job_id",
+          "new_job_id",
+          "posting_id"
+        ],
+        "title": "UnmergeResponse"
       },
       "UpdateCompanyRequest": {
         "properties": {

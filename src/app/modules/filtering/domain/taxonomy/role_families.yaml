@@ -1,0 +1,159 @@
+role_families:
+  - id: backend
+    label: Backend Engineering
+    patterns:
+      - '\bbackend\b'
+      - '\bback\s+end\b'
+      - '\bserver[\s-]+side\b'
+      - '\bapi\s+(?:engineer|developer)\b'
+      - '\bdistributed\s+systems?\b'
+      - '\bmicroservices?\s+(?:engineer|developer)\b'
+      - '\b(?:python|go|golang|java|kotlin|rust|node\.?js|ruby|rails|php|django|fastapi|spring|c#|\.net)\s+(?:engineer|developer)\b'
+
+  - id: software_engineering
+    label: Software Engineering (General)
+    patterns:
+      - '\bsoftware\s+(?:engineer|developer|development\s+engineer)\b'
+      - '\bapplication\s+(?:engineer|developer)\b'
+      - '\bsystems?\s+(?:software\s+)?engineer\b'
+      - '\bproduct\s+engineer\b'
+      - '\bcore\s+engineer\b'
+
+  - id: platform
+    label: Platform / Infrastructure / SRE
+    patterns:
+      - '\bplatform\s+engineer\b'
+      - '\binfrastructure\s+engineer\b'
+      - '\bsite\s+reliability\b'
+      - '\bsre\b'
+      - '\bdevops\b'
+      - '\bcloud\s+engineer\b'
+      - '\bdeveloper\s+experience\b'
+
+  - id: fullstack
+    label: Full-Stack Engineering
+    patterns:
+      - '\bfull\s*stack\b'
+
+  - id: frontend
+    label: Frontend Engineering
+    patterns:
+      - '\bfrontend\b'
+      - '\bfront\s+end\b'
+      - '\bui\s+engineer\b'
+      - '\bweb\s+(?:developer|engineer)\b'
+      - '\b(?:react|vue|angular)\s+(?:engineer|developer)\b'
+
+  - id: data
+    label: Data / ML / AI Engineering
+    patterns:
+      - '\bdata\s+(?:engineer|scientist|analyst)\b'
+      - '\banalytics\s+engineer\b'
+      - '\bmachine\s+learning\b'
+      - '\bml\s+engineer\b'
+      - '\bai\s+engineer\b'
+      - '\bmlops\b'
+
+  - id: mobile
+    label: Mobile Engineering
+    patterns:
+      - '\bmobile\s+(?:engineer|developer)\b'
+      - '\bios\s+(?:engineer|developer)\b'
+      - '\bandroid\s+(?:engineer|developer)\b'
+      - '\b(?:flutter|react\s+native)\s+(?:engineer|developer)\b'
+
+  - id: qa_security
+    label: QA / Security Engineering
+    patterns:
+      - '\bqa\s+engineer\b'
+      - '\bquality\s+assurance\b'
+      - '\btest\s+(?:automation\s+)?engineer\b'
+      - '\bsdet\b'
+      - '\bsecurity\s+engineer\b'
+      - '\bappsec\b'
+
+non_engineering_patterns:
+  - '\baccountant\b'
+  - '\baccounting\b'
+  - '\bbookkeeper\b'
+  - '\bfinancial\s+controller\b'
+  - '\bfinancial\s+analyst\b'
+  - '\bfinance\s+(?:manager|partner|specialist|lead|associate)\b'
+  - '\bpayroll\b'
+  - '\btax\s+(?:manager|specialist|analyst|advisor)\b'
+  - '\baudit(?:or)?\b'
+  - '\btreasury\b'
+  - '\bbilling\s+specialist\b'
+  - '\baccount\s+executive\b'
+  - '\bsales\b'
+  - '\bbusiness\s+development\b'
+  - '\b(?:bdr|sdr)\b'
+  - '\bcustomer\s+success\b'
+  - '\baccount\s+manager\b'
+  - '\bpartnerships?\s+(?:manager|lead)\b'
+  - '\bmarketing\b'
+  - '\bcopywriter\b'
+  - '\bcontent\s+(?:writer|manager|strategist)\b'
+  - '\bsocial\s+media\b'
+  - '\bbrand\s+(?:manager|designer)\b'
+  - '\bpublic\s+relations\b'
+  - '\bcommunications?\s+(?:manager|specialist|lead)\b'
+  - '\brecruiter\b'
+  - '\brecruiting\b'
+  - '\btalent\s+acquisition\b'
+  - '\bhuman\s+resources\b'
+  - '\bpeople\s+(?:partner|operations|manager|specialist)\b'
+  - '\bhrbp\b'
+  - '\boffice\s+manager\b'
+  - '\bexecutive\s+assistant\b'
+  - '\bworkplace\s+(?:coordinator|manager)\b'
+  - '\blegal\s+counsel\b'
+  - '\blawyer\b'
+  - '\battorney\b'
+  - '\bparalegal\b'
+  - '\bcompliance\s+(?:officer|manager|analyst|specialist)\b'
+  - '\bprocurement\b'
+  - '\bsupply\s+chain\b'
+  - '\blogistics\b'
+  - '\bwarehouse\b'
+  - '\bcustomer\s+support\b'
+  - '\bsupport\s+(?:specialist|agent|representative)\b'
+  - '\b(?:product|ux|ui|graphic|visual|motion)\s+designer\b'
+  - '\bproduct\s+manager\b'
+  - '\bproject\s+manager\b'
+  - '\bscrum\s+master\b'
+  - '\bagile\s+coach\b'
+  - '\bclinical\b'
+  - '\bnurse\b'
+  - '\bpharmacist\b'
+  - '\bmechanic\b'
+  - '\belectrician\b'
+  - '\bdriver\b'
+
+engineering_departments:
+  - engineering
+  - software
+  - technology
+  - tech
+  - platform
+  - backend
+  - infrastructure
+  - r&d
+  - product engineering
+
+non_engineering_departments:
+  - finance
+  - accounting
+  - sales
+  - marketing
+  - legal
+  - people
+  - human resources
+  - hr
+  - recruiting
+  - talent
+  - customer success
+  - customer support
+  - operations
+  - design
+  - workplace

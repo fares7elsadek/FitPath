@@ -9,6 +9,7 @@ import {
   Moon,
   Radar,
   Settings,
+  SlidersHorizontal,
   Sun,
   X,
 } from "lucide-react";
@@ -24,13 +25,14 @@ import { cn } from "@/lib/utils";
 
 const ACTIVE_NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/jobs", label: "Jobs", icon: Briefcase, end: false },
+  { to: "/filters", label: "Job Filters", icon: SlidersHorizontal, end: false },
   { to: "/sources", label: "Job Sources", icon: Radar, end: false },
   { to: "/companies", label: "Companies", icon: Building2, end: false },
   { to: "/settings", label: "Settings", icon: Settings, end: true },
 ];
 
 const UPCOMING_NAV = [
-  { label: "Jobs", icon: Briefcase, milestone: "M3" },
   { label: "Applications", icon: ClipboardList, milestone: "M4" },
 ];
 
