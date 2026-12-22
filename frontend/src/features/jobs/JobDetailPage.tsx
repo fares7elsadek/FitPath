@@ -7,6 +7,7 @@ import {
   HelpCircle,
   MinusCircle,
   RotateCcw,
+  Send,
   ThumbsDown,
   ThumbsUp,
   XCircle,
@@ -15,6 +16,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
 import {
   useDeleteJobOverrideMutation,
   useJobDetailQuery,
@@ -68,6 +70,7 @@ export function JobDetailPage() {
   const navigate = useNavigate();
 
   const detailQuery = useJobDetailQuery(jobId);
+  const startApplication = useStartApplicationFromJobMutation();
   const setOverride = useSetJobOverrideMutation();
   const deleteOverride = useDeleteJobOverrideMutation();
   const unmergePosting = useUnmergePostingMutation();
@@ -118,6 +121,15 @@ export function JobDetailPage() {
     try {
       await deleteOverride.mutateAsync(job.id);
       toast.success("Manual override cleared");
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  async function handleStartApply() {
+    try {
+      const res = await startApplication.mutateAsync(job.id);
+      navigate(`/applications/${res.application_id}`);
     } catch (err) {
       toast.error(toUiError(err).message);
     }
@@ -210,10 +222,26 @@ export function JobDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {job.apply_url ? (
+          {job.application_id ? (
             <Button asChild size="sm">
+              <Link to={`/applications/${job.application_id}`}>
+                Open Application ({(job.application_status ?? "tracked").replace(/_/g, " ")})
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              disabled={startApplication.isPending}
+              onClick={() => void handleStartApply()}
+            >
+              <Send className="h-3.5 w-3.5" />
+              Prepare &amp; Apply
+            </Button>
+          )}
+          {job.apply_url ? (
+            <Button asChild variant="outline" size="sm">
               <a href={job.apply_url} target="_blank" rel="noreferrer">
-                Apply now
+                Job portal
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </Button>

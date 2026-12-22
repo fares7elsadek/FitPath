@@ -39,3 +39,25 @@ export type FilterProfile = components["schemas"]["FilterProfileResponse"];
 export type FilterOptions = components["schemas"]["FilterOptionsResponse"];
 export type FilterPreview = components["schemas"]["FilterPreviewResponse"];
 export type ReevaluateResponse = components["schemas"]["ReevaluateResponse"];
+
+export type ApplicationStatus = components["schemas"]["ApplicationStatus"];
+export type DocumentType = components["schemas"]["DocumentType"];
+export type InterviewKind = components["schemas"]["InterviewKind"];
+export type InterviewOutcome = components["schemas"]["InterviewOutcome"];
+export type ApplicationEventType = components["schemas"]["ApplicationEventType"];
+export type ApplicationSettings = components["schemas"]["ApplicationSettingsResponse"];
+export type ApplicationSettingsPayload = components["schemas"]["ApplicationSettingsPayload"];
+export type ApplicationSummary = components["schemas"]["ApplicationSummaryResponse"];
+export type ApplicationBoard = components["schemas"]["ApplicationBoardResponse"];
+export type ApplicationDocument = components["schemas"]["ApplicationDocumentResponse"];
+export type ApplicationInterview = components["schemas"]["ApplicationInterviewResponse"];
+export type ApplicationEvent = components["schemas"]["ApplicationEventResponse"];
+export type ApplicationDetail = components["schemas"]["ApplicationDetailResponse"];
+export type PageApplicationSummary = components["schemas"]["Page_ApplicationSummaryResponse_"];
+export type StartFromJobResponse = components["schemas"]["StartFromJobResponse"];
+export type RenderedPrompt = components["schemas"]["RenderedPromptResponse"];
+export type CreateManualApplicationRequest =
+  components["schemas"]["CreateManualApplicationRequest"];
+export type UpdateApplicationRequest = components["schemas"]["UpdateApplicationRequest"];
+export type CreateInterviewRequest = components["schemas"]["CreateInterviewRequest"];
+export type UpdateInterviewRequest = components["schemas"]["UpdateInterviewRequest"];

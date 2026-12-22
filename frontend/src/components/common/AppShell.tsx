@@ -26,15 +26,14 @@ import { cn } from "@/lib/utils";
 const ACTIVE_NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/jobs", label: "Jobs", icon: Briefcase, end: false },
+  { to: "/applications", label: "Applications", icon: ClipboardList, end: false },
   { to: "/filters", label: "Job Filters", icon: SlidersHorizontal, end: false },
   { to: "/sources", label: "Job Sources", icon: Radar, end: false },
   { to: "/companies", label: "Companies", icon: Building2, end: false },
   { to: "/settings", label: "Settings", icon: Settings, end: true },
 ];
 
-const UPCOMING_NAV = [
-  { label: "Applications", icon: ClipboardList, milestone: "M4" },
-];
+const UPCOMING_NAV: Array<{ label: string; icon: typeof Briefcase; milestone: string }> = [];
 
 export function AppShell() {
   const { user, logout } = useAuth();
@@ -102,29 +101,31 @@ export function AppShell() {
           })}
         </div>
 
-        <div className="space-y-1">
-          <p className="px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Coming Next
-          </p>
-          {UPCOMING_NAV.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.label}
-                aria-disabled="true"
-                className="flex cursor-not-allowed items-center justify-between rounded-md px-3 py-2 text-sm text-muted-foreground/60"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-                <Badge variant="muted" className="text-[10px] px-1.5 py-0">
-                  {item.milestone}
-                </Badge>
-              </div>
-            );
-          })}
-        </div>
+        {UPCOMING_NAV.length > 0 ? (
+          <div className="space-y-1">
+            <p className="px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Coming Next
+            </p>
+            {UPCOMING_NAV.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.label}
+                  aria-disabled="true"
+                  className="flex cursor-not-allowed items-center justify-between rounded-md px-3 py-2 text-sm text-muted-foreground/60"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  <Badge variant="muted" className="text-[10px] px-1.5 py-0">
+                    {item.milestone}
+                  </Badge>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
       </nav>
 
       <div className="border-t border-border p-3">

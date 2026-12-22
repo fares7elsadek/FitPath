@@ -73,6 +73,16 @@ describe("LoginPage", () => {
           new_last_7_days: 0,
         }),
       ),
+      http.get("/api/v1/applications/board", () =>
+        HttpResponse.json({
+          counts_by_status: { preparing: 0, applied: 0, interview: 0, hired: 0 },
+          total_active: 0,
+          total_applied_ever: 0,
+          overdue_follow_ups: 0,
+          upcoming_interviews: 0,
+          items: [],
+        }),
+      ),
     );
 
     renderWithProviders(<AppRoutes />, { initialEntries: ["/login"] });
