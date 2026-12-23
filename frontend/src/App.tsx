@@ -33,7 +33,14 @@ const queryClient = new QueryClient({
 
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
-  return <Toaster theme={resolvedTheme} richColors position="bottom-right" />;
+  return (
+    <Toaster
+      theme={resolvedTheme}
+      richColors
+      position="bottom-right"
+      mobileOffset={{ bottom: "5rem", left: "1rem", right: "1rem" }}
+    />
+  );
 }
 
 export function AppRoutes() {

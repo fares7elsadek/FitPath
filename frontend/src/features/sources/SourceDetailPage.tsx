@@ -1,13 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ExternalLink,
-  Loader2,
-  Pencil,
-  Play,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, ExternalLink, Loader2, Pencil, Play, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -36,6 +28,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { PaginationBar } from "@/components/common/PaginationBar";
+import { StatCard } from "@/components/common/StatCard";
 import {
   ProviderBadge,
   ScanStatusBadge,
@@ -76,6 +69,7 @@ import {
   formatInterval,
   formatRelativeTime,
 } from "@/lib/format";
+import { useIsMobile } from "@/lib/use-media-query";
 
 const POLL_INTERVAL_MS = 3_000;
 const POLL_TIMEOUT_MS = 120_000;
@@ -91,6 +85,7 @@ export function SourceDetailPage() {
   const { sourceId } = useParams<{ sourceId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const isMobile = useIsMobile();
   const queryClient = useQueryClient();
 
   const initialScanTriggered = Boolean(
@@ -236,7 +231,7 @@ export function SourceDetailPage() {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-72" />
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
@@ -345,33 +340,34 @@ export function SourceDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-        <Link to="/sources" className="inline-flex items-center gap-1 hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />
-          Job Sources
-        </Link>
-        {companyQuery.data ? (
-          <Link
-            to={`/companies/${companyQuery.data.id}`}
-            className="inline-flex items-center gap-2 hover:text-foreground"
-          >
-            <CompanyLogo
-              name={companyQuery.data.name}
-              logoUrl={companyQuery.data.logo_url}
-              size="sm"
-            />
-            {companyQuery.data.name}
-          </Link>
-        ) : null}
-      </div>
-
       <PageHeader
+        backTo="/sources"
+        backLabel="Job Sources"
+        trailingBreadcrumb={
+          companyQuery.data ? (
+            <Link
+              to={`/companies/${companyQuery.data.id}`}
+              className="inline-flex items-center gap-2 font-medium hover:text-foreground"
+            >
+              <CompanyLogo
+                name={companyQuery.data.name}
+                logoUrl={companyQuery.data.logo_url}
+                size="sm"
+              />
+              {companyQuery.data.name}
+            </Link>
+          ) : null
+        }
         title={source.display_name}
         description={`Key: ${source.provider_key} · Interval: ${formatInterval(source.scan_interval_minutes)}`}
-        actions={
+        badge={
           <>
             <ProviderBadge kind={source.provider_kind} />
             <SourceHealthBadge source={source} />
+          </>
+        }
+        actions={
+          <>
             {source.careers_url ? (
               <Button asChild variant="outline" size="sm">
                 <a href={source.careers_url} target="_blank" rel="noreferrer">
@@ -410,28 +406,32 @@ export function SourceDetailPage() {
       />
 
       {/* Health summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatCard
+          compact
           label="Last Success"
           value={formatRelativeTime(source.last_success_at)}
-          sub={formatAbsoluteTime(source.last_success_at)}
+          hint={formatAbsoluteTime(source.last_success_at)}
         />
-        <MetricCard
+        <StatCard
+          compact
           label="Next Scheduled Scan"
           value={source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "Not scheduled"}
-          sub={formatAbsoluteTime(source.next_scan_at)}
+          hint={formatAbsoluteTime(source.next_scan_at)}
         />
-        <MetricCard
-          label="Last Postings Count"
+        <StatCard
+          compact
+          label="Last Postings"
           value={source.last_posting_count !== null ? String(source.last_posting_count) : "—"}
-          sub="Baseline for anomaly guard"
+          hint="Baseline for anomaly guard"
+          tone="primary"
         />
-        <MetricCard
-          label="Consecutive Failures"
+        <StatCard
+          compact
+          label="Failures"
           value={String(source.consecutive_failures)}
-          sub={
-            source.enabled ? "Auto-pauses at 5 failures" : "Currently disabled"
-          }
+          hint={source.enabled ? "Auto-pauses at 5 failures" : "Currently disabled"}
+          tone={source.consecutive_failures > 0 ? "danger" : "default"}
           action={
             <Switch
               aria-label="Toggle source enabled"
@@ -444,15 +444,15 @@ export function SourceDetailPage() {
 
       {/* Last error callout */}
       {source.last_error ? (
-        <Card className="border-red-500/30 bg-red-500/5">
+        <Card className="border-status-danger-border bg-status-danger-bg/35">
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
-              <AlertTriangle className="h-4 w-4" />
+            <CardTitle className="flex items-center gap-2 text-sm text-status-danger">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
               Last Recorded Error ({formatRelativeTime(source.last_error_at)})
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+            <pre className="overflow-x-auto rounded-lg border border-border/80 bg-card p-3 font-mono text-xs whitespace-pre-wrap break-words">
               {source.last_error}
             </pre>
           </CardContent>
@@ -467,32 +467,41 @@ export function SourceDetailPage() {
             <CardDescription>Recent scan runs for {source.display_name}.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-56 w-full">
+            <div className="h-56 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="var(--color-border)"
+                  />
                   <XAxis
                     dataKey="time"
                     tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                    axisLine={{ stroke: "var(--color-border)" }}
+                    tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
                     tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                    axisLine={false}
+                    tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "var(--color-card)",
                       border: "1px solid var(--color-border)",
-                      borderRadius: "8px",
+                      borderRadius: "10px",
                       fontSize: "12px",
+                      color: "var(--color-foreground)",
                     }}
                   />
                   <Line
                     type="monotone"
                     dataKey="postings"
                     stroke="var(--color-primary)"
-                    strokeWidth={2}
-                    dot={{ r: 3 }}
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: "var(--color-primary)" }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -501,16 +510,18 @@ export function SourceDetailPage() {
         </Card>
       ) : null}
 
-      {/* Scan Runs table */}
+      {/* Scan Runs history */}
       <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle>Scan Run History</CardTitle>
-          <CardDescription>Click any row to inspect full run metadata and error details.</CardDescription>
+          <CardDescription>
+            Tap any run to inspect full metadata and error details.
+          </CardDescription>
         </CardHeader>
         {runsQuery.isLoading ? (
-          <div className="space-y-2 p-5">
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-full" />
+          <div className="space-y-2 p-4 sm:p-5">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
           </div>
         ) : runs.length === 0 ? (
           <CardContent>
@@ -529,7 +540,56 @@ export function SourceDetailPage() {
               }
             />
           </CardContent>
+        ) : isMobile ? (
+          /* Mobile Run Cards (< 768px) */
+          <>
+            <div className="divide-y divide-border/80">
+              {runs.map((run) => (
+                <button
+                  key={run.id}
+                  type="button"
+                  onClick={() => setSelectedRunId(run.id)}
+                  className="flex w-full flex-col gap-2 p-4 text-left transition-colors hover:bg-surface-subtle/50 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <ScanStatusBadge status={run.status} />
+                    <span
+                      className="text-xs tabular-nums text-muted-foreground"
+                      title={formatAbsoluteTime(run.started_at)}
+                    >
+                      {formatRelativeTime(run.started_at)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>
+                      Seen:{" "}
+                      <strong className="font-semibold tabular-nums text-foreground">
+                        {run.postings_seen}
+                      </strong>
+                    </span>
+                    <span className="tabular-nums">
+                      Duration: {formatDurationMs(run.started_at, run.finished_at)}
+                    </span>
+                    <span className="tabular-nums">HTTP: {run.http_requests}</span>
+                  </div>
+                  {run.error_type ? (
+                    <p className="truncate font-mono text-xs text-status-danger">
+                      {run.error_type}
+                    </p>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+
+            <PaginationBar
+              page={runsQuery.data?.page ?? 1}
+              pages={runsQuery.data?.pages ?? 1}
+              total={runsQuery.data?.total ?? 0}
+              onPageChange={setRunsPage}
+            />
+          </>
         ) : (
+          /* Desktop Runs Table (>= 768px) */
           <>
             <Table>
               <TableHeader>
@@ -550,19 +610,23 @@ export function SourceDetailPage() {
                     onClick={() => setSelectedRunId(run.id)}
                   >
                     <TableCell
-                      className="text-xs"
+                      className="text-xs tabular-nums whitespace-nowrap"
                       title={formatAbsoluteTime(run.started_at)}
                     >
                       {formatRelativeTime(run.started_at)}
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell className="text-xs tabular-nums text-muted-foreground">
                       {formatDurationMs(run.started_at, run.finished_at)}
                     </TableCell>
                     <TableCell>
                       <ScanStatusBadge status={run.status} />
                     </TableCell>
-                    <TableCell className="font-medium">{run.postings_seen}</TableCell>
-                    <TableCell className="text-muted-foreground">{run.http_requests}</TableCell>
+                    <TableCell className="font-semibold tabular-nums">
+                      {run.postings_seen}
+                    </TableCell>
+                    <TableCell className="tabular-nums text-muted-foreground">
+                      {run.http_requests}
+                    </TableCell>
                     <TableCell className="max-w-xs truncate font-mono text-xs text-muted-foreground">
                       {run.error_type ?? "—"}
                     </TableCell>
@@ -590,11 +654,11 @@ export function SourceDetailPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
               Scan Run Details
               {selectedRun ? <ScanStatusBadge status={selectedRun.status} /> : null}
             </DialogTitle>
-            <DialogDescription className="font-mono text-xs">
+            <DialogDescription className="break-all font-mono text-xs">
               {selectedRun?.id}
             </DialogDescription>
           </DialogHeader>
@@ -603,19 +667,19 @@ export function SourceDetailPage() {
               <dl className="grid grid-cols-2 gap-3">
                 <div>
                   <dt className="text-xs text-muted-foreground">Started</dt>
-                  <dd>{formatAbsoluteTime(selectedRun.started_at)}</dd>
+                  <dd className="tabular-nums">{formatAbsoluteTime(selectedRun.started_at)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Finished</dt>
-                  <dd>{formatAbsoluteTime(selectedRun.finished_at)}</dd>
+                  <dd className="tabular-nums">{formatAbsoluteTime(selectedRun.finished_at)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Postings Seen</dt>
-                  <dd className="font-medium">{selectedRun.postings_seen}</dd>
+                  <dd className="font-semibold tabular-nums">{selectedRun.postings_seen}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">HTTP Requests</dt>
-                  <dd className="font-medium">{selectedRun.http_requests}</dd>
+                  <dd className="font-semibold tabular-nums">{selectedRun.http_requests}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Complete Scan</dt>
@@ -623,15 +687,17 @@ export function SourceDetailPage() {
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Duration</dt>
-                  <dd>{formatDurationMs(selectedRun.started_at, selectedRun.finished_at)}</dd>
+                  <dd className="tabular-nums">
+                    {formatDurationMs(selectedRun.started_at, selectedRun.finished_at)}
+                  </dd>
                 </div>
               </dl>
               {selectedRun.error_detail ? (
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-destructive">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-status-danger">
                     {selectedRun.error_type ?? "Error detail"}
                   </p>
-                  <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+                  <pre className="max-h-56 overflow-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs whitespace-pre-wrap break-words">
                     {selectedRun.error_detail}
                   </pre>
                 </div>
@@ -718,32 +784,5 @@ export function SourceDetailPage() {
         onConfirm={() => void handleDelete()}
       />
     </div>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  sub,
-  action,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </CardTitle>
-        {action}
-      </CardHeader>
-      <CardContent>
-        <div className="text-lg font-semibold tracking-tight">{value}</div>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{sub}</p>
-      </CardContent>
-    </Card>
   );
 }

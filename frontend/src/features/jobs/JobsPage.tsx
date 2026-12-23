@@ -2,9 +2,11 @@ import {
   ArrowUpRight,
   Briefcase,
   Layers,
+  MapPin,
   Search,
   Send,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -15,12 +17,15 @@ import { useJobsQuery, useJobStatsQuery } from "@/api/queries/jobs";
 import type { FilterDecision, JobStatus, JobSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { PaginationBar } from "@/components/common/PaginationBar";
+import { SegmentedTabs } from "@/components/common/SegmentedTabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -33,7 +38,7 @@ import {
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/lib/use-media-query";
 
 type DecisionTab = "relevant" | "needs_review" | "rejected" | "all";
 
@@ -97,8 +102,21 @@ function formatLocationSummary(job: JobSummary): string {
   return "—";
 }
 
+function getSignalHint(job: JobSummary): string | null {
+  const rejectRules = job.rule_results.filter((r) => r.outcome === "reject");
+  if (rejectRules.length > 0) {
+    return rejectRules.map((r) => r.rule.replace(/_/g, " ")).join(", ");
+  }
+  const unknownRules = job.rule_results.filter((r) => r.outcome === "unknown");
+  if (unknownRules.length > 0 && job.filter_decision === "needs_review") {
+    return `Check: ${unknownRules.map((r) => r.rule.replace(/_/g, " ")).join(", ")}`;
+  }
+  return null;
+}
+
 export function JobsPage() {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tab = (searchParams.get("decision") as DecisionTab) || "relevant";
@@ -158,6 +176,13 @@ export function JobsPage() {
     setSearchParams(next);
   }
 
+  function handleResetFilters() {
+    const next = new URLSearchParams();
+    if (tab !== "relevant") next.set("decision", tab);
+    setSearchInput("");
+    setSearchParams(next);
+  }
+
   function handlePageChange(nextPage: number) {
     const next = new URLSearchParams(searchParams);
     next.set("page", String(nextPage));
@@ -183,15 +208,22 @@ export function JobsPage() {
 
   const jobs = jobsQuery.data?.items ?? [];
   const stats = statsQuery.data;
+  const hasActiveFilters = Boolean(
+    urlQuery || workModeParam || statusParam !== "open" || rejectedByParam || sortParam !== "newest",
+  );
 
-  function tabCount(id: DecisionTab): number | undefined {
-    if (!stats) return undefined;
-    if (id === "all") return stats.total_open;
-    return stats.by_decision[id] ?? 0;
-  }
+  const tabItems = DECISION_TABS.map((item) => ({
+    id: item.id,
+    label: item.label,
+    count: stats
+      ? item.id === "all"
+        ? stats.total_open
+        : (stats.by_decision[item.id] ?? 0)
+      : undefined,
+  }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Discovered Jobs"
         description="Deduplicated canonical job postings filtered against your personal criteria."
@@ -206,263 +238,370 @@ export function JobsPage() {
       />
 
       {/* Decision Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        {DECISION_TABS.map((item) => {
-          const active = tab === item.id;
-          const count = tabCount(item.id);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => updateParam("decision", item.id)}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-card text-muted-foreground border border-border hover:text-foreground",
-              )}
-            >
-              <span>{item.label}</span>
-              {count !== undefined ? (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-xs",
-                    active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted",
-                  )}
-                >
-                  {count}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedTabs
+        items={tabItems}
+        value={tab}
+        onChange={(next) => updateParam("decision", next)}
+        ariaLabel="Filter jobs by decision"
+      />
 
       {/* Filters toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1 max-w-sm">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:min-w-[240px] sm:max-w-sm sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search job title or company…"
             aria-label="Search jobs"
-            className="pl-9"
+            className="pl-9 pr-9"
           />
+          {searchInput ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchInput("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
 
-        <select
-          aria-label="Filter by work mode"
-          value={workModeParam}
-          onChange={(e) => updateParam("work_mode", e.target.value)}
-          className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <option value="">All work modes</option>
-          <option value="remote">Remote</option>
-          <option value="hybrid">Hybrid</option>
-          <option value="onsite">On-site</option>
-        </select>
-
-        <select
-          aria-label="Filter by status"
-          value={statusParam}
-          onChange={(e) => updateParam("status", e.target.value)}
-          className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <option value="open">Open jobs</option>
-          <option value="closed">Closed jobs</option>
-        </select>
-
-        {tab === "rejected" ? (
-          <select
-            aria-label="Filter by rejection rule"
-            value={rejectedByParam}
-            onChange={(e) => updateParam("rejected_by", e.target.value)}
-            className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Select
+            aria-label="Filter by work mode"
+            value={workModeParam}
+            onChange={(e) => updateParam("work_mode", e.target.value)}
+            wrapperClassName="w-full sm:w-auto"
           >
-            {REJECTION_RULE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        ) : null}
+            <option value="">All work modes</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="onsite">On-site</option>
+          </Select>
 
-        <select
-          aria-label="Sort jobs"
-          value={sortParam}
-          onChange={(e) => updateParam("sort", e.target.value)}
-          className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <option value="newest">Newest first</option>
-          <option value="company">Company A–Z</option>
-          <option value="title">Title A–Z</option>
-        </select>
+          <Select
+            aria-label="Filter by status"
+            value={statusParam}
+            onChange={(e) => updateParam("status", e.target.value)}
+            wrapperClassName="w-full sm:w-auto"
+          >
+            <option value="open">Open jobs</option>
+            <option value="closed">Closed jobs</option>
+          </Select>
+
+          {tab === "rejected" ? (
+            <Select
+              aria-label="Filter by rejection rule"
+              value={rejectedByParam}
+              onChange={(e) => updateParam("rejected_by", e.target.value)}
+              wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
+            >
+              {REJECTION_RULE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+
+          <Select
+            aria-label="Sort jobs"
+            value={sortParam}
+            onChange={(e) => updateParam("sort", e.target.value)}
+            wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
+          >
+            <option value="newest">Newest first</option>
+            <option value="company">Company A–Z</option>
+            <option value="title">Title A–Z</option>
+          </Select>
+
+          {hasActiveFilters ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="col-span-2 sm:col-span-1"
+              onClick={handleResetFilters}
+            >
+              Reset filters
+            </Button>
+          ) : null}
+        </div>
       </div>
 
-      {/* Results table */}
-      <Card className="overflow-hidden">
-        {jobsQuery.isLoading ? (
-          <div className="space-y-3 p-5">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        ) : jobs.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              icon={<Briefcase className="h-5 w-5" />}
-              title="No jobs match this view"
-              description={
-                tab === "relevant"
-                  ? "No relevant open jobs yet. Trigger a scan on your job sources or tune your filter settings."
-                  : "Try adjusting your search or filter criteria."
-              }
-              action={
-                <div className="flex items-center gap-2">
-                  <Button asChild size="sm" variant="outline">
-                    <Link to="/sources">Go to Job Sources</Link>
-                  </Button>
-                  <Button asChild size="sm">
-                    <Link to="/filters">Edit Filter Settings</Link>
-                  </Button>
-                </div>
-              }
-            />
-          </div>
-        ) : (
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Role & Company</TableHead>
-                  <TableHead>Location & Mode</TableHead>
-                  <TableHead>Decision & Signals</TableHead>
-                  <TableHead>Discovered</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+      {/* Results container */}
+      {jobsQuery.isError ? (
+        <ErrorState
+          title="Could not load discovered jobs"
+          description="There was a problem retrieving job listings."
+          onRetry={() => void jobsQuery.refetch()}
+        />
+      ) : (
+        <Card className="overflow-hidden">
+          {jobsQuery.isLoading ? (
+            <div className="space-y-3 p-4 sm:p-5">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : jobs.length === 0 ? (
+            <div className="p-4 sm:p-6">
+              <EmptyState
+                icon={<Briefcase className="h-5 w-5" />}
+                title="No jobs match this view"
+                description={
+                  tab === "relevant"
+                    ? "No relevant open jobs yet. Trigger a scan on your job sources or tune your filter settings."
+                    : "Try adjusting your search or filter criteria."
+                }
+                action={
+                  <>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to="/sources">Go to Job Sources</Link>
+                    </Button>
+                    <Button asChild size="sm">
+                      <Link to="/filters">Edit Filter Settings</Link>
+                    </Button>
+                  </>
+                }
+              />
+            </div>
+          ) : isMobile ? (
+            /* Mobile Card List (< 768px) */
+            <>
+              <div className="divide-y divide-border/80">
                 {jobs.map((job) => {
-                  const rejectRules = job.rule_results.filter((r) => r.outcome === "reject");
-                  const unknownRules = job.rule_results.filter((r) => r.outcome === "unknown");
+                  const signalHint = getSignalHint(job);
                   return (
-                    <TableRow
-                      key={job.id}
-                      className="cursor-pointer"
-                      onClick={(event) => handleRowClick(event, job.id)}
-                    >
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <CompanyLogo
-                            name={job.company_name ?? "Company"}
-                            logoUrl={job.company_logo_url}
-                            size="md"
-                          />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Link
-                                to={`/jobs/${job.id}`}
-                                className="font-medium underline-offset-4 hover:underline"
-                              >
-                                {job.title}
-                              </Link>
-                              {job.posting_count > 1 ? (
-                                <Badge variant="secondary" className="gap-1 text-[10px]">
-                                  <Layers className="h-3 w-3" />
-                                  {job.posting_count} sources
-                                </Badge>
-                              ) : null}
-                              {job.is_repost ? (
-                                <Badge variant="muted" className="text-[10px]">
-                                  Repost
-                                </Badge>
-                              ) : null}
-                            </div>
-                            <p className="text-xs text-muted-foreground">
+                    <article key={job.id} className="space-y-3 p-4">
+                      <div className="flex items-start gap-3">
+                        <CompanyLogo
+                          name={job.company_name ?? "Company"}
+                          logoUrl={job.company_logo_url}
+                          size="md"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Link
+                            to={`/jobs/${job.id}`}
+                            className="block font-display text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
+                          >
+                            {job.title}
+                          </Link>
+                          <p className="text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground/85">
                               {job.company_name ?? "Unknown company"}
-                              {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
-                            </p>
-                          </div>
+                            </span>
+                            {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
+                          </p>
                         </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <p className="text-sm">{formatLocationSummary(job)}</p>
-                          {job.work_mode ? (
-                            <Badge variant="outline" className="text-[10px] capitalize">
-                              {job.work_mode}
-                            </Badge>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <DecisionBadge
-                            decision={job.filter_decision}
-                            hasOverride={job.has_override}
-                          />
-                          {rejectRules.length > 0 ? (
-                            <p className="max-w-xs truncate text-xs text-muted-foreground">
-                              {rejectRules.map((r) => r.rule.replace(/_/g, " ")).join(", ")}
-                            </p>
-                          ) : unknownRules.length > 0 && job.filter_decision === "needs_review" ? (
-                            <p className="max-w-xs truncate text-xs text-muted-foreground">
-                              Check:{" "}
-                              {unknownRules.map((r) => r.rule.replace(/_/g, " ")).join(", ")}
-                            </p>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell
-                        className="text-xs text-muted-foreground"
-                        title={formatAbsoluteTime(job.first_seen_at)}
-                      >
-                        {formatRelativeTime(job.first_seen_at)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {job.application_id && job.application_status ? (
-                            <Link
-                              to={`/applications/${job.application_id}`}
-                              title="Open tracked application"
-                            >
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DecisionBadge
+                          decision={job.filter_decision}
+                          hasOverride={job.has_override}
+                        />
+                        {job.work_mode ? (
+                          <Badge variant="outline" className="capitalize">
+                            {job.work_mode}
+                          </Badge>
+                        ) : null}
+                        {job.posting_count > 1 ? (
+                          <Badge variant="secondary" className="gap-1">
+                            <Layers className="h-3 w-3" />
+                            {job.posting_count} sources
+                          </Badge>
+                        ) : null}
+                        {job.is_repost ? <Badge variant="muted">Repost</Badge> : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{formatLocationSummary(job)}</span>
+                        </span>
+                        <span
+                          className="shrink-0 tabular-nums"
+                          title={formatAbsoluteTime(job.first_seen_at)}
+                        >
+                          {formatRelativeTime(job.first_seen_at)}
+                        </span>
+                      </div>
+
+                      {signalHint ? (
+                        <p className="rounded-md bg-surface-subtle/80 px-2.5 py-1.5 text-xs text-muted-foreground break-words">
+                          {signalHint}
+                        </p>
+                      ) : null}
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {job.application_id && job.application_status ? (
+                          <Button asChild variant="secondary" size="sm" className="flex-1">
+                            <Link to={`/applications/${job.application_id}`}>
                               <ApplicationStatusBadge status={job.application_status} />
                             </Link>
-                          ) : (
-                            <Button
-                              variant="default"
-                              size="sm"
-                              disabled={startApplication.isPending}
-                              onClick={() => void handleStartApply(job.id)}
-                            >
-                              <Send className="h-3.5 w-3.5" />
-                              Apply
-                            </Button>
-                          )}
-                          <Button asChild variant="outline" size="sm">
-                            <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
-                              View
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
                           </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
+                        ) : (
+                          <Button
+                            variant="default"
+                            size="sm"
+                            className="flex-1"
+                            disabled={startApplication.isPending}
+                            onClick={() => void handleStartApply(job.id)}
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Apply
+                          </Button>
+                        )}
+                        <Button asChild variant="outline" size="sm" className="flex-1">
+                          <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
+                            View
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </article>
                   );
                 })}
-              </TableBody>
-            </Table>
+              </div>
 
-            <PaginationBar
-              page={jobsQuery.data?.page ?? 1}
-              pages={jobsQuery.data?.pages ?? 1}
-              total={jobsQuery.data?.total ?? 0}
-              onPageChange={handlePageChange}
-            />
-          </>
-        )}
-      </Card>
+              <PaginationBar
+                page={jobsQuery.data?.page ?? 1}
+                pages={jobsQuery.data?.pages ?? 1}
+                total={jobsQuery.data?.total ?? 0}
+                onPageChange={handlePageChange}
+              />
+            </>
+          ) : (
+            /* Desktop Table (>= 768px) */
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Role &amp; Company</TableHead>
+                    <TableHead>Location &amp; Mode</TableHead>
+                    <TableHead>Decision &amp; Signals</TableHead>
+                    <TableHead>Discovered</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {jobs.map((job) => {
+                    const signalHint = getSignalHint(job);
+                    return (
+                      <TableRow
+                        key={job.id}
+                        className="cursor-pointer"
+                        onClick={(event) => handleRowClick(event, job.id)}
+                      >
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <CompanyLogo
+                              name={job.company_name ?? "Company"}
+                              logoUrl={job.company_logo_url}
+                              size="md"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  to={`/jobs/${job.id}`}
+                                  className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                                >
+                                  {job.title}
+                                </Link>
+                                {job.posting_count > 1 ? (
+                                  <Badge variant="secondary" className="gap-1 text-[10px]">
+                                    <Layers className="h-3 w-3" />
+                                    {job.posting_count} sources
+                                  </Badge>
+                                ) : null}
+                                {job.is_repost ? (
+                                  <Badge variant="muted" className="text-[10px]">
+                                    Repost
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <p className="text-xs text-muted-foreground">
+                                {job.company_name ?? "Unknown company"}
+                                {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <p className="text-sm">{formatLocationSummary(job)}</p>
+                            {job.work_mode ? (
+                              <Badge variant="outline" className="text-[10px] capitalize">
+                                {job.work_mode}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <DecisionBadge
+                              decision={job.filter_decision}
+                              hasOverride={job.has_override}
+                            />
+                            {signalHint ? (
+                              <p className="max-w-xs truncate text-xs text-muted-foreground">
+                                {signalHint}
+                              </p>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                        <TableCell
+                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          title={formatAbsoluteTime(job.first_seen_at)}
+                        >
+                          {formatRelativeTime(job.first_seen_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {job.application_id && job.application_status ? (
+                              <Link
+                                to={`/applications/${job.application_id}`}
+                                title="Open tracked application"
+                              >
+                                <ApplicationStatusBadge status={job.application_status} />
+                              </Link>
+                            ) : (
+                              <Button
+                                variant="default"
+                                size="sm"
+                                disabled={startApplication.isPending}
+                                onClick={() => void handleStartApply(job.id)}
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                Apply
+                              </Button>
+                            )}
+                            <Button asChild variant="outline" size="sm">
+                              <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
+                                View
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+
+              <PaginationBar
+                page={jobsQuery.data?.page ?? 1}
+                pages={jobsQuery.data?.pages ?? 1}
+                total={jobsQuery.data?.total ?? 0}
+                onPageChange={handlePageChange}
+              />
+            </>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  ArrowLeft,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -40,6 +39,8 @@ import type {
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
+import { PageHeader } from "@/components/common/PageHeader";
+import { SegmentedTabs } from "@/components/common/SegmentedTabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,13 +52,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
 import { APPLICATION_STATUS_LIST } from "@/features/applications/status-meta";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 type WorkspaceTab = "prepare" | "tracking" | "description";
 
@@ -318,119 +319,110 @@ export function ApplicationDetailPage() {
     }
   }
 
+  const descriptionLine = [
+    app.company_name,
+    app.location_summary,
+    app.applied_at ? `Applied ${formatRelativeTime(app.applied_at)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <Link to="/applications" className="inline-flex items-center gap-1 hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />
-          Applications
-        </Link>
-        {app.job_id ? (
-          <Link to={`/jobs/${app.job_id}`} className="hover:text-foreground hover:underline">
-            View canonical job →
-          </Link>
-        ) : null}
-      </div>
+      <PageHeader
+        backTo="/applications"
+        backLabel="Applications"
+        trailingBreadcrumb={
+          app.job_id ? (
+            <Link
+              to={`/jobs/${app.job_id}`}
+              className="font-medium text-primary hover:underline"
+            >
+              View canonical job →
+            </Link>
+          ) : null
+        }
+        leading={<CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="lg" />}
+        title={app.job_title}
+        description={descriptionLine}
+        badge={<ApplicationStatusBadge status={app.status} />}
+        actions={
+          <>
+            <Select
+              aria-label="Application status"
+              value={app.status}
+              disabled={updateApp.isPending}
+              onChange={(e) => void handleStatusChange(e.target.value as ApplicationStatus)}
+            >
+              {APPLICATION_STATUS_LIST.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </Select>
 
-      {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex items-start gap-3.5">
-          <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="lg" />
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight">{app.job_title}</h1>
-              <ApplicationStatusBadge status={app.status} />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">{app.company_name}</span>
-              {app.location_summary ? ` · ${app.location_summary}` : ""}
-              {app.applied_at ? ` · Applied ${formatRelativeTime(app.applied_at)}` : ""}
-            </p>
-          </div>
-        </div>
+            {app.job_url ? (
+              <Button asChild variant="outline" size="sm">
+                <a href={app.job_url} target="_blank" rel="noreferrer">
+                  Open Job Link
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </Button>
+            ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Application status"
-            value={app.status}
-            disabled={updateApp.isPending}
-            onChange={(e) => void handleStatusChange(e.target.value as ApplicationStatus)}
-            className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            {APPLICATION_STATUS_LIST.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+            {app.status === "preparing" ? (
+              <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateApp.isPending}>
+                <Send className="h-3.5 w-3.5" />
+                Mark as Applied
+              </Button>
+            ) : null}
 
-          {app.job_url ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={app.job_url} target="_blank" rel="noreferrer">
-                Open Job Link
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Delete application"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
             </Button>
-          ) : null}
-
-          {app.status === "preparing" ? (
-            <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateApp.isPending}>
-              <Send className="h-3.5 w-3.5" />
-              Mark as Applied
-            </Button>
-          ) : null}
-
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Delete application"
-            onClick={() => setConfirmDelete(true)}
-          >
-            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Workspace Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-border pb-3">
-        {(
-          [
-            { id: "prepare", label: "1. Prompt, YAMLs & PDFs" },
-            { id: "tracking", label: `2. Tracking & Interviews (${app.interviews.length})` },
-            { id: "description", label: "3. Job Description" },
-          ] as Array<{ id: WorkspaceTab; label: string }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
-              currentTab === tab.id
-                ? "bg-primary text-primary-foreground"
-                : "border border-border bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs<WorkspaceTab>
+        ariaLabel="Application workspace sections"
+        value={currentTab}
+        onChange={setActiveTab}
+        items={[
+          { id: "prepare", label: "1. Prompt, YAMLs & PDFs" },
+          {
+            id: "tracking",
+            label: "2. Tracking & Interviews",
+            count: app.interviews.length,
+          },
+          { id: "description", label: "3. Job Description" },
+        ]}
+      />
 
       {/* TAB 1: Prepare & PDFs */}
       {currentTab === "prepare" ? (
         <div className="space-y-6">
           {/* Step 1: Copy AI Prompt */}
           <Card>
-            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
                 <CardTitle>Step 1 — Copy AI Prompt</CardTitle>
                 <CardDescription>
-                  Your prompt template with <code className="text-xs">[job_description]</code>{" "}
+                  Your prompt template with{" "}
+                  <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs">
+                    [job_description]
+                  </code>{" "}
                   already filled in. Paste this into ChatGPT or Claude to generate your CV &amp;
                   Cover Letter YAMLs.
                 </CardDescription>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button asChild variant="outline" size="sm">
                   <Link to="/applications/settings">
                     <Settings2 className="h-3.5 w-3.5" />
@@ -447,7 +439,7 @@ export function ApplicationDetailPage() {
               {promptQuery.isLoading ? (
                 <Skeleton className="h-32 w-full" />
               ) : (
-                <pre className="max-h-56 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs whitespace-pre-wrap font-mono">
+                <pre className="max-h-60 overflow-auto rounded-lg border border-border/80 bg-surface-subtle/60 p-3.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
                   {promptQuery.data?.rendered_prompt ?? ""}
                 </pre>
               )}
@@ -459,7 +451,7 @@ export function ApplicationDetailPage() {
             {/* CV YAML */}
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
                     <FileCode2 className="h-4 w-4 text-primary" />
                     CV YAML (RenderCV)
@@ -472,8 +464,8 @@ export function ApplicationDetailPage() {
                   ) : null}
                 </div>
                 <CardDescription>
-                  Paste the <code className="text-xs">cv:</code> YAML from your AI assistant. PDFs
-                  are generated ephemerally on click and never stored on the server.
+                  Paste the <code className="font-mono text-xs">cv:</code> YAML from your AI
+                  assistant. PDFs are generated ephemerally on click and never stored on the server.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -486,17 +478,17 @@ export function ApplicationDetailPage() {
                     if (cvError) setCvError(null);
                   }}
                   placeholder={"cv:\n  name: Your Name\n  sections:\n    experience: ..."}
-                  className="font-mono text-xs"
+                  className="font-mono text-xs leading-relaxed"
                 />
                 {cvError ? (
                   <div
                     role="alert"
-                    className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive whitespace-pre-wrap font-mono"
+                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {cvError}
                   </div>
                 ) : null}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
                     variant="outline"
                     size="sm"
@@ -521,9 +513,9 @@ export function ApplicationDetailPage() {
             {/* Cover Letter YAML */}
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileCode2 className="h-4 w-4 text-sky-500" />
+                    <FileCode2 className="h-4 w-4 text-status-info" />
                     Cover Letter YAML
                   </CardTitle>
                   {app.cover_letter_document?.last_generated_at ? (
@@ -535,8 +527,9 @@ export function ApplicationDetailPage() {
                   ) : null}
                 </div>
                 <CardDescription>
-                  Supports both <code className="text-xs">cover_letter:</code> YAML (built-in Typst
-                  letter) and RenderCV <code className="text-xs">cv:</code> YAML.
+                  Supports both <code className="font-mono text-xs">cover_letter:</code> YAML
+                  (built-in Typst letter) and RenderCV <code className="font-mono text-xs">cv:</code>{" "}
+                  YAML.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -551,17 +544,17 @@ export function ApplicationDetailPage() {
                   placeholder={
                     "cover_letter:\n  sender_name: Your Name\n  company_name: Company\n  paragraphs:\n    - ..."
                   }
-                  className="font-mono text-xs"
+                  className="font-mono text-xs leading-relaxed"
                 />
                 {clError ? (
                   <div
                     role="alert"
-                    className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive whitespace-pre-wrap font-mono"
+                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {clError}
                   </div>
                 ) : null}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
                     variant="outline"
                     size="sm"
@@ -577,7 +570,9 @@ export function ApplicationDetailPage() {
                     onClick={() => void handleGeneratePdf("cover_letter")}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {generatePdf.isPending ? "Generating…" : "Generate & Download Cover Letter PDF"}
+                    {generatePdf.isPending
+                      ? "Generating…"
+                      : "Generate & Download Cover Letter PDF"}
                   </Button>
                 </div>
               </CardContent>
@@ -585,13 +580,16 @@ export function ApplicationDetailPage() {
           </div>
 
           {/* Step 3: Submit & Confirm Applied */}
-          <Card className="border-primary/30">
-            <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <Card className="border-primary/35 bg-primary/5">
+            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
               <div className="space-y-1">
-                <p className="font-medium">Step 3 — Submit on the company portal &amp; confirm</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="font-display font-semibold text-foreground">
+                  Step 3 — Submit on the company portal &amp; confirm
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   Upload your downloaded PDFs on the job portal, then click{" "}
-                  <strong>Mark as Applied</strong> to move this job into your Applied pipeline.
+                  <strong className="text-foreground">Mark as Applied</strong> to move this job into
+                  your Applied pipeline.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -609,7 +607,7 @@ export function ApplicationDetailPage() {
                     I&apos;ve Applied — Move to Applied
                   </Button>
                 ) : (
-                  <Badge variant="success">Already tracked as {app.status}</Badge>
+                  <Badge variant="success">Already tracked as {app.status.replace(/_/g, " ")}</Badge>
                 )}
               </div>
             </CardContent>
@@ -620,7 +618,7 @@ export function ApplicationDetailPage() {
       {/* TAB 2: Tracking, Interviews & Timeline */}
       {currentTab === "tracking" ? (
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
+          <div className="space-y-6 lg:col-span-2 min-w-0">
             {/* Interviews & Assessments */}
             <Card>
               <CardHeader>
@@ -638,17 +636,18 @@ export function ApplicationDetailPage() {
                     {app.interviews.map((iv) => (
                       <div
                         key={iv.id}
-                        className="rounded-md border border-border p-3 space-y-2 text-sm"
+                        className="rounded-lg border border-border/80 bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium">{iv.round_name}</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-foreground">{iv.round_name}</span>
                             <Badge variant="outline" className="capitalize text-[10px]">
                               {iv.kind}
                             </Badge>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <select
+                          <div className="flex items-center gap-1.5">
+                            <Select
+                              compact
                               aria-label={`Outcome for ${iv.round_name}`}
                               value={iv.outcome}
                               onChange={(e) =>
@@ -658,17 +657,15 @@ export function ApplicationDetailPage() {
                                   body: { outcome: e.target.value as InterviewOutcome },
                                 })
                               }
-                              className="h-7 rounded border border-input bg-card px-2 text-xs"
                             >
                               <option value="pending">Pending</option>
                               <option value="passed">Passed</option>
                               <option value="failed">Failed</option>
                               <option value="cancelled">Cancelled</option>
-                            </select>
+                            </Select>
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7"
                               aria-label={`Delete ${iv.round_name}`}
                               onClick={() =>
                                 void deleteInterview.mutateAsync({
@@ -677,28 +674,32 @@ export function ApplicationDetailPage() {
                                 })
                               }
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
                             </Button>
                           </div>
                         </div>
-                        <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                           {iv.scheduled_at ? (
-                            <span>Scheduled: {formatAbsoluteTime(iv.scheduled_at)}</span>
+                            <span className="tabular-nums">
+                              Scheduled: {formatAbsoluteTime(iv.scheduled_at)}
+                            </span>
                           ) : null}
-                          {iv.interviewer_name ? <span>Interviewer: {iv.interviewer_name}</span> : null}
+                          {iv.interviewer_name ? (
+                            <span>Interviewer: {iv.interviewer_name}</span>
+                          ) : null}
                           {iv.meeting_url ? (
                             <a
                               href={iv.meeting_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-primary hover:underline"
+                              className="font-medium text-primary hover:underline"
                             >
                               Meeting link
                             </a>
                           ) : null}
                         </div>
                         {iv.notes ? (
-                          <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+                          <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
                             {iv.notes}
                           </p>
                         ) : null}
@@ -711,9 +712,11 @@ export function ApplicationDetailPage() {
 
                 <form
                   onSubmit={(e) => void handleAddInterview(e)}
-                  className="space-y-3 rounded-md border border-dashed border-border p-3"
+                  className="space-y-3 rounded-xl border border-dashed border-border bg-surface-subtle/30 p-3.5"
                 >
-                  <p className="text-xs font-medium text-muted-foreground">Add interview / assessment round</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Add interview / assessment round
+                  </p>
                   <div className="grid gap-2.5 sm:grid-cols-3">
                     <Input
                       required
@@ -723,12 +726,13 @@ export function ApplicationDetailPage() {
                       }
                       placeholder="Round name (e.g. System Design)"
                     />
-                    <select
+                    <Select
+                      aria-label="Interview round type"
                       value={newInterview.kind}
                       onChange={(e) =>
                         setNewInterview({ ...newInterview, kind: e.target.value as InterviewKind })
                       }
-                      className="h-9 rounded-md border border-input bg-card px-2.5 text-sm"
+                      wrapperClassName="w-full"
                     >
                       <option value="screening">Screening</option>
                       <option value="assessment">Assessment</option>
@@ -736,9 +740,10 @@ export function ApplicationDetailPage() {
                       <option value="hr">HR</option>
                       <option value="final">Final</option>
                       <option value="other">Other</option>
-                    </select>
+                    </Select>
                     <Input
                       type="datetime-local"
+                      aria-label="Interview date and time"
                       value={newInterview.scheduled_at}
                       onChange={(e) =>
                         setNewInterview({ ...newInterview, scheduled_at: e.target.value })
@@ -761,6 +766,11 @@ export function ApplicationDetailPage() {
                       placeholder="Meeting / assessment link (optional)"
                     />
                   </div>
+                  <Input
+                    value={newInterview.notes}
+                    onChange={(e) => setNewInterview({ ...newInterview, notes: e.target.value })}
+                    placeholder="Prep notes or topics (optional)"
+                  />
                   <div className="flex justify-end">
                     <Button type="submit" size="sm" disabled={createInterview.isPending}>
                       <Plus className="h-3.5 w-3.5" />
@@ -778,7 +788,7 @@ export function ApplicationDetailPage() {
               </CardHeader>
               <CardContent>
                 <form onSubmit={(e) => void handleSaveTracking(e)} className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="rec-name">Recruiter name</Label>
                       <Input
@@ -793,9 +803,22 @@ export function ApplicationDetailPage() {
                       <Label htmlFor="rec-email">Recruiter email</Label>
                       <Input
                         id="rec-email"
+                        type="email"
                         value={trackingForm.recruiter_email}
                         onChange={(e) =>
                           setTrackingForm({ ...trackingForm, recruiter_email: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="rec-url">Recruiter profile URL</Label>
+                      <Input
+                        id="rec-url"
+                        type="url"
+                        placeholder="https://linkedin.com/in/..."
+                        value={trackingForm.recruiter_url}
+                        onChange={(e) =>
+                          setTrackingForm({ ...trackingForm, recruiter_url: e.target.value })
                         }
                       />
                     </div>
@@ -856,7 +879,7 @@ export function ApplicationDetailPage() {
           </div>
 
           {/* Right: Activity Timeline */}
-          <Card>
+          <Card className="h-fit">
             <CardHeader>
               <CardTitle>Activity History</CardTitle>
               <CardDescription>Complete audit trail of status changes and notes.</CardDescription>
@@ -874,14 +897,18 @@ export function ApplicationDetailPage() {
                 </Button>
               </form>
 
-              <ul className="space-y-3 border-l border-border pl-3.5">
+              <ul className="relative space-y-3.5 border-l-2 border-border/80 pl-4">
                 {app.events.map((ev) => (
-                  <li key={ev.id} className="space-y-0.5 text-xs">
-                    <p className="font-medium text-foreground">
+                  <li key={ev.id} className="relative space-y-0.5 text-xs">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary"
+                    />
+                    <p className="font-medium text-foreground break-words">
                       {ev.message || ev.event_type.replace(/_/g, " ")}
                     </p>
                     <p
-                      className="text-[11px] text-muted-foreground"
+                      className="text-[11px] tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(ev.created_at)}
                     >
                       {formatRelativeTime(ev.created_at)}
@@ -905,7 +932,7 @@ export function ApplicationDetailPage() {
           </CardHeader>
           <CardContent>
             {app.job_description ? (
-              <div className="whitespace-pre-wrap text-sm leading-relaxed">
+              <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
                 {app.job_description}
               </div>
             ) : (
