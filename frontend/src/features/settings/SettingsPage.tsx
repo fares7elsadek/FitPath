@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/AuthContext";
 
 const THEME_OPTIONS: Array<{ value: Theme; label: string; icon: typeof Moon }> = [
@@ -53,26 +54,31 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Account</CardTitle>
-            <CardDescription>Loaded from your authenticated profile (`/api/v1/auth/me`).</CardDescription>
+            <CardDescription>
+              Loaded from your authenticated profile (
+              <code className="font-mono text-xs">/api/v1/auth/me</code>).
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between gap-4 border-b border-border pb-2">
+            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Name</span>
-              <span className="font-medium">
+              <span className="font-medium break-words">
                 {user ? `${user.firstname} ${user.lastname}` : "—"}
               </span>
             </div>
-            <div className="flex justify-between gap-4 border-b border-border pb-2">
+            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Username</span>
-              <span className="font-mono text-xs">{user?.username ?? "—"}</span>
+              <span className="font-mono text-xs break-all">{user?.username ?? "—"}</span>
             </div>
-            <div className="flex justify-between gap-4 border-b border-border pb-2">
+            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Email</span>
-              <span className="font-medium">{user?.email ?? "—"}</span>
+              <span className="font-medium break-all">{user?.email ?? "—"}</span>
             </div>
-            <div className="flex justify-between gap-4">
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">User ID</span>
-              <span className="font-mono text-xs text-muted-foreground">{user?.id ?? "—"}</span>
+              <span className="font-mono text-xs text-muted-foreground break-all">
+                {user?.id ?? "—"}
+              </span>
             </div>
           </CardContent>
         </Card>
@@ -80,7 +86,7 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Appearance</CardTitle>
-            <CardDescription>Choose your preferred dashboard color theme.</CardDescription>
+            <CardDescription>Choose your preferred workspace color theme.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-3 gap-2">
@@ -107,10 +113,10 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Sessions</CardTitle>
             <CardDescription>
-              Revoke the current device's token family or sign out everywhere.
+              Revoke the current device&apos;s token family or sign out everywhere.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
+          <CardContent className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button
               variant="outline"
               disabled={signingOut}
@@ -133,15 +139,20 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Server className="h-4 w-4 text-muted-foreground" />
+              <Server className="h-4 w-4 text-primary" />
               Backend Health
             </CardTitle>
-            <CardDescription>Live liveness (`/health`) and PostgreSQL + pgvector readiness (`/ready`).</CardDescription>
+            <CardDescription>
+              Live liveness (<code className="font-mono text-xs">/health</code>) and PostgreSQL +
+              pgvector readiness (<code className="font-mono text-xs">/ready</code>).
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">API Liveness</span>
-              {liveness.data?.status === "healthy" ? (
+              {liveness.isLoading ? (
+                <Skeleton className="h-6 w-20" />
+              ) : liveness.data?.status === "healthy" ? (
                 <Badge variant="success">
                   <CheckCircle2 className="h-3 w-3" />
                   Healthy
@@ -153,9 +164,11 @@ export function SettingsPage() {
                 </Badge>
               )}
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Database & pgvector</span>
-              {readiness.data?.ok ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Database &amp; pgvector</span>
+              {readiness.isLoading ? (
+                <Skeleton className="h-6 w-20" />
+              ) : readiness.data?.ok ? (
                 <Badge variant="success">
                   <CheckCircle2 className="h-3 w-3" />
                   Ready

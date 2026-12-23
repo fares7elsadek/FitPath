@@ -4,19 +4,21 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const badgeStyles = cva(
-  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground",
+        default: "border-transparent bg-primary/15 text-primary",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
-        outline: "border-border text-foreground",
+        outline: "border-border bg-card text-foreground",
         success:
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-        info: "border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400",
-        warning: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
-        danger: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
-        muted: "border-border bg-muted text-muted-foreground",
+          "border-status-success-border bg-status-success-bg text-status-success",
+        info: "border-status-info-border bg-status-info-bg text-status-info",
+        warning:
+          "border-status-warning-border bg-status-warning-bg text-status-warning",
+        danger:
+          "border-status-danger-border bg-status-danger-bg text-status-danger",
+        muted: "border-border/80 bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

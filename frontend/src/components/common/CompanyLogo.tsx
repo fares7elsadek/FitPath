@@ -10,9 +10,9 @@ interface CompanyLogoProps {
 }
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
-  sm: "h-6 w-6 text-[10px] rounded",
-  md: "h-9 w-9 text-xs rounded-md",
-  lg: "h-12 w-12 text-sm rounded-lg",
+  sm: "h-7 w-7 text-[11px] rounded-md",
+  md: "h-10 w-10 text-xs rounded-lg",
+  lg: "h-12 w-12 text-sm rounded-xl",
 };
 
 function getInitials(name: string): string {
@@ -34,7 +34,7 @@ export function CompanyLogo({ name, logoUrl, size = "md", className }: CompanyLo
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-muted font-semibold text-muted-foreground select-none",
+        "flex shrink-0 items-center justify-center overflow-hidden border border-border/80 bg-surface-subtle font-display font-semibold text-foreground/80 select-none",
         SIZE_CLASSES[size],
         className,
       )}
@@ -45,7 +45,7 @@ export function CompanyLogo({ name, logoUrl, size = "md", className }: CompanyLo
           alt={`${name} logo`}
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="h-full w-full object-contain bg-white/95 p-0.5"
+          className="h-full w-full bg-white p-1 object-contain"
           onError={() => setFailed(true)}
         />
       ) : (

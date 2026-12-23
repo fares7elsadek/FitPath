@@ -11,6 +11,7 @@ import {
   useUpdateFilterProfileMutation,
 } from "@/api/queries/filters";
 import type { FilterPreview, FilterProfilePayload, UnknownVisaPolicy } from "@/api/types";
+import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { toUiError } from "@/lib/errors";
@@ -40,12 +42,13 @@ function ChipToggle({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+        "min-h-10 sm:min-h-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         selected
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-border bg-card text-muted-foreground hover:text-foreground",
+          ? "border-primary bg-primary text-primary-foreground shadow-2xs"
+          : "border-border/85 bg-card text-muted-foreground hover:border-border hover:bg-surface-subtle hover:text-foreground",
       )}
     >
       {label}
@@ -139,7 +142,7 @@ export function FilterSettingsPage() {
     }
   }
 
-  if (profileQuery.isLoading || optionsQuery.isLoading || !draft || !optionsQuery.data) {
+  if (profileQuery.isLoading || optionsQuery.isLoading) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-64" />
@@ -148,8 +151,22 @@ export function FilterSettingsPage() {
     );
   }
 
+  if (profileQuery.isError || optionsQuery.isError || !draft || !optionsQuery.data) {
+    return (
+      <ErrorState
+        title="Could not load filter settings"
+        description="Failed to retrieve your filter profile or available options."
+        onRetry={() => {
+          void profileQuery.refetch();
+          void optionsQuery.refetch();
+        }}
+      />
+    );
+  }
+
   const options = optionsQuery.data;
-  const maxYearsAccepted = (draft.years_of_experience ?? 0) + (draft.experience_tolerance_years ?? 0);
+  const maxYearsAccepted =
+    (draft.years_of_experience ?? 0) + (draft.experience_tolerance_years ?? 0);
 
   return (
     <div className="space-y-6">
@@ -157,7 +174,7 @@ export function FilterSettingsPage() {
         title="Job Filter Settings"
         description="Configure your personal criteria so irrelevant postings are filtered out before AI scoring."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <Button
               variant="outline"
               size="sm"
@@ -176,25 +193,128 @@ export function FilterSettingsPage() {
               <Eye className="h-4 w-4" />
               {previewMutation.isPending ? "Previewing…" : "Preview impact"}
             </Button>
-            <Button
-              size="sm"
-              disabled={updateProfile.isPending}
-              onClick={() => void handleSave()}
-            >
+            <Button size="sm" disabled={updateProfile.isPending} onClick={() => void handleSave()}>
               <Save className="h-4 w-4" />
               {updateProfile.isPending ? "Saving…" : "Save & re-evaluate"}
             </Button>
-          </div>
+          </>
         }
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left: Questionnaire */}
-        <div className="space-y-6 lg:col-span-2">
+        {/* Dry-Run Preview Panel (top on mobile for instant feedback, sticky right on desktop) */}
+        <div className="space-y-4 lg:order-last">
+          <Card className="lg:sticky lg:top-20 border-primary/25">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                Live Dry-Run Preview
+              </CardTitle>
+              <CardDescription>
+                Test your draft settings against open jobs without saving.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Button
+                className="w-full"
+                variant="outline"
+                disabled={previewMutation.isPending}
+                onClick={() => void handlePreview()}
+              >
+                <Eye className="h-4 w-4" />
+                {previewMutation.isPending ? "Running preview…" : "Run preview"}
+              </Button>
+
+              {preview ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-muted-foreground">
+                    Evaluated{" "}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      {preview.evaluated_count}
+                    </span>{" "}
+                    open jobs:
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-bold tabular-nums text-status-success">
+                        {preview.counts.relevant ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Relevant</p>
+                    </div>
+                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-bold tabular-nums text-status-warning">
+                        {preview.counts.needs_review ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Review</p>
+                    </div>
+                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-bold tabular-nums text-status-danger">
+                        {preview.counts.rejected ?? 0}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Rejected</p>
+                    </div>
+                  </div>
+
+                  {preview.top_rejection_rules.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Top rejection reasons
+                      </p>
+                      <ul className="space-y-1.5 text-xs">
+                        {preview.top_rejection_rules.map((r) => (
+                          <li key={r.rule} className="flex items-center justify-between gap-2">
+                            <span className="capitalize">{r.rule.replace(/_/g, " ")}</span>
+                            <Badge variant="muted" className="tabular-nums">
+                              {r.count}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {(preview.samples.relevant?.length ?? 0) > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Sample Relevant
+                      </p>
+                      <ul className="space-y-1 text-xs">
+                        {preview.samples.relevant!.slice(0, 3).map((s) => (
+                          <li key={s.id} className="truncate">
+                            <Link
+                              to={`/jobs/${s.id}`}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {s.title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Tap <strong className="text-foreground">Run preview</strong> after tweaking any
+                  setting to see how many open jobs pass, need review, or get rejected.
+                </p>
+              )}
+
+              {profileQuery.data ? (
+                <p className="border-t border-border/80 pt-3 text-[11px] tabular-nums text-muted-foreground">
+                  Saved profile version: v{profileQuery.data.version}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Questionnaire Sections */}
+        <div className="space-y-6 lg:col-span-2 min-w-0">
           {/* Location, Relocation & Remote Scope */}
           <Card>
             <CardHeader>
-              <CardTitle>Location, Relocation & Visa Rules</CardTitle>
+              <CardTitle>Location, Relocation &amp; Visa Rules</CardTitle>
               <CardDescription>
                 Jobs in your home country skip visa checks. Onsite/hybrid jobs in target relocation
                 regions look for visa sponsorship or relocation signals.
@@ -204,25 +324,23 @@ export function FilterSettingsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="home-country">Home country</Label>
-                  <select
+                  <Select
                     id="home-country"
                     value={draft.home_country_code}
-                    onChange={(e) =>
-                      setDraft({ ...draft, home_country_code: e.target.value })
-                    }
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    onChange={(e) => setDraft({ ...draft, home_country_code: e.target.value })}
+                    wrapperClassName="w-full"
                   >
                     {options.countries.map((c) => (
                       <option key={c.code} value={c.code}>
                         {c.name} ({c.code})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="unknown-visa">When no visa/relocation text is found</Label>
-                  <select
+                  <Select
                     id="unknown-visa"
                     value={draft.unknown_visa_policy}
                     onChange={(e) =>
@@ -231,14 +349,14 @@ export function FilterSettingsPage() {
                         unknown_visa_policy: e.target.value as UnknownVisaPolicy,
                       })
                     }
-                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    wrapperClassName="w-full"
                   >
                     {options.unknown_visa_policies.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -280,10 +398,10 @@ export function FilterSettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-md border border-border p-3">
-                <div className="space-y-0.5 pr-4">
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-surface-subtle/40 p-3.5">
+                <div className="space-y-0.5">
                   <p className="text-sm font-medium">Reject country-locked remote roles</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
                     Rejects postings like “Remote – US only” or “Remote – Germany” if your home
                     country is not covered (global &amp; regional remote covering your country still
                     pass).
@@ -303,7 +421,7 @@ export function FilterSettingsPage() {
           {/* Role & Seniority */}
           <Card>
             <CardHeader>
-              <CardTitle>Role Families, Seniority & Experience</CardTitle>
+              <CardTitle>Role Families, Seniority &amp; Experience</CardTitle>
               <CardDescription>
                 Skip non-engineering roles (Accountant, Sales, etc.), overly senior levels, and
                 postings asking for more years of experience than your ceiling.
@@ -366,10 +484,12 @@ export function FilterSettingsPage() {
                   />
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="rounded-lg bg-surface-subtle/60 px-3 py-2 text-xs text-muted-foreground">
                 Current ceiling: accepts roles asking for up to{" "}
-                <span className="font-medium text-foreground">{maxYearsAccepted}+ years</span>;
-                rejects {maxYearsAccepted + 1}+ years.
+                <span className="font-semibold tabular-nums text-foreground">
+                  {maxYearsAccepted}+ years
+                </span>
+                ; rejects {maxYearsAccepted + 1}+ years.
               </p>
 
               <div className="space-y-2">
@@ -439,7 +559,7 @@ export function FilterSettingsPage() {
           {/* Tech Stack & Spoken Languages */}
           <Card>
             <CardHeader>
-              <CardTitle>Programming Languages, Frameworks & Spoken Languages</CardTitle>
+              <CardTitle>Programming Languages, Frameworks &amp; Spoken Languages</CardTitle>
               <CardDescription>
                 Jobs requiring only programming languages you don&apos;t list (e.g. Ruby on Rails)
                 or requiring fluent German/Dutch will be rejected.
@@ -506,101 +626,6 @@ export function FilterSettingsPage() {
                   ))}
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right: Live Dry-Run Preview Panel */}
-        <div className="space-y-4">
-          <Card className="sticky top-20">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                Live Dry-Run Preview
-              </CardTitle>
-              <CardDescription>
-                Test your draft settings against open jobs without saving.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button
-                className="w-full"
-                variant="outline"
-                disabled={previewMutation.isPending}
-                onClick={() => void handlePreview()}
-              >
-                <Eye className="h-4 w-4" />
-                {previewMutation.isPending ? "Running preview…" : "Run preview"}
-              </Button>
-
-              {preview ? (
-                <div className="space-y-4">
-                  <p className="text-xs text-muted-foreground">
-                    Evaluated <span className="font-medium text-foreground">{preview.evaluated_count}</span>{" "}
-                    open jobs:
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-md border border-border p-2">
-                      <p className="text-lg font-semibold text-emerald-500">
-                        {preview.counts.relevant ?? 0}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">Relevant</p>
-                    </div>
-                    <div className="rounded-md border border-border p-2">
-                      <p className="text-lg font-semibold text-amber-500">
-                        {preview.counts.needs_review ?? 0}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">Review</p>
-                    </div>
-                    <div className="rounded-md border border-border p-2">
-                      <p className="text-lg font-semibold text-red-500">
-                        {preview.counts.rejected ?? 0}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">Rejected</p>
-                    </div>
-                  </div>
-
-                  {preview.top_rejection_rules.length > 0 ? (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-muted-foreground">Top rejection reasons</p>
-                      <ul className="space-y-1 text-xs">
-                        {preview.top_rejection_rules.map((r) => (
-                          <li key={r.rule} className="flex items-center justify-between">
-                            <span className="capitalize">{r.rule.replace(/_/g, " ")}</span>
-                            <Badge variant="muted">{r.count}</Badge>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  {(preview.samples.relevant?.length ?? 0) > 0 ? (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-muted-foreground">Sample Relevant</p>
-                      <ul className="space-y-1 text-xs">
-                        {preview.samples.relevant!.slice(0, 3).map((s) => (
-                          <li key={s.id} className="truncate">
-                            <Link to={`/jobs/${s.id}`} className="hover:underline">
-                              {s.title}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Click <strong>Run preview</strong> after tweaking any setting to see how many
-                  open jobs pass, need review, or get rejected.
-                </p>
-              )}
-
-              {profileQuery.data ? (
-                <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
-                  Saved profile version: v{profileQuery.data.version}
-                </p>
-              ) : null}
             </CardContent>
           </Card>
         </div>

@@ -1,11 +1,4 @@
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  Loader2,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Sparkles, Wrench } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -30,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toUiError } from "@/lib/errors";
 
@@ -170,20 +164,15 @@ export function NewSourcePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link to="/sources" className="inline-flex items-center gap-1 hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />
-          Job Sources
-        </Link>
-      </div>
-
       <PageHeader
+        backTo="/sources"
+        backLabel="Job Sources"
         title="Add Job Source"
         description="Paste a Greenhouse, Lever, or Ashby careers URL to auto-detect, or configure manually."
       />
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button
           variant={mode === "detect" ? "default" : "outline"}
           onClick={() => {
@@ -211,8 +200,10 @@ export function NewSourcePage() {
           <CardHeader>
             <CardTitle>Step 1 — Detect ATS Provider</CardTitle>
             <CardDescription>
-              Supports direct board URLs (`boards.greenhouse.io/stripe`, `jobs.lever.co/figma`,
-              `jobs.ashbyhq.com/linear`) and company pages embedding them.
+              Supports direct board URLs (<code className="font-mono text-xs">boards.greenhouse.io/stripe</code>,{" "}
+              <code className="font-mono text-xs">jobs.lever.co/figma</code>,{" "}
+              <code className="font-mono text-xs">jobs.ashbyhq.com/linear</code>) and company pages
+              embedding them.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -228,10 +219,7 @@ export function NewSourcePage() {
                 aria-label="Careers URL"
                 className="flex-1"
               />
-              <Button
-                type="submit"
-                disabled={detectSource.isPending || !careersUrl.trim()}
-              >
+              <Button type="submit" disabled={detectSource.isPending || !careersUrl.trim()}>
                 {detectSource.isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -246,18 +234,14 @@ export function NewSourcePage() {
             {detectError ? (
               <div
                 role="alert"
-                className="flex flex-col gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-600 dark:text-amber-400"
+                className="flex flex-col gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-bg p-3.5 text-sm text-status-warning"
               >
                 <div className="flex items-start gap-2">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{detectError}</span>
                 </div>
                 <div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setMode("manual")}
-                  >
+                  <Button size="sm" variant="outline" onClick={() => setMode("manual")}>
                     Switch to manual configuration
                   </Button>
                 </div>
@@ -265,21 +249,23 @@ export function NewSourcePage() {
             ) : null}
 
             {detected ? (
-              <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
-                <div className="flex flex-wrap items-center gap-2 font-medium text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" />
+              <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2 font-medium text-status-success">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>Detected supported ATS board</span>
                   <ProviderBadge kind={detected.provider_kind} />
                   <Badge variant="outline">{detected.confidence}</Badge>
                 </div>
-                <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <dl className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                   <div>
                     <dt className="text-muted-foreground">Provider key</dt>
-                    <dd className="font-mono font-medium">{detected.provider_key}</dd>
+                    <dd className="break-all font-mono font-medium text-foreground">
+                      {detected.provider_key}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Suggested name</dt>
-                    <dd className="font-medium">{detected.suggested_name}</dd>
+                    <dd className="font-medium text-foreground">{detected.suggested_name}</dd>
                   </div>
                 </dl>
               </div>
@@ -290,21 +276,23 @@ export function NewSourcePage() {
         <Card>
           <CardHeader>
             <CardTitle>Step 1 — Provider Configuration</CardTitle>
-            <CardDescription>Choose an ATS provider and enter its public board slug.</CardDescription>
+            <CardDescription>
+              Choose an ATS provider and enter its public board slug.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="manual-provider">ATS Provider</Label>
-              <select
+              <Select
                 id="manual-provider"
                 value={providerKind}
                 onChange={(e) => setProviderKind(e.target.value as ProviderKind)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                wrapperClassName="w-full"
               >
                 <option value="greenhouse">Greenhouse</option>
                 <option value="lever">Lever</option>
                 <option value="ashby">Ashby</option>
-              </select>
+              </Select>
             </div>
 
             {providerKind === "greenhouse" ? (
@@ -332,15 +320,15 @@ export function NewSourcePage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="lever-region">Region</Label>
-                  <select
+                  <Select
                     id="lever-region"
                     value={leverRegion}
                     onChange={(e) => setLeverRegion(e.target.value as "us" | "eu")}
-                    className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    wrapperClassName="w-full"
                   >
-                    <option value="us">US (`api.lever.co`)</option>
-                    <option value="eu">EU (`api.eu.lever.co`)</option>
-                  </select>
+                    <option value="us">US (api.lever.co)</option>
+                    <option value="eu">EU (api.eu.lever.co)</option>
+                  </Select>
                 </div>
               </div>
             ) : null}
@@ -373,7 +361,7 @@ export function NewSourcePage() {
       {/* Step 2: Source Metadata & Save */}
       <Card>
         <CardHeader>
-          <CardTitle>Step 2 — Schedule & Company Link</CardTitle>
+          <CardTitle>Step 2 — Schedule &amp; Company Link</CardTitle>
           <CardDescription>
             Leave Company on auto-create to automatically create and link the company record.
           </CardDescription>
@@ -383,7 +371,7 @@ export function NewSourcePage() {
             {submitError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400"
+                className="flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{submitError}</span>
@@ -416,11 +404,11 @@ export function NewSourcePage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="source-company">Company</Label>
-              <select
+              <Select
                 id="source-company"
                 value={companyId}
                 onChange={(e) => setCompanyId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                wrapperClassName="w-full"
               >
                 <option value="">Auto-create from source name</option>
                 {companies.map((c) => (
@@ -428,10 +416,10 @@ export function NewSourcePage() {
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            <div className="flex flex-col gap-3 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-surface-subtle/40 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
                 <Switch id="source-enabled" checked={enabled} onCheckedChange={setEnabled} />
                 <Label htmlFor="source-enabled" className="cursor-pointer">
@@ -451,7 +439,7 @@ export function NewSourcePage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <Button asChild variant="outline">
                 <Link to="/sources">Cancel</Link>
               </Button>

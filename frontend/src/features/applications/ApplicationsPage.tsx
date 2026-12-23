@@ -12,6 +12,7 @@ import {
   Search,
   Settings2,
   Table as TableIcon,
+  X,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -27,11 +28,13 @@ import {
 import type { ApplicationStatus, ApplicationSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { PaginationBar } from "@/components/common/PaginationBar";
+import { StatCard } from "@/components/common/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +45,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -60,6 +64,7 @@ import {
 } from "@/features/applications/status-meta";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { useIsMobile } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 export function ApplicationStatusBadge({ status }: { status: string }) {
@@ -69,6 +74,7 @@ export function ApplicationStatusBadge({ status }: { status: string }) {
 
 export function ApplicationsPage() {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const view = searchParams.get("view") === "table" ? "table" : "board";
@@ -78,6 +84,7 @@ export function ApplicationsPage() {
   const queryParam = searchParams.get("q") || "";
 
   const [searchText, setSearchText] = useState(queryParam);
+  const [mobileStage, setMobileStage] = useState<string>("all");
   const [manualOpen, setManualOpen] = useState(false);
   const [manualForm, setManualForm] = useState({
     company_name: "",
@@ -238,14 +245,102 @@ export function ApplicationsPage() {
     (counts.interview ?? 0) +
     (counts.final_interview ?? 0);
   const offersHired = (counts.offer ?? 0) + (counts.hired ?? 0);
+  const overdueFollowUps = boardQuery.data?.overdue_follow_ups ?? 0;
+
+  const visibleMobileColumns = useMemo(() => {
+    if (mobileStage !== "all") {
+      return columns.filter((col) => col.value === mobileStage);
+    }
+    const nonEmpty = columns.filter((col) => (groupedByStatus[col.value]?.length ?? 0) > 0);
+    return nonEmpty.length > 0 ? nonEmpty : columns.slice(0, 1);
+  }, [columns, groupedByStatus, mobileStage]);
+
+  function renderApplicationCard(app: ApplicationSummary) {
+    return (
+      <div
+        key={app.id}
+        className="rounded-xl border border-border/85 bg-card p-3.5 shadow-2xs space-y-3 transition-colors hover:border-primary/35"
+      >
+        <div className="flex items-start gap-2.5">
+          <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
+          <div className="min-w-0 flex-1">
+            <Link
+              to={`/applications/${app.id}`}
+              className="block font-display text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
+            >
+              {app.job_title}
+            </Link>
+            <p className="truncate text-xs text-muted-foreground">
+              {app.company_name}
+              {app.location_summary ? ` · ${app.location_summary}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {app.has_cv_yaml ? (
+            <Badge variant="success" className="gap-1 text-[10px]">
+              <FileText className="h-2.5 w-2.5" />
+              CV
+            </Badge>
+          ) : null}
+          {app.has_cover_letter_yaml ? (
+            <Badge variant="info" className="gap-1 text-[10px]">
+              <FileText className="h-2.5 w-2.5" />
+              CL
+            </Badge>
+          ) : null}
+          {app.interview_count > 0 ? (
+            <Badge variant="secondary" className="text-[10px]">
+              {app.interview_count} round{app.interview_count > 1 ? "s" : ""}
+            </Badge>
+          ) : null}
+          {app.next_follow_up_at ? (
+            <span
+              className="inline-flex items-center gap-1 font-medium text-status-warning"
+              title={formatAbsoluteTime(app.next_follow_up_at)}
+            >
+              <CalendarClock className="h-3 w-3" />
+              {formatRelativeTime(app.next_follow_up_at)}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2.5">
+          <Select
+            compact
+            aria-label={`Move ${app.job_title} status`}
+            value={app.status}
+            disabled={updateApp.isPending}
+            onChange={(e) =>
+              void handleQuickStatusChange(app, e.target.value as ApplicationStatus)
+            }
+            wrapperClassName="flex-1 min-w-0"
+          >
+            {APPLICATION_STATUS_LIST.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/applications/${app.id}`} aria-label={`Open ${app.job_title}`}>
+              Open
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Job Applications"
         description="Prepare tailored RenderCV & Cover Letter PDFs and track every application from Applied to Hired."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <Button asChild variant="outline" size="sm">
               <Link to="/applications/settings">
                 <Settings2 className="h-4 w-4" />
@@ -262,27 +357,49 @@ export function ApplicationsPage() {
               <Plus className="h-4 w-4" />
               Add from link / manual
             </Button>
-          </div>
+          </>
         }
       />
 
       {/* KPI Strip */}
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
-        <KpiPill label="Preparing" value={counts.preparing ?? 0} tone="amber" />
-        <KpiPill label="Applied" value={counts.applied ?? 0} tone="blue" />
-        <KpiPill label="In Interview" value={interviewTotal} tone="default" />
-        <KpiPill label="Offers / Hired" value={offersHired} tone="emerald" />
-        <KpiPill
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard
+          compact
+          label="Preparing"
+          value={boardQuery.isLoading ? null : (counts.preparing ?? 0)}
+          tone="warning"
+        />
+        <StatCard
+          compact
+          label="Applied"
+          value={boardQuery.isLoading ? null : (counts.applied ?? 0)}
+          tone="info"
+        />
+        <StatCard
+          compact
+          label="In Interview"
+          value={boardQuery.isLoading ? null : interviewTotal}
+          tone="primary"
+        />
+        <StatCard
+          compact
+          label="Offers / Hired"
+          value={boardQuery.isLoading ? null : offersHired}
+          tone="success"
+        />
+        <StatCard
+          compact
           label="Follow-ups Due"
-          value={boardQuery.data?.overdue_follow_ups ?? 0}
-          tone={(boardQuery.data?.overdue_follow_ups ?? 0) > 0 ? "red" : "muted"}
+          value={boardQuery.isLoading ? null : overdueFollowUps}
+          tone={overdueFollowUps > 0 ? "danger" : "muted"}
+          className="col-span-2 sm:col-span-1"
         />
       </div>
 
       {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-          <div className="relative flex-1 max-w-xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchText}
@@ -292,43 +409,62 @@ export function ApplicationsPage() {
               }}
               placeholder="Search role or company…"
               aria-label="Search applications"
-              className="pl-9"
+              className="pl-9 pr-9"
             />
+            {searchText ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchText("");
+                  if (view === "table") setParam("q", null);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
 
-          {view === "table" ? (
-            <select
-              aria-label="Filter by status"
-              value={statusFilter ?? ""}
-              onChange={(e) => setParam("status", e.target.value || null)}
-              className="h-9 rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">All statuses</option>
-              {APPLICATION_STATUS_LIST.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {view === "table" ? (
+              <Select
+                aria-label="Filter by status"
+                value={statusFilter ?? ""}
+                onChange={(e) => setParam("status", e.target.value || null)}
+                wrapperClassName="flex-1 sm:flex-initial"
+              >
+                <option value="">All statuses</option>
+                {APPLICATION_STATUS_LIST.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
 
-          <Button
-            variant={showClosed ? "secondary" : "outline"}
-            size="sm"
-            onClick={() => setParam("closed", showClosed ? null : "true")}
-          >
-            {showClosed ? "Showing closed" : "Show closed / rejected"}
-          </Button>
+            <Button
+              variant={showClosed ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => setParam("closed", showClosed ? null : "true")}
+            >
+              {showClosed ? "Showing closed" : "Show closed / rejected"}
+            </Button>
+          </div>
         </div>
 
-        <div className="inline-flex rounded-md border border-border bg-card p-0.5">
+        <div
+          role="group"
+          aria-label="Application view mode"
+          className="inline-flex self-start rounded-lg border border-border bg-card p-1 sm:self-auto"
+        >
           <button
             type="button"
             onClick={() => setParam("view", "board")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer",
               view === "board"
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary text-primary-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -339,9 +475,9 @@ export function ApplicationsPage() {
             type="button"
             onClick={() => setParam("view", "table")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer",
               view === "table"
-                ? "bg-primary text-primary-foreground"
+                ? "bg-primary text-primary-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -351,9 +487,15 @@ export function ApplicationsPage() {
         </div>
       </div>
 
-      {/* Kanban Board View */}
+      {/* Board View */}
       {view === "board" ? (
-        boardQuery.isLoading ? (
+        boardQuery.isError ? (
+          <ErrorState
+            title="Could not load applications board"
+            description="Failed to fetch your application stages."
+            onRetry={() => void boardQuery.refetch()}
+          />
+        ) : boardQuery.isLoading ? (
           <div className="grid gap-4 md:grid-cols-4">
             <Skeleton className="h-64 w-full" />
             <Skeleton className="h-64 w-full" />
@@ -361,13 +503,13 @@ export function ApplicationsPage() {
             <Skeleton className="h-64 w-full" />
           </div>
         ) : (boardQuery.data?.items.length ?? 0) === 0 ? (
-          <Card className="p-8">
+          <Card className="p-4 sm:p-8">
             <EmptyState
               icon={<ClipboardList className="h-5 w-5" />}
               title="No applications tracked yet"
               description="Open any relevant job in Discovered Jobs and click 'Prepare & Apply', or create a manual application."
               action={
-                <div className="flex items-center gap-2">
+                <>
                   <Button asChild size="sm" variant="outline">
                     <Link to="/jobs">Browse Discovered Jobs</Link>
                   </Button>
@@ -381,108 +523,97 @@ export function ApplicationsPage() {
                     <Plus className="h-4 w-4" />
                     Add from link / manual
                   </Button>
-                </div>
+                </>
               }
             />
           </Card>
+        ) : isMobile ? (
+          /* Mobile Stage-Filtered Board (< 768px) */
+          <div className="space-y-4">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+              <button
+                type="button"
+                onClick={() => setMobileStage("all")}
+                className={cn(
+                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                  mobileStage === "all"
+                    ? "bg-primary text-primary-foreground"
+                    : "border border-border bg-card text-muted-foreground",
+                )}
+              >
+                All active
+                <span className="tabular-nums opacity-80">
+                  {boardQuery.data?.items.length ?? 0}
+                </span>
+              </button>
+              {columns.map((col) => {
+                const count = groupedByStatus[col.value]?.length ?? 0;
+                const active = mobileStage === col.value;
+                return (
+                  <button
+                    key={col.value}
+                    type="button"
+                    onClick={() => setMobileStage(col.value)}
+                    className={cn(
+                      "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                      active
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border bg-card text-muted-foreground",
+                    )}
+                  >
+                    {col.label}
+                    <span className="tabular-nums opacity-80">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-4">
+              {visibleMobileColumns.map((col) => {
+                const cards = groupedByStatus[col.value] ?? [];
+                return (
+                  <section key={col.value} className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <h2 className="font-display text-sm font-semibold text-foreground">
+                        {col.label}
+                      </h2>
+                      <Badge variant="muted" className="tabular-nums">
+                        {cards.length}
+                      </Badge>
+                    </div>
+                    {cards.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
+                        No applications in {col.label}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">{cards.map(renderApplicationCard)}</div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </div>
         ) : (
-          <div className="flex gap-4 overflow-x-auto pb-4">
+          /* Desktop Kanban Board (>= 768px) */
+          <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4">
             {columns.map((col) => {
               const cards = groupedByStatus[col.value] ?? [];
               return (
                 <div
                   key={col.value}
-                  className="flex w-72 shrink-0 flex-col rounded-lg border border-border bg-card/60"
+                  className="flex w-76 shrink-0 snap-start flex-col rounded-xl border border-border/80 bg-surface-subtle/50"
                 >
-                  <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-                    <span className="text-sm font-medium">{col.label}</span>
-                    <Badge variant="muted">{cards.length}</Badge>
+                  <div className="flex items-center justify-between border-b border-border/80 px-3.5 py-3">
+                    <span className="font-display text-sm font-semibold">{col.label}</span>
+                    <Badge variant="muted" className="tabular-nums">
+                      {cards.length}
+                    </Badge>
                   </div>
                   <div className="flex-1 space-y-2.5 p-2.5">
                     {cards.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-muted-foreground">Empty</p>
+                      <p className="py-8 text-center text-xs text-muted-foreground">Empty</p>
                     ) : (
-                      cards.map((app) => (
-                        <div
-                          key={app.id}
-                          className="rounded-md border border-border bg-background p-3 shadow-xs space-y-2.5"
-                        >
-                          <div className="flex items-start gap-2.5">
-                            <CompanyLogo
-                              name={app.company_name}
-                              logoUrl={app.company_logo_url}
-                              size="sm"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <Link
-                                to={`/applications/${app.id}`}
-                                className="block truncate text-sm font-medium hover:underline"
-                              >
-                                {app.job_title}
-                              </Link>
-                              <p className="truncate text-xs text-muted-foreground">
-                                {app.company_name}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            {app.has_cv_yaml ? (
-                              <Badge variant="success" className="gap-1 text-[10px]">
-                                <FileText className="h-2.5 w-2.5" />
-                                CV
-                              </Badge>
-                            ) : null}
-                            {app.has_cover_letter_yaml ? (
-                              <Badge variant="info" className="gap-1 text-[10px]">
-                                <FileText className="h-2.5 w-2.5" />
-                                CL
-                              </Badge>
-                            ) : null}
-                            {app.interview_count > 0 ? (
-                              <Badge variant="secondary" className="text-[10px]">
-                                {app.interview_count} round{app.interview_count > 1 ? "s" : ""}
-                              </Badge>
-                            ) : null}
-                            {app.next_follow_up_at ? (
-                              <span
-                                className="inline-flex items-center gap-1 text-amber-500"
-                                title={formatAbsoluteTime(app.next_follow_up_at)}
-                              >
-                                <CalendarClock className="h-3 w-3" />
-                                {formatRelativeTime(app.next_follow_up_at)}
-                              </span>
-                            ) : null}
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
-                            <select
-                              aria-label={`Move ${app.job_title} status`}
-                              value={app.status}
-                              disabled={updateApp.isPending}
-                              onChange={(e) =>
-                                void handleQuickStatusChange(
-                                  app,
-                                  e.target.value as ApplicationStatus,
-                                )
-                              }
-                              className="h-7 flex-1 rounded border border-input bg-card px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                            >
-                              {APPLICATION_STATUS_LIST.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                            <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
-                              <Link to={`/applications/${app.id}`}>
-                                Open
-                                <ArrowUpRight className="h-3 w-3" />
-                              </Link>
-                            </Button>
-                          </div>
-                        </div>
-                      ))
+                      cards.map(renderApplicationCard)
                     )}
                   </div>
                 </div>
@@ -490,22 +621,40 @@ export function ApplicationsPage() {
             })}
           </div>
         )
+      ) : listQuery.isError ? (
+        <ErrorState
+          title="Could not load applications list"
+          description="Failed to fetch applications."
+          onRetry={() => void listQuery.refetch()}
+        />
       ) : (
-        /* Table View (Excel replacement) */
+        /* Table View (Mobile cards below md, Table at md+) */
         <Card className="overflow-hidden">
           {listQuery.isLoading ? (
-            <div className="space-y-3 p-5">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+            <div className="space-y-3 p-4 sm:p-5">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
             </div>
           ) : (listQuery.data?.items.length ?? 0) === 0 ? (
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
               <EmptyState
                 icon={<ClipboardList className="h-5 w-5" />}
                 title="No matching applications"
                 description="Try clearing your filters or start an application from Discovered Jobs."
               />
             </div>
+          ) : isMobile ? (
+            <>
+              <div className="divide-y divide-border/80 p-3 space-y-3">
+                {(listQuery.data?.items ?? []).map((app) => renderApplicationCard(app))}
+              </div>
+              <PaginationBar
+                page={listQuery.data?.page ?? 1}
+                pages={listQuery.data?.pages ?? 1}
+                total={listQuery.data?.total ?? 0}
+                onPageChange={(p) => setParam("page", String(p))}
+              />
+            </>
           ) : (
             <>
               <Table>
@@ -533,10 +682,10 @@ export function ApplicationsPage() {
                             logoUrl={app.company_logo_url}
                             size="md"
                           />
-                          <div>
+                          <div className="min-w-0">
                             <Link
                               to={`/applications/${app.id}`}
-                              className="font-medium hover:underline"
+                              className="font-medium hover:text-primary hover:underline"
                             >
                               {app.job_title}
                             </Link>
@@ -548,7 +697,8 @@ export function ApplicationsPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <select
+                        <Select
+                          compact
                           aria-label={`Status for ${app.job_title}`}
                           value={app.status}
                           onChange={(e) =>
@@ -557,14 +707,13 @@ export function ApplicationsPage() {
                               e.target.value as ApplicationStatus,
                             )
                           }
-                          className="h-8 rounded-md border border-input bg-card px-2 text-xs"
                         >
                           {APPLICATION_STATUS_LIST.map((s) => (
                             <option key={s.value} value={s.value}>
                               {s.label}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
@@ -577,13 +726,13 @@ export function ApplicationsPage() {
                         </div>
                       </TableCell>
                       <TableCell
-                        className="text-xs text-muted-foreground"
+                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                         title={formatAbsoluteTime(app.applied_at)}
                       >
                         {app.applied_at ? formatRelativeTime(app.applied_at) : "—"}
                       </TableCell>
                       <TableCell
-                        className="text-xs text-muted-foreground"
+                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                         title={formatAbsoluteTime(app.next_follow_up_at)}
                       >
                         {app.next_follow_up_at ? formatRelativeTime(app.next_follow_up_at) : "—"}
@@ -622,7 +771,7 @@ export function ApplicationsPage() {
           if (!open) setExtractStatus(null);
         }}
       >
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Add Job from Link or Manually</DialogTitle>
             <DialogDescription>
@@ -634,7 +783,7 @@ export function ApplicationsPage() {
             {/* Step 1: Paste URL & Fetch */}
             <div className="space-y-1.5">
               <Label htmlFor="manual-url">Job URL</Label>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   id="manual-url"
                   value={manualForm.job_url}
@@ -662,16 +811,16 @@ export function ApplicationsPage() {
               <div
                 role="status"
                 className={cn(
-                  "flex items-start gap-2 rounded-md border p-3 text-xs",
+                  "flex items-start gap-2 rounded-lg border p-3 text-xs",
                   extractStatus.kind === "success"
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                    : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                    ? "border-status-success-border bg-status-success-bg text-status-success"
+                    : "border-status-warning-border bg-status-warning-bg text-status-warning",
                 )}
               >
                 {extractStatus.kind === "success" ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 )}
                 <span>{extractStatus.message}</span>
               </div>
@@ -714,17 +863,17 @@ export function ApplicationsPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="manual-mode">Work mode (optional)</Label>
-                <select
+                <Select
                   id="manual-mode"
                   value={manualForm.work_mode}
                   onChange={(e) => setManualForm({ ...manualForm, work_mode: e.target.value })}
-                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
+                  wrapperClassName="w-full"
                 >
                   <option value="">Not specified</option>
                   <option value="remote">Remote</option>
                   <option value="hybrid">Hybrid</option>
                   <option value="onsite">On-site</option>
-                </select>
+                </Select>
               </div>
             </div>
 
@@ -755,36 +904,5 @@ export function ApplicationsPage() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function KpiPill({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone: "amber" | "blue" | "emerald" | "red" | "default" | "muted";
-}) {
-  const colors = {
-    amber: "text-amber-500",
-    blue: "text-sky-500",
-    emerald: "text-emerald-500",
-    red: "text-red-500",
-    default: "text-foreground",
-    muted: "text-muted-foreground",
-  };
-  return (
-    <Card>
-      <CardHeader className="pb-1 pt-3 px-4">
-        <CardTitle className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="pb-3 px-4">
-        <p className={cn("text-2xl font-semibold tracking-tight", colors[tone])}>{value}</p>
-      </CardContent>
-    </Card>
   );
 }

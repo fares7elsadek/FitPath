@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowUpRight, ExternalLink, Plus, Radar, Trash2, X } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Plus, Radar, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -17,6 +17,7 @@ import { useSourcesQuery } from "@/api/queries/sources";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
+import { PageHeader } from "@/components/common/PageHeader";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toUiError } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/format";
+import { useIsMobile } from "@/lib/use-media-query";
 
 const editCompanySchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(200),
@@ -55,6 +57,7 @@ type EditCompanyForm = z.infer<typeof editCompanySchema>;
 export function CompanyDetailPage() {
   const { companyId } = useParams<{ companyId: string }>();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
 
   const companyQuery = useCompanyQuery(companyId);
   const sourcesQuery = useSourcesQuery(
@@ -167,48 +170,35 @@ export function CompanyDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link to="/companies" className="inline-flex items-center gap-1 hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" />
-          Companies
-        </Link>
-      </div>
-
-      <div className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <CompanyLogo name={company.name} logoUrl={company.logo_url} size="lg" />
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{company.name}</h1>
-            <p className="text-sm text-muted-foreground">
-              Normalized identity: {company.normalized_name}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {company.careers_url ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={company.careers_url} target="_blank" rel="noreferrer">
-                Careers page
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+      <PageHeader
+        backTo="/companies"
+        backLabel="Companies"
+        leading={<CompanyLogo name={company.name} logoUrl={company.logo_url} size="lg" />}
+        title={company.name}
+        description={`Normalized identity: ${company.normalized_name}`}
+        actions={
+          <>
+            {company.careers_url ? (
+              <Button asChild variant="outline" size="sm">
+                <a href={company.careers_url} target="_blank" rel="noreferrer">
+                  Careers page
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </Button>
+            ) : null}
+            <Button asChild size="sm">
+              <Link to={`/sources/new?companyId=${company.id}`}>
+                <Plus className="h-4 w-4" />
+                Add source
+              </Link>
             </Button>
-          ) : null}
-          <Button asChild size="sm">
-            <Link to={`/sources/new?companyId=${company.id}`}>
-              <Plus className="h-4 w-4" />
-              Add source
-            </Link>
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setConfirmDelete(true)}
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete
-          </Button>
-        </div>
-      </div>
+            <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -228,7 +218,11 @@ export function CompanyDetailPage() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-domain">Website domain</Label>
-                  <Input id="edit-domain" placeholder="example.com" {...register("website_domain")} />
+                  <Input
+                    id="edit-domain"
+                    placeholder="example.com"
+                    {...register("website_domain")}
+                  />
                 </div>
               </div>
 
@@ -260,11 +254,12 @@ export function CompanyDetailPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="h-fit">
           <CardHeader>
             <CardTitle>Aliases</CardTitle>
             <CardDescription>
-              Alternate names (e.g. "Facebook" → Meta) used when resolving company identity.
+              Alternate names (e.g. &ldquo;Facebook&rdquo; → Meta) used when resolving company
+              identity.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -287,13 +282,13 @@ export function CompanyDetailPage() {
             {company.aliases && company.aliases.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {company.aliases.map((alias) => (
-                  <Badge key={alias.id} variant="secondary" className="pr-1">
+                  <Badge key={alias.id} variant="secondary" className="py-1 pl-3 pr-1.5">
                     <span>{alias.alias}</span>
                     <button
                       type="button"
                       aria-label={`Remove alias ${alias.alias}`}
                       onClick={() => void handleRemoveAlias(alias.id, alias.alias)}
-                      className="ml-1 rounded-sm p-0.5 text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
+                      className="ml-1 flex h-6 w-6 sm:h-5 sm:w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -308,12 +303,12 @@ export function CompanyDetailPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>Linked Job Sources</CardTitle>
             <CardDescription>ATS boards and career feeds linked to {company.name}.</CardDescription>
           </div>
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="sm" variant="outline" className="self-start sm:self-auto">
             <Link to={`/sources/new?companyId=${company.id}`}>
               <Plus className="h-4 w-4" />
               Add source
@@ -333,6 +328,39 @@ export function CompanyDetailPage() {
               }
             />
           </CardContent>
+        ) : isMobile ? (
+          <div className="divide-y divide-border/80">
+            {linkedSources.map((s) => (
+              <div key={s.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <Link
+                    to={`/sources/${s.id}`}
+                    className="font-display text-sm font-semibold hover:text-primary hover:underline"
+                  >
+                    {s.display_name}
+                  </Link>
+                  <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                    {s.last_posting_count ?? "—"} postings
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ProviderBadge kind={s.provider_kind} />
+                  <SourceHealthBadge source={s} />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    Last success: {formatRelativeTime(s.last_success_at)}
+                  </span>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/sources/${s.id}`} aria-label={`View ${s.display_name}`}>
+                      View
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <Table>
             <TableHeader>
@@ -357,7 +385,10 @@ export function CompanyDetailPage() {
                   }}
                 >
                   <TableCell>
-                    <Link to={`/sources/${s.id}`} className="font-medium hover:underline">
+                    <Link
+                      to={`/sources/${s.id}`}
+                      className="font-medium hover:text-primary hover:underline"
+                    >
                       {s.display_name}
                     </Link>
                   </TableCell>
@@ -367,10 +398,12 @@ export function CompanyDetailPage() {
                   <TableCell>
                     <SourceHealthBadge source={s} />
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="text-xs tabular-nums text-muted-foreground">
                     {formatRelativeTime(s.last_success_at)}
                   </TableCell>
-                  <TableCell>{s.last_posting_count ?? "—"}</TableCell>
+                  <TableCell className="font-semibold tabular-nums">
+                    {s.last_posting_count ?? "—"}
+                  </TableCell>
                   <TableCell className="text-right">
                     <Button asChild variant="outline" size="sm">
                       <Link to={`/sources/${s.id}`} aria-label={`View ${s.display_name}`}>
