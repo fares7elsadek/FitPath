@@ -9,6 +9,15 @@ import {
 } from "./auth-storage";
 import { ApiRequestError, toUiError } from "@/lib/errors";
 
+const configuredApiUrl = (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, "");
+
+export function getApiBaseUrl(): string {
+  if (configuredApiUrl) {
+    return configuredApiUrl;
+  }
+  return typeof window !== "undefined" ? window.location.origin : "";
+}
+
 const AUTH_SKIP_REFRESH_PATHS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/refresh",
@@ -35,8 +44,8 @@ export async function refreshAccessTokenOnce(options?: {
 
   inflightRefresh = (async () => {
     try {
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const response = await fetch(`${origin}/api/v1/auth/refresh`, {
+      const baseUrl = getApiBaseUrl();
+      const response = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
         method: "POST",
         credentials: "include",
       });
@@ -108,7 +117,7 @@ const authMiddleware: Middleware = {
 };
 
 export const api = createClient<paths>({
-  baseUrl: typeof window !== "undefined" ? window.location.origin : "",
+  baseUrl: getApiBaseUrl(),
   credentials: "include",
   fetch: (input: Request) => globalThis.fetch(input),
 });
