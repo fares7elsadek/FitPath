@@ -88,6 +88,30 @@ class FakeJobSourceRepository:
         ]
         return due[:limit]
 
+    async def update_scan_interval_all(
+        self,
+        *,
+        scan_interval_minutes: int,
+        now: datetime,
+        only_enabled: bool = False,
+    ) -> int:
+        updated = 0
+        for s in self._sources.values():
+            if only_enabled and not s.enabled:
+                continue
+            s.scan_interval_minutes = scan_interval_minutes
+            s.updated_at = now
+            if s.enabled:
+                s.next_scan_at = (
+                    now
+                    if s.last_scan_started_at is None
+                    else now + timedelta(minutes=scan_interval_minutes)
+                )
+            else:
+                s.next_scan_at = None
+            updated += 1
+        return updated
+
 
 class FakeScanRunRepository:
     def __init__(self) -> None:

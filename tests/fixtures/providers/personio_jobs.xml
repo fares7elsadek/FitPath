@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workzag-jobs>
+  <position>
+    <id>2800938</id>
+    <subcompany>AlpenTech GmbH</subcompany>
+    <office>Berlin</office>
+    <additionalOffices>
+      <office>Munich</office>
+      <office>Remote</office>
+    </additionalOffices>
+    <department>Engineering</department>
+    <recruitingCategory>R&amp;D</recruitingCategory>
+    <name>Senior Backend Engineer (m/f/d)</name>
+    <jobDescriptions>
+      <jobDescription>
+        <name>Your tasks</name>
+        <value><![CDATA[<p>Build reliable microservices with Python &amp; FastAPI.</p>]]></value>
+      </jobDescription>
+      <jobDescription>
+        <name>Your profile</name>
+        <value><![CDATA[<ul><li>5+ years backend engineering</li><li>PostgreSQL knowledge</li></ul>]]></value>
+      </jobDescription>
+    </jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <schedule>full-time</schedule>
+    <createdAt>2026-09-14T08:30:00+02:00</createdAt>
+  </position>
+  <position>
+    <id>2800939</id>
+    <office>Remote (Germany)</office>
+    <recruitingCategory>Design</recruitingCategory>
+    <name>Working Student Product Design</name>
+    <employmentType>working_student</employmentType>
+    <schedule>part-time</schedule>
+  </position>
+  <position>
+    <id>2800940</id>
+    <office>Hamburg</office>
+    <name>Part-Time Operations Manager</name>
+    <employmentType>permanent</employmentType>
+    <schedule>part-time</schedule>
+  </position>
+</workzag-jobs>

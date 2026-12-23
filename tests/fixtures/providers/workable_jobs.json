@@ -1,0 +1,58 @@
+{
+  "name": "Acme Cloud Ltd",
+  "description": "Cloud infrastructure company",
+  "jobs": [
+    {
+      "id": 900123,
+      "title": "Senior Backend Engineer",
+      "shortcode": "A1B2C3D4E5",
+      "code": "ENG-2026-07",
+      "department": "Engineering",
+      "employment_type": "FULL_TIME",
+      "workplace_type": "remote",
+      "telecommuting": true,
+      "url": "https://apply.workable.com/acme-cloud/j/A1B2C3D4E5/",
+      "shortlink": "https://workable.com/j/A1B2C3D4E5",
+      "application_url": "https://apply.workable.com/acme-cloud/j/A1B2C3D4E5/apply/",
+      "published_on": "2026-10-15",
+      "created_at": "2026-10-10T09:00:00Z",
+      "locations": [
+        {
+          "country": "Germany",
+          "country_code": "DE",
+          "region": "Berlin",
+          "city": "Berlin",
+          "location_str": "Berlin, Germany",
+          "telecommuting": true,
+          "hidden": false
+        },
+        {
+          "country": "Internal Only",
+          "city": "Secret",
+          "hidden": true
+        }
+      ],
+      "description": "<p>Build distributed Python &amp; PostgreSQL systems.</p><ul><li>Design APIs</li><li>Own reliability</li></ul>",
+      "salary": {
+        "min": 85000,
+        "max": 105000,
+        "currency": "EUR",
+        "interval": "yearly"
+      }
+    },
+    {
+      "title": "Product Designer",
+      "shortcode": "F9E8D7C6B5",
+      "department": ["Design", "Product"],
+      "employment_type": "Part-time",
+      "workplace_type": "hybrid",
+      "city": "London",
+      "country": "United Kingdom",
+      "country_code": "GB",
+      "telecommuting": false,
+      "url": "https://apply.workable.com/acme-cloud/j/F9E8D7C6B5/",
+      "published_on": "2026-10-18T14:30:00Z",
+      "description": "<p>Craft clean interfaces.</p>"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Fjord Systems</title>
+    <link>https://fjord.teamtailor.com/jobs</link>
+    <description>Open roles at Fjord Systems</description>
+    <item>
+      <title>Senior Backend Engineer</title>
+      <description><![CDATA[<p>Build resilient APIs with Python and PostgreSQL.</p><ul><li>Own distributed services</li></ul>]]></description>
+      <pubDate>Mon, 15 Dec 2026 09:30:00 +0100</pubDate>
+      <link>https://fjord.teamtailor.com/jobs/123456-senior-backend-engineer</link>
+      <guid isPermaLink="false">123456-senior-backend-engineer</guid>
+      <remoteStatus>hybrid</remoteStatus>
+      <tt:department>Engineering</tt:department>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Stockholm HQ</tt:name>
+          <tt:city>Stockholm</tt:city>
+          <tt:country>Sweden</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>London Hub</tt:name>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+    <item>
+      <title>Platform SRE</title>
+      <description><![CDATA[<p>Operate Kubernetes clusters globally.</p>]]></description>
+      <link>https://fjord.teamtailor.com/jobs/789012-platform-sre</link>
+      <remoteStatus>fully</remoteStatus>
+    </item>
+    <item>
+      <description><![CDATA[<p>Broken entry missing title and link</p>]]></description>
+    </item>
+  </channel>
+</rss>

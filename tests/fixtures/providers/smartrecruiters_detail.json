@@ -1,0 +1,47 @@
+{
+  "id": "744000012345",
+  "name": "Senior Platform Engineer",
+  "refNumber": "REF-8812A",
+  "releasedDate": "2026-08-20T10:15:00.000Z",
+  "company": {
+    "identifier": "GlobalRetail",
+    "name": "GlobalRetail AG"
+  },
+  "department": {
+    "id": "19001",
+    "label": "Core Platform"
+  },
+  "typeOfEmployment": {
+    "id": "full_time",
+    "label": "Full-time"
+  },
+  "location": {
+    "city": "Munich",
+    "region": "Bavaria",
+    "country": "de",
+    "remote": false,
+    "hybrid": true
+  },
+  "postingUrl": "https://jobs.smartrecruiters.com/GlobalRetail/744000012345-senior-platform-engineer",
+  "applyUrl": "https://jobs.smartrecruiters.com/oneclick-ui/company/GlobalRetail/publication/744000012345",
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "About GlobalRetail",
+        "text": "<p>Building next-generation commerce infrastructure.</p>"
+      },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p>Design high-throughput Python services.</p>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<ul><li>4+ years Python &amp; Kubernetes</li></ul>"
+      },
+      "additionalInformation": {
+        "title": "Additional Information",
+        "text": "<p>Relocation support available.</p>"
+      }
+    }
+  }
+}

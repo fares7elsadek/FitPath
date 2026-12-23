@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.sources.domain.entities.source_entity import ProviderKind, ScanStatus
 
@@ -83,3 +83,53 @@ class TriggerScanResponse(BaseModel):
     source_id: UUID
     enqueued: bool
     message: str
+
+
+class BulkCreateSourcesRequest(BaseModel):
+    urls: list[str] = Field(min_length=1, max_length=100)
+    scan_interval_minutes: int | None = Field(default=None, ge=15, le=10080)
+    enabled: bool = True
+    enqueue_initial_scan: bool = True
+
+    @field_validator("urls")
+    @classmethod
+    def _clean_urls(cls, values: list[str]) -> list[str]:
+        cleaned = [u.strip() for u in values if u and u.strip()]
+        if not cleaned:
+            raise ValueError("Provide at least one non-empty careers URL.")
+        if len(cleaned) > 100:
+            raise ValueError("At most 100 URLs can be imported in a single request.")
+        for item in cleaned:
+            if len(item) > 2048:
+                raise ValueError("Each URL must be at most 2048 characters.")
+        return cleaned
+
+
+class BulkCreateSourceItemResult(BaseModel):
+    url: str
+    status: Literal["created", "duplicate", "failed"]
+    provider_kind: ProviderKind | None = None
+    provider_key: str | None = None
+    display_name: str | None = None
+    source_id: UUID | None = None
+    scan_enqueued: bool = False
+    error: str | None = None
+
+
+class BulkCreateSourcesResponse(BaseModel):
+    total: int
+    created: int
+    duplicates: int
+    failed: int
+    scans_enqueued: int
+    results: list[BulkCreateSourceItemResult]
+
+
+class BulkUpdateScheduleRequest(BaseModel):
+    scan_interval_minutes: int = Field(ge=15, le=10080)
+    only_enabled: bool = False
+
+
+class BulkUpdateScheduleResponse(BaseModel):
+    updated_count: int
+    scan_interval_minutes: int

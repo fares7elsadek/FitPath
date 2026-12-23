@@ -1,9 +1,10 @@
-import { ArrowUpRight, Play, Plus, Radar, Trash2 } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import { ArrowUpRight, Clock, ListPlus, Play, Plus, Radar, Trash2 } from "lucide-react";
+import { useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import {
+  useBulkUpdateScheduleMutation,
   useDeleteSourceMutation,
   useSourcesQuery,
   useTriggerScanMutation,
@@ -18,6 +19,16 @@ import { PaginationBar } from "@/components/common/PaginationBar";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -31,13 +42,12 @@ import {
 } from "@/components/ui/table";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatInterval, formatRelativeTime } from "@/lib/format";
+import { ATS_PROVIDER_OPTIONS, SCAN_INTERVAL_PRESETS } from "@/lib/providers";
 import { useIsCompactViewport } from "@/lib/use-media-query";
 
 const PROVIDER_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "All providers" },
-  { value: "greenhouse", label: "Greenhouse" },
-  { value: "lever", label: "Lever" },
-  { value: "ashby", label: "Ashby" },
+  ...ATS_PROVIDER_OPTIONS,
 ];
 
 const ENABLED_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
@@ -71,7 +81,11 @@ export function SourcesPage() {
   const updateSource = useUpdateSourceMutation();
   const deleteSource = useDeleteSourceMutation();
   const triggerScan = useTriggerScanMutation();
+  const bulkUpdateSchedule = useBulkUpdateScheduleMutation();
   const [deleteTarget, setDeleteTarget] = useState<JobSource | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [bulkInterval, setBulkInterval] = useState("360");
+  const [onlyEnabledSchedule, setOnlyEnabledSchedule] = useState(false);
 
   function updateFilter(key: string, value: string) {
     const next = new URLSearchParams(searchParams);
@@ -128,6 +142,29 @@ export function SourcesPage() {
     }
   }
 
+  async function handleSaveGlobalSchedule(event: FormEvent) {
+    event.preventDefault();
+    const interval = Number.parseInt(bulkInterval, 10);
+    if (Number.isNaN(interval) || interval < 15 || interval > 10080) {
+      toast.error("Scan interval must be between 15 and 10,080 minutes.");
+      return;
+    }
+    try {
+      const res = await bulkUpdateSchedule.mutateAsync({
+        scan_interval_minutes: interval,
+        only_enabled: onlyEnabledSchedule,
+      });
+      toast.success(
+        `Updated periodic scan schedule to every ${formatInterval(res.scan_interval_minutes)} for ${
+          res.updated_count
+        } source${res.updated_count === 1 ? "" : "s"}`,
+      );
+      setScheduleOpen(false);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
   function handleRowClick(event: MouseEvent<HTMLTableRowElement>, sourceId: string) {
     const target = event.target as HTMLElement | null;
     if (target?.closest("a, button, input, select, textarea, [role='switch']")) {
@@ -144,12 +181,24 @@ export function SourcesPage() {
         title="Job Sources"
         description="Manage tracked ATS boards, scan schedules, and background worker health."
         actions={
-          <Button asChild size="sm">
-            <Link to="/sources/new">
-              <Plus className="h-4 w-4" />
-              Add source
-            </Link>
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => setScheduleOpen(true)}>
+              <Clock className="h-4 w-4" />
+              Schedule all
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/sources/new?mode=bulk">
+                <ListPlus className="h-4 w-4" />
+                Bulk import
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/sources/new">
+                <Plus className="h-4 w-4" />
+                Add source
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -215,7 +264,7 @@ export function SourcesPage() {
                 description={
                   providerParam !== "all" || enabledParam !== "all"
                     ? "No sources match the current filters."
-                    : "Paste a Greenhouse, Lever, or Ashby careers URL to start automatic job discovery."
+                    : "Paste a supported ATS careers URL (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, or Personio) to start automatic job discovery."
                 }
                 action={
                   <Button asChild size="sm">
@@ -469,6 +518,68 @@ export function SourcesPage() {
         isPending={deleteSource.isPending}
         onConfirm={() => void handleConfirmDelete()}
       />
+
+      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Periodic Schedule for All Sources</DialogTitle>
+            <DialogDescription>
+              Set how often the background worker scans your tracked job sources.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleSaveGlobalSchedule(e)} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Quick presets</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {SCAN_INTERVAL_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.minutes}
+                    type="button"
+                    size="sm"
+                    variant={bulkInterval === String(preset.minutes) ? "default" : "outline"}
+                    onClick={() => setBulkInterval(String(preset.minutes))}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="global-scan-interval">Scan interval (minutes, 15–10080)</Label>
+              <Input
+                id="global-scan-interval"
+                type="number"
+                min={15}
+                max={10080}
+                value={bulkInterval}
+                onChange={(e) => setBulkInterval(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 p-3">
+              <Switch
+                id="schedule-only-enabled"
+                checked={onlyEnabledSchedule}
+                onCheckedChange={setOnlyEnabledSchedule}
+              />
+              <Label htmlFor="schedule-only-enabled" className="cursor-pointer text-sm">
+                Update enabled sources only
+              </Label>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setScheduleOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={bulkUpdateSchedule.isPending}>
+                {bulkUpdateSchedule.isPending ? "Updating…" : "Apply schedule"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

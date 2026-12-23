@@ -2,6 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrapOrThrow } from "@/api/client";
 import type {
+  BulkCreateSourcesRequest,
+  BulkCreateSourcesResponse,
+  BulkUpdateScheduleRequest,
+  BulkUpdateScheduleResponse,
   CreateSourceRequest,
   DetectedSource,
   JobSource,
@@ -173,6 +177,33 @@ export function useTriggerScanMutation() {
     onSuccess: (_res, sourceId) => {
       void qc.invalidateQueries({ queryKey: sourceKeys.detail(sourceId) });
       void qc.invalidateQueries({ queryKey: sourceKeys.runsAll(sourceId) });
+    },
+  });
+}
+
+export function useBulkCreateSourcesMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: BulkCreateSourcesRequest): Promise<BulkCreateSourcesResponse> => {
+      const res = await api.POST("/api/v1/sources/bulk", { body });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: sourceKeys.all });
+      void qc.invalidateQueries({ queryKey: companyKeys.all });
+    },
+  });
+}
+
+export function useBulkUpdateScheduleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: BulkUpdateScheduleRequest): Promise<BulkUpdateScheduleResponse> => {
+      const res = await api.PATCH("/api/v1/sources/schedule", { body });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: sourceKeys.all });
     },
   });
 }

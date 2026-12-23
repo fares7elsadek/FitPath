@@ -10,6 +10,7 @@ import {
 
 import type { ProviderKind, ScanStatus } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
+import { PROVIDER_LABELS } from "@/lib/providers";
 import { getSourceHealth, type SourceHealthInput } from "@/lib/source-health";
 
 export function SourceHealthBadge({ source }: { source: SourceHealthInput }) {
@@ -86,13 +87,6 @@ export function ScanStatusBadge({ status }: { status: ScanStatus }) {
       );
   }
 }
-
-const PROVIDER_LABELS: Record<ProviderKind, string> = {
-  greenhouse: "Greenhouse",
-  lever: "Lever",
-  ashby: "Ashby",
-  manual: "Manual",
-};
 
 export function ProviderBadge({ kind }: { kind: ProviderKind }) {
   return <Badge variant="outline">{PROVIDER_LABELS[kind] ?? kind}</Badge>;

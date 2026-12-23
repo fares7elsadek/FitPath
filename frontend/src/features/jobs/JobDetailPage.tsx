@@ -23,7 +23,7 @@ import {
   useSetJobOverrideMutation,
   useUnmergePostingMutation,
 } from "@/api/queries/jobs";
-import type { FilterDecision, RuleResult } from "@/api/types";
+import type { FilterDecision, ProviderKind, RuleResult } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -504,9 +504,7 @@ export function JobDetailPage() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-1.5">
                       {p.source_provider_kind ? (
-                        <ProviderBadge
-                          kind={p.source_provider_kind as "greenhouse" | "lever" | "ashby"}
-                        />
+                        <ProviderBadge kind={p.source_provider_kind as ProviderKind} />
                       ) : null}
                       <Link
                         to={`/sources/${p.source_id}`}

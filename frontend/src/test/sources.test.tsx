@@ -390,4 +390,317 @@ describe("Sources flows", () => {
       { timeout: 6_000 },
     );
   });
+
+  it("supports filtering and rendering badges for all new ATS providers", async () => {
+    const user = userEvent.setup();
+    const seenParams: string[] = [];
+
+    server.use(
+      http.get("/api/v1/sources", ({ request }) => {
+        const url = new URL(request.url);
+        seenParams.push(url.searchParams.get("provider_kind") ?? "all");
+        return HttpResponse.json({
+          items: [
+            {
+              id: "77777777-7777-7777-7777-777777777771",
+              company_id: null,
+              provider_kind: "workable",
+              provider_key: "acme-cloud",
+              display_name: "Acme Cloud",
+              careers_url: "https://apply.workable.com/acme-cloud",
+              config: { account_slug: "acme-cloud" },
+              enabled: true,
+              scan_interval_minutes: 360,
+              next_scan_at: null,
+              last_scan_started_at: null,
+              last_success_at: null,
+              last_error_at: null,
+              last_error: null,
+              consecutive_failures: 0,
+              last_posting_count: null,
+              created_at: "2026-12-22T00:00:00Z",
+              updated_at: "2026-12-22T00:00:00Z",
+            },
+            {
+              id: "77777777-7777-7777-7777-777777777772",
+              company_id: null,
+              provider_kind: "personio",
+              provider_key: "alpentech:en",
+              display_name: "AlpenTech",
+              careers_url: "https://alpentech.jobs.personio.de/xml?language=en",
+              config: { company_slug: "alpentech", domain: "de", language: "en" },
+              enabled: true,
+              scan_interval_minutes: 360,
+              next_scan_at: null,
+              last_scan_started_at: null,
+              last_success_at: null,
+              last_error_at: null,
+              last_error: null,
+              consecutive_failures: 0,
+              last_posting_count: null,
+              created_at: "2026-12-22T00:00:00Z",
+              updated_at: "2026-12-22T00:00:00Z",
+            },
+          ],
+          total: 2,
+          page: 1,
+          size: 20,
+          pages: 1,
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources"] });
+
+    expect(await screen.findByRole("link", { name: "Acme Cloud" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AlpenTech" })).toBeInTheDocument();
+
+    const filterSelect = screen.getByLabelText("Filter by provider");
+    for (const kind of ["workable", "recruitee", "teamtailor", "smartrecruiters", "personio"]) {
+      await user.selectOptions(filterSelect, kind);
+      await waitFor(() => {
+        expect(seenParams).toContain(kind);
+      });
+    }
+  });
+
+  it("configures new ATS providers manually in Add-Source wizard", async () => {
+    const user = userEvent.setup();
+    const createdPayloads: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.get("/api/v1/companies", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 0 }),
+      ),
+      http.post("/api/v1/sources", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        createdPayloads.push(body);
+        return HttpResponse.json(
+          {
+            id: "88888888-8888-8888-8888-888888888888",
+            company_id: null,
+            provider_kind: body.provider_kind,
+            provider_key: "alpentech:en",
+            display_name: "AlpenTech",
+            careers_url: null,
+            config: body.config,
+            enabled: true,
+            scan_interval_minutes: 360,
+            next_scan_at: null,
+            last_scan_started_at: null,
+            last_success_at: null,
+            last_error_at: null,
+            last_error: null,
+            consecutive_failures: 0,
+            last_posting_count: null,
+            created_at: "2026-12-22T00:00:00Z",
+            updated_at: "2026-12-22T00:00:00Z",
+          },
+          { status: 201 },
+        );
+      }),
+      http.post("/api/v1/sources/88888888-8888-8888-8888-888888888888/scan", () =>
+        HttpResponse.json({
+          source_id: "88888888-8888-8888-8888-888888888888",
+          enqueued: true,
+          message: "Scan task enqueued.",
+        }),
+      ),
+      http.get("/api/v1/sources/88888888-8888-8888-8888-888888888888", () =>
+        HttpResponse.json({
+          id: "88888888-8888-8888-8888-888888888888",
+          company_id: null,
+          provider_kind: "personio",
+          provider_key: "alpentech:en",
+          display_name: "AlpenTech",
+          careers_url: null,
+          config: { company_slug: "alpentech", domain: "com", language: "en" },
+          enabled: true,
+          scan_interval_minutes: 360,
+          next_scan_at: null,
+          last_scan_started_at: null,
+          last_success_at: null,
+          last_error_at: null,
+          last_error: null,
+          consecutive_failures: 0,
+          last_posting_count: null,
+          created_at: "2026-12-22T00:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get("/api/v1/sources/88888888-8888-8888-8888-888888888888/runs", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 15, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources/new"] });
+
+    await user.click(await screen.findByRole("button", { name: /Manual ATS config/i }));
+
+    const providerSelect = screen.getByLabelText("ATS Provider");
+
+    // Verify Teamtailor custom RSS feed option renders cleanly
+    await user.selectOptions(providerSelect, "teamtailor");
+    await user.click(screen.getByRole("button", { name: "Custom RSS feed URL" }));
+    expect(screen.getByLabelText("RSS feed URL")).toBeInTheDocument();
+
+    // Verify SmartRecruiters fields render cleanly
+    await user.selectOptions(providerSelect, "smartrecruiters");
+    expect(screen.getByLabelText("Company identifier")).toBeInTheDocument();
+    expect(screen.getByLabelText("Fetch full job descriptions per posting")).toBeChecked();
+
+    // Verify Workable & Recruitee fields render cleanly
+    await user.selectOptions(providerSelect, "workable");
+    expect(screen.getByLabelText("Account slug")).toBeInTheDocument();
+
+    await user.selectOptions(providerSelect, "recruitee");
+    expect(screen.getByLabelText("Company subdomain")).toBeInTheDocument();
+
+    // Submit a Personio source with domain + language
+    await user.selectOptions(providerSelect, "personio");
+    await user.type(screen.getByLabelText("Company slug"), "alpentech");
+    await user.selectOptions(screen.getByLabelText("Domain"), "com");
+    await user.type(screen.getByLabelText("Language code (optional)"), "en");
+
+    await user.click(screen.getByRole("button", { name: "Create source" }));
+
+    await waitFor(() => {
+      expect(createdPayloads).toHaveLength(1);
+      expect(createdPayloads[0]).toMatchObject({
+        provider_kind: "personio",
+        config: {
+          company_slug: "alpentech",
+          domain: "com",
+          language: "en",
+        },
+      });
+    });
+  });
+
+  it("bulk imports career page URLs with a periodic scan schedule and renders results", async () => {
+    const user = userEvent.setup();
+    let bulkPayload: Record<string, unknown> | null = null;
+
+    server.use(
+      http.get("/api/v1/companies", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 0 }),
+      ),
+      http.post("/api/v1/sources/bulk", async ({ request }) => {
+        bulkPayload = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          total: 3,
+          created: 2,
+          duplicates: 0,
+          failed: 1,
+          scans_enqueued: 2,
+          results: [
+            {
+              url: "https://apply.workable.com/acme-cloud",
+              status: "created",
+              provider_kind: "workable",
+              provider_key: "acme-cloud",
+              display_name: "Acme Cloud",
+              source_id: "99999999-9999-9999-9999-999999999991",
+              scan_enqueued: true,
+              error: null,
+            },
+            {
+              url: "https://alpentech.jobs.personio.de/xml",
+              status: "created",
+              provider_kind: "personio",
+              provider_key: "alpentech",
+              display_name: "AlpenTech",
+              source_id: "99999999-9999-9999-9999-999999999992",
+              scan_enqueued: true,
+              error: null,
+            },
+            {
+              url: "https://unknown.example.com/careers",
+              status: "failed",
+              provider_kind: null,
+              provider_key: null,
+              display_name: null,
+              source_id: null,
+              scan_enqueued: false,
+              error: "Could not detect a supported ATS from this URL.",
+            },
+          ],
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources/new?mode=bulk"] });
+
+    const textarea = await screen.findByLabelText("Career page URLs (one per line)");
+    await user.type(
+      textarea,
+      "https://apply.workable.com/acme-cloud\nhttps://alpentech.jobs.personio.de/xml\nhttps://unknown.example.com/careers",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Every 3 hours" }));
+    await user.click(screen.getByRole("button", { name: /Detect & import 3 sources/i }));
+
+    await waitFor(() => {
+      expect(bulkPayload).toEqual({
+        urls: [
+          "https://apply.workable.com/acme-cloud",
+          "https://alpentech.jobs.personio.de/xml",
+          "https://unknown.example.com/careers",
+        ],
+        scan_interval_minutes: 180,
+        enabled: true,
+        enqueue_initial_scan: true,
+      });
+    });
+
+    expect(await screen.findByText("Import Summary")).toBeInTheDocument();
+    expect(screen.getByText("2 created")).toBeInTheDocument();
+    expect(screen.getByText("1 failed")).toBeInTheDocument();
+    expect(screen.getByText("Acme Cloud")).toBeInTheDocument();
+    expect(screen.getByText("AlpenTech")).toBeInTheDocument();
+    expect(
+      screen.getByText("Could not detect a supported ATS from this URL."),
+    ).toBeInTheDocument();
+  });
+
+  it("updates periodic schedule across all job sources from SourcesPage dialog", async () => {
+    const user = userEvent.setup();
+    let schedulePayload: Record<string, unknown> | null = null;
+
+    server.use(
+      http.get("/api/v1/sources", () =>
+        HttpResponse.json({
+          items: [],
+          total: 0,
+          page: 1,
+          size: 20,
+          pages: 0,
+        }),
+      ),
+      http.patch("/api/v1/sources/schedule", async ({ request }) => {
+        schedulePayload = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          updated_count: 5,
+          scan_interval_minutes: 60,
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources"] });
+
+    await user.click(await screen.findByRole("button", { name: /Schedule all/i }));
+    expect(
+      await screen.findByRole("heading", { name: "Periodic Schedule for All Sources" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Every 1 hour" }));
+    await user.click(screen.getByRole("button", { name: "Apply schedule" }));
+
+    await waitFor(() => {
+      expect(schedulePayload).toEqual({
+        scan_interval_minutes: 60,
+        only_enabled: false,
+      });
+    });
+  });
 });

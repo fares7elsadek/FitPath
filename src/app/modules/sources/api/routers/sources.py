@@ -5,6 +5,11 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.dependencies import get_current_user
 from app.modules.sources.api.schemas.source_schemas import (
+    BulkCreateSourceItemResult,
+    BulkCreateSourcesRequest,
+    BulkCreateSourcesResponse,
+    BulkUpdateScheduleRequest,
+    BulkUpdateScheduleResponse,
     CreateSourceRequest,
     DetectedSourceResponse,
     DetectSourceRequest,
@@ -42,6 +47,60 @@ async def detect_source(
         config=detected.config,
         suggested_name=detected.suggested_name,
         confidence=detected.confidence,
+    )
+
+
+@sources_router.post(
+    "/bulk",
+    response_model=BulkCreateSourcesResponse,
+)
+async def bulk_create_sources(
+    request: BulkCreateSourcesRequest,
+    service: Annotated[SourceService, Depends(get_source_service)],
+) -> BulkCreateSourcesResponse:
+    summary = await service.bulk_create_sources(
+        urls=request.urls,
+        scan_interval_minutes=request.scan_interval_minutes,
+        enabled=request.enabled,
+        enqueue_initial_scan=request.enqueue_initial_scan,
+    )
+    return BulkCreateSourcesResponse(
+        total=summary.total,
+        created=summary.created,
+        duplicates=summary.duplicates,
+        failed=summary.failed,
+        scans_enqueued=summary.scans_enqueued,
+        results=[
+            BulkCreateSourceItemResult(
+                url=item.url,
+                status=item.status,
+                provider_kind=item.provider_kind,
+                provider_key=item.provider_key,
+                display_name=item.display_name,
+                source_id=item.source_id,
+                scan_enqueued=item.scan_enqueued,
+                error=item.error,
+            )
+            for item in summary.results
+        ],
+    )
+
+
+@sources_router.patch(
+    "/schedule",
+    response_model=BulkUpdateScheduleResponse,
+)
+async def update_all_source_schedules(
+    request: BulkUpdateScheduleRequest,
+    service: Annotated[SourceService, Depends(get_source_service)],
+) -> BulkUpdateScheduleResponse:
+    updated_count = await service.update_all_schedules(
+        scan_interval_minutes=request.scan_interval_minutes,
+        only_enabled=request.only_enabled,
+    )
+    return BulkUpdateScheduleResponse(
+        updated_count=updated_count,
+        scan_interval_minutes=request.scan_interval_minutes,
     )
 
 

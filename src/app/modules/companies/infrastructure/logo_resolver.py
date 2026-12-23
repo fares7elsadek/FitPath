@@ -26,6 +26,10 @@ _ATS_DOMAINS = frozenset(
         "jobs.smartrecruiters.com",
         "workable.com",
         "apply.workable.com",
+        "recruitee.com",
+        "teamtailor.com",
+        "personio.de",
+        "personio.com",
         "linkedin.com",
     }
 )
