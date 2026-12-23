@@ -44,13 +44,13 @@ class SmartRecruitersConfig(BaseModel):
 
 class _SRNamedItem(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    id: str | None = None
+    id: str | int | None = None
     label: str | None = None
 
 
 class _SRCompany(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    identifier: str | None = None
+    identifier: str | int | None = None
     name: str | None = None
 
 
@@ -72,15 +72,15 @@ class _SRJobAdSection(BaseModel):
 
 class _SRJobAd(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    sections: dict[str, _SRJobAdSection] = Field(default_factory=dict)
+    sections: dict[str, _SRJobAdSection | None] = Field(default_factory=dict)
 
 
 class _SRPosting(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    id: str
+    id: str | int
     name: str | None = None
     title: str | None = None
-    refNumber: str | None = None
+    refNumber: str | int | None = None
     releasedDate: str | None = None
     company: _SRCompany | None = None
     department: _SRNamedItem | None = None
@@ -120,6 +120,8 @@ def _build_sr_description_html(job_ad: _SRJobAd | None) -> str | None:
     parts: list[str] = []
     for key in [*ordered_keys, *remaining_keys]:
         section = job_ad.sections[key]
+        if section is None:
+            continue
         body = (section.text or "").strip()
         if not body:
             continue
@@ -185,7 +187,7 @@ class SmartRecruitersProvider:
                         f"Invalid SmartRecruiters posting item for company '{config.company_identifier}': {exc}"
                     ) from exc
 
-                ext_id = summary.id.strip()
+                ext_id = str(summary.id).strip()
                 if not ext_id or ext_id in seen_ids:
                     continue
                 seen_ids.add(ext_id)
@@ -288,17 +290,22 @@ class SmartRecruitersProvider:
             elif work_mode == WorkMode.REMOTE:
                 locations.append(RawLocation(raw="Remote", is_remote=True))
 
-        emp_raw: str | None = None
-        if posting.typeOfEmployment:
-            emp_raw = posting.typeOfEmployment.id or posting.typeOfEmployment.label
-        elif posting.positionType:
-            emp_raw = posting.positionType.id or posting.positionType.label
+        employment_type = None
+        for emp_item in (posting.typeOfEmployment, posting.positionType):
+            if emp_item is None:
+                continue
+            employment_type = map_employment_type(emp_item.label) or map_employment_type(
+                str(emp_item.id) if emp_item.id is not None else None
+            )
+            if employment_type is not None:
+                break
 
         description_html = _build_sr_description_html(posting.jobAd)
         description_text = html_to_text(description_html)
 
+        posting_id = str(posting.id).strip()
         posting_url = (posting.postingUrl or "").strip() or (
-            f"https://jobs.smartrecruiters.com/{company_identifier}/{posting.id}"
+            f"https://jobs.smartrecruiters.com/{company_identifier}/{posting_id}"
             if company_identifier
             else raw.url
         )
@@ -316,20 +323,24 @@ class SmartRecruitersProvider:
             else None
         )
 
+        ref_number = (
+            str(posting.refNumber).strip()
+            if posting.refNumber is not None and str(posting.refNumber).strip()
+            else None
+        )
+
         return NormalizedPosting(
-            external_id=posting.id.strip(),
+            external_id=posting_id,
             title=title,
             company_name=company_name,
             locations=locations,
-            employment_type=map_employment_type(emp_raw),
+            employment_type=employment_type,
             work_mode=work_mode,
             description_html=description_html,
             description_text=description_text,
             published_at=parse_flexible_datetime(posting.releasedDate),
             posting_url=posting_url,
             apply_url=apply_url,
-            requisition_id=posting.refNumber.strip()
-            if posting.refNumber and posting.refNumber.strip()
-            else None,
+            requisition_id=ref_number,
             department=department,
         )
