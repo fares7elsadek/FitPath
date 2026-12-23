@@ -233,3 +233,65 @@ async def test_smartrecruiters_empty_rate_limit_http_errors_timeouts_and_invalid
             ]
     finally:
         await client.aclose()
+
+
+@respx.mock
+async def test_smartrecruiters_handles_integer_ids_and_null_ad_sections() -> None:
+    respx.get("https://api.smartrecruiters.com/v1/companies/intco/postings").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "limit": 100,
+                "offset": 0,
+                "totalFound": 1,
+                "content": [
+                    {
+                        "id": 744000999,
+                        "name": "Backend Engineer",
+                        "refNumber": 12345,
+                        "department": {"id": 2519492, "label": "Engineering"},
+                        "typeOfEmployment": {"id": 1, "label": "Full-time"},
+                    }
+                ],
+            },
+        )
+    )
+    respx.get("https://api.smartrecruiters.com/v1/companies/intco/postings/744000999").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "id": 744000999,
+                "name": "Backend Engineer",
+                "refNumber": 12345,
+                "department": {"id": 2519492, "label": "Engineering"},
+                "typeOfEmployment": {"id": 1, "label": "Full-time"},
+                "jobAd": {
+                    "sections": {
+                        "jobDescription": {"title": "Role", "text": "<p>Build APIs.</p>"},
+                        "additionalInformation": None,
+                    }
+                },
+            },
+        )
+    )
+
+    provider = SmartRecruitersProvider()
+    client = OutboundHttpClient(max_retries=0)
+    try:
+        raws = [
+            raw
+            async for raw in provider.list_postings(
+                SmartRecruitersConfig(company_identifier="intco"),
+                ProviderContext(http_client=client),
+            )
+        ]
+    finally:
+        await client.aclose()
+
+    assert len(raws) == 1
+    norm = provider.normalize(raws[0])
+    assert norm.external_id == "744000999"
+    assert norm.department == "Engineering"
+    assert norm.employment_type == EmploymentType.FULL_TIME
+    assert norm.requisition_id == "12345"
+    assert "Build APIs." in norm.description_text
