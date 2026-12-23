@@ -225,4 +225,108 @@ describe("Jobs & Filters flows", () => {
       expect(screen.getByText("Top rejection reasons")).toBeInTheDocument();
     });
   });
+
+  it("supports 1-click quick reject and top-bar bulk reject on JobsPage", async () => {
+    const user = userEvent.setup();
+    const JOB_ID_2 = "77777777-7777-7777-7777-777777777778";
+    let singleRejected: { id: string; decision: string } | null = null;
+    let bulkRejected: { job_ids: string[]; decision: string } | null = null;
+
+    const makeJob = (id: string, title: string) => ({
+      id,
+      company_id: "88888888-8888-8888-8888-888888888888",
+      company_name: "NavVis",
+      company_logo_url: null,
+      title,
+      seniority: null,
+      work_mode: "hybrid",
+      employment_type: "full_time",
+      location_keys: ["city:berlin|DE"],
+      countries: ["DE"],
+      locations_raw: [{ raw: "Berlin, Germany", is_remote: false }],
+      status: "open",
+      posting_count: 1,
+      is_repost: false,
+      filter_decision: "relevant",
+      has_override: false,
+      override_decision: null,
+      override_note: null,
+      apply_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+      posting_url: "https://job-boards.eu.greenhouse.io/navvis/jobs/1",
+      salary_min: null,
+      salary_max: null,
+      salary_currency: null,
+      salary_interval: null,
+      rule_results: [],
+      extracted_facts: {},
+      first_seen_at: "2026-12-22T10:00:00Z",
+      last_seen_at: "2026-12-22T10:00:00Z",
+    });
+
+    server.use(
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 2,
+          total_closed: 0,
+          by_decision: { relevant: 2, needs_review: 0, rejected: 0, pending: 0 },
+          top_rejection_rules: [],
+          new_today: 2,
+          new_last_7_days: 2,
+        }),
+      ),
+      http.get("/api/v1/jobs", () =>
+        HttpResponse.json({
+          items: [
+            makeJob(JOB_ID, "Backend Engineer (Python)"),
+            makeJob(JOB_ID_2, "Platform Engineer (Go)"),
+          ],
+          total: 2,
+          page: 1,
+          size: 20,
+          pages: 1,
+        }),
+      ),
+      http.put(`/api/v1/jobs/${JOB_ID}/override`, async ({ request }) => {
+        const body = (await request.json()) as { decision: string };
+        singleRejected = { id: JOB_ID, decision: body.decision };
+        return HttpResponse.json({
+          job_id: JOB_ID,
+          decision: body.decision,
+          note: null,
+          updated_at: "2026-12-22T10:05:00Z",
+        });
+      }),
+      http.put("/api/v1/jobs/override/bulk", async ({ request }) => {
+        const body = (await request.json()) as { job_ids: string[]; decision: string };
+        bulkRejected = body;
+        return HttpResponse.json({
+          updated_count: body.job_ids.length,
+          decision: body.decision,
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/jobs"] });
+
+    expect(await screen.findByText("Backend Engineer (Python)")).toBeInTheDocument();
+
+    // 1-click quick reject without opening job detail
+    await user.click(screen.getByRole("button", { name: "Reject Backend Engineer (Python)" }));
+    await waitFor(() => {
+      expect(singleRejected).toEqual({ id: JOB_ID, decision: "rejected" });
+    });
+
+    // Multi-select + top-bar bulk reject
+    await user.click(screen.getByLabelText("Select all rejectable jobs on this page"));
+    const bulkBtn = await screen.findByRole("button", { name: /Reject selected \(2\)/i });
+    await user.click(bulkBtn);
+
+    await waitFor(() => {
+      expect(bulkRejected).toEqual({
+        job_ids: [JOB_ID, JOB_ID_2],
+        decision: "rejected",
+        note: null,
+      });
+    });
+  });
 });

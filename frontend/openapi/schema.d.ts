@@ -299,6 +299,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/override/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Bulk Set Job Override */
+        put: operations["bulk_set_job_override_api_v1_jobs_override_bulk_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1047,6 +1064,20 @@ export interface components {
             scans_enqueued: number;
             /** Results */
             results: components["schemas"]["BulkCreateSourceItemResult"][];
+        };
+        /** BulkOverrideResponse */
+        BulkOverrideResponse: {
+            /** Updated Count */
+            updated_count: number;
+            decision: components["schemas"]["FilterDecision"];
+        };
+        /** BulkSetOverrideRequest */
+        BulkSetOverrideRequest: {
+            /** Job Ids */
+            job_ids: string[];
+            decision: components["schemas"]["FilterDecision"];
+            /** Note */
+            note?: string | null;
         };
         /** BulkUpdateScheduleRequest */
         BulkUpdateScheduleRequest: {
@@ -2857,6 +2888,7 @@ export interface operations {
                 q?: string | null;
                 rejected_by?: string | null;
                 first_seen_after?: string | null;
+                exclude_applied?: boolean | null;
                 sort?: "newest" | "company" | "title";
             };
             header?: never;
@@ -2872,6 +2904,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_JobSummaryResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_set_job_override_api_v1_jobs_override_bulk_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSetOverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkOverrideResponse"];
                 };
             };
             /** @description Validation Error */

@@ -107,6 +107,7 @@ class FakeJobRepository:
     def __init__(self, filter_repo: FakeFilterRepository) -> None:
         self.jobs: dict[UUID, Job] = {}
         self.postings: dict[UUID, JobPosting] = {}
+        self.applied_job_ids: set[UUID] = set()
         self.filter_repo = filter_repo
 
     def seed_job(
@@ -182,6 +183,13 @@ class FakeJobRepository:
                 continue
             if filters.status and job.status != filters.status:
                 continue
+            should_exclude_applied = (
+                filters.exclude_applied
+                if filters.exclude_applied is not None
+                else filters.decision in {FilterDecision.RELEVANT, FilterDecision.NEEDS_REVIEW}
+            )
+            if should_exclude_applied and job.id in self.applied_job_ids:
+                continue
             primary = self.postings.get(job.primary_posting_id) if job.primary_posting_id else None
             override = self.filter_repo.overrides.get(job.id)
             ev = self.filter_repo.evaluations.get(job.id)
@@ -243,6 +251,11 @@ class FakeJobRepository:
         _ = now
         by_dec = {d.value: 0 for d in FilterDecision}
         for job in self.jobs.values():
+            if job.id in self.applied_job_ids and job.filter_decision in {
+                FilterDecision.RELEVANT,
+                FilterDecision.NEEDS_REVIEW,
+            }:
+                continue
             by_dec[job.filter_decision.value] += 1
         return JobStatsData(
             total_open=len(self.jobs),
@@ -441,3 +454,40 @@ async def test_jobs_list_detail_override_and_unmerge(
     assert unmerge_res.status_code == 201
     assert unmerge_res.json()["original_job_id"] == str(job.id)
     assert len(f_queue.evaluated) == 1
+
+
+async def test_bulk_reject_and_applied_jobs_excluded_from_relevant_and_needs_review(
+    m3_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobRepository, FakeFilterRepository, FakeFilteringQueue
+    ],
+) -> None:
+    client, headers, job_repo, _, _ = m3_client
+    j_rel, _ = job_repo.seed_job(title="Backend Engineer", decision=FilterDecision.RELEVANT)
+    j_rev, _ = job_repo.seed_job(title="Platform Engineer", decision=FilterDecision.NEEDS_REVIEW)
+    j_applied, _ = job_repo.seed_job(title="Applied Role", decision=FilterDecision.RELEVANT)
+    job_repo.applied_job_ids.add(j_applied.id)
+
+    # Applied job is hidden from Relevant list & Relevant stats count, but still visible in All
+    rel_list = await client.get("/api/v1/jobs?decision=relevant", headers=headers)
+    assert rel_list.status_code == 200
+    assert [item["id"] for item in rel_list.json()["items"]] == [str(j_rel.id)]
+
+    all_list = await client.get("/api/v1/jobs", headers=headers)
+    assert all_list.status_code == 200
+    assert all_list.json()["total"] == 3
+
+    stats = await client.get("/api/v1/jobs/stats", headers=headers)
+    assert stats.status_code == 200
+    assert stats.json()["by_decision"]["relevant"] == 1
+    assert stats.json()["by_decision"]["needs_review"] == 1
+
+    # Bulk reject Relevant + Needs Review jobs in one request
+    bulk_res = await client.put(
+        "/api/v1/jobs/override/bulk",
+        json={"job_ids": [str(j_rel.id), str(j_rev.id), str(uuid4())], "decision": "rejected"},
+        headers=headers,
+    )
+    assert bulk_res.status_code == 200
+    assert bulk_res.json() == {"updated_count": 2, "decision": "rejected"}
+    assert job_repo.jobs[j_rel.id].filter_decision == FilterDecision.REJECTED
+    assert job_repo.jobs[j_rev.id].filter_decision == FilterDecision.REJECTED

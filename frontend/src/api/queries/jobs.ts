@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrapOrThrow } from "@/api/client";
 import type {
+  BulkOverrideResponse,
   FilterDecision,
   JobDetail,
   JobStats,
@@ -101,6 +102,29 @@ export function useSetJobOverrideMutation() {
       void qc.invalidateQueries({ queryKey: jobKeys.detail(vars.jobId) });
       void qc.invalidateQueries({ queryKey: jobKeys.lists() });
       void qc.invalidateQueries({ queryKey: jobKeys.stats() });
+    },
+  });
+}
+
+export function useBulkSetJobOverrideMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars: {
+      jobIds: string[];
+      decision: FilterDecision;
+      note?: string | null;
+    }): Promise<BulkOverrideResponse> => {
+      const res = await api.PUT("/api/v1/jobs/override/bulk", {
+        body: {
+          job_ids: vars.jobIds,
+          decision: vars.decision,
+          note: vars.note ?? null,
+        },
+      });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: jobKeys.all });
     },
   });
 }

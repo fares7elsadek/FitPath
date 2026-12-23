@@ -149,6 +149,7 @@ async def test_render_base_cv_pdf(
     pdf_bytes, filename = await service.test_render_base_cv(
         current_user.user_id,
         yaml_override=request.yaml_content if request else None,
+        default_candidate_name=current_user.username,
     )
     return Response(
         content=pdf_bytes,

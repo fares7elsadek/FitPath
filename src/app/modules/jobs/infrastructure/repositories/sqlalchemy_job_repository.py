@@ -528,6 +528,14 @@ class SqlAlchemyJobRepository:
         if filters.first_seen_after is not None:
             conds.append(JobModel.first_seen_at >= filters.first_seen_after)
 
+        should_exclude_applied = (
+            filters.exclude_applied
+            if filters.exclude_applied is not None
+            else filters.decision in {FilterDecision.RELEVANT, FilterDecision.NEEDS_REVIEW}
+        )
+        if should_exclude_applied:
+            conds.append(ApplicationModel.id.is_(None))
+
         if conds:
             base = base.where(*conds)
 
@@ -662,7 +670,16 @@ class SqlAlchemyJobRepository:
         decision_rows = (
             await self.session.execute(
                 select(JobModel.filter_decision, func.count())
-                .where(JobModel.status == JobStatus.OPEN.value)
+                .outerjoin(ApplicationModel, JobModel.id == ApplicationModel.job_id)
+                .where(
+                    JobModel.status == JobStatus.OPEN.value,
+                    or_(
+                        ApplicationModel.id.is_(None),
+                        JobModel.filter_decision.not_in(
+                            [FilterDecision.RELEVANT.value, FilterDecision.NEEDS_REVIEW.value]
+                        ),
+                    ),
+                )
                 .group_by(JobModel.filter_decision)
             )
         ).all()

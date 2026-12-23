@@ -1,6 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
+import yaml
+
 from app.modules.applications.domain.entities.application_entity import (
     DEFAULT_FILENAME_PATTERN,
     Application,
@@ -37,6 +39,27 @@ from app.shared.domain.clock import Clock, SystemClock
 from app.shared.domain.exceptions import NotFoundException, ValidationException
 from app.shared.domain.pagination import Page, PageParams
 from app.shared.domain.uow import UnitOfWork
+
+
+def _extract_yaml_candidate_name(yaml_text: str) -> str:
+    """Extract `cv.name` or `cover_letter.sender_name` from YAML as a filename fallback."""
+    try:
+        parsed = yaml.safe_load(yaml_text)
+    except yaml.YAMLError:
+        return ""
+    if not isinstance(parsed, dict):
+        return ""
+    cv_block = parsed.get("cv")
+    if isinstance(cv_block, dict):
+        cv_name = cv_block.get("name")
+        if isinstance(cv_name, str):
+            return cv_name.strip()
+    cl_block = parsed.get("cover_letter")
+    if isinstance(cl_block, dict):
+        sender_name = cl_block.get("sender_name")
+        if isinstance(sender_name, str):
+            return sender_name.strip()
+    return ""
 
 
 def _format_job_locations(locations_raw: list[dict[str, object]], countries: list[str]) -> str | None:
@@ -114,9 +137,15 @@ class ApplicationService:
         return saved
 
     async def test_render_base_cv(
-        self, user_id: UUID, *, yaml_override: str | None = None
+        self,
+        user_id: UUID,
+        *,
+        yaml_override: str | None = None,
+        default_candidate_name: str = "",
     ) -> tuple[bytes, str]:
-        settings = await self.app_repo.get_or_create_settings(user_id)
+        settings = await self.app_repo.get_or_create_settings(
+            user_id, default_candidate_name=default_candidate_name
+        )
         yaml_text = (yaml_override or "").strip() or (settings.base_cv_yaml or "").strip()
         if not yaml_text:
             raise ValidationException("Provide or save a Base CV YAML before test rendering.")
@@ -125,9 +154,15 @@ class ApplicationService:
             yaml_content=yaml_text,
             doc_type=DocumentType.CV,
         )
+        resolved_name = (
+            settings.candidate_name.strip()
+            or _extract_yaml_candidate_name(yaml_text)
+            or default_candidate_name.strip()
+            or "Candidate"
+        )
         filename = build_pdf_filename(
             pattern="{candidate_name}_Base_{doc_type}",
-            candidate_name=settings.candidate_name or "Candidate",
+            candidate_name=resolved_name,
             job_title="Base",
             company_name="CV",
             doc_type=DocumentType.CV,
@@ -515,9 +550,14 @@ class ApplicationService:
             )
         await self.app_repo.mark_document_generated(application_id, doc_type, now)
 
+        resolved_candidate_name = (
+            settings.candidate_name.strip()
+            or _extract_yaml_candidate_name(validated.cleaned_yaml)
+            or default_candidate_name.strip()
+        )
         filename = build_pdf_filename(
             pattern=settings.filename_pattern,
-            candidate_name=settings.candidate_name or default_candidate_name,
+            candidate_name=resolved_candidate_name,
             job_title=app.job_title,
             company_name=app.company_name,
             doc_type=doc_type,

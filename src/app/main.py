@@ -103,6 +103,7 @@ def create_app(
         allow_credentials=bool(app_settings.cors_origins),
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition", "X-Document-Filename", "X-Request-ID"],
     )
 
     application.add_exception_handler(AppException, app_exception_handler)

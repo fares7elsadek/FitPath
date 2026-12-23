@@ -10,6 +10,8 @@ from app.modules.filtering.api.schemas.filter_schemas import (
     RuleResultResponse,
 )
 from app.modules.jobs.api.schemas.job_schemas import (
+    BulkOverrideResponse,
+    BulkSetOverrideRequest,
     JobDetailResponse,
     JobStatsResponse,
     JobSummaryResponse,
@@ -72,6 +74,7 @@ async def list_jobs(
     q: Annotated[str | None, Query()] = None,
     rejected_by: Annotated[str | None, Query()] = None,
     first_seen_after: Annotated[datetime | None, Query()] = None,
+    exclude_applied: Annotated[bool | None, Query()] = None,
     sort: Annotated[Literal["newest", "company", "title"], Query()] = "newest",
 ) -> Page[JobSummaryResponse]:
     filters = JobListFilters(
@@ -84,6 +87,7 @@ async def list_jobs(
         query=q,
         rejected_by=rejected_by,
         first_seen_after=first_seen_after,
+        exclude_applied=exclude_applied,
         sort=sort,
     )
     result = await service.list_jobs(filters, PageParams(page=page, size=size))
@@ -128,6 +132,27 @@ async def list_jobs(
         page=result.page,
         size=result.size,
         pages=result.pages,
+    )
+
+
+@jobs_router.put(
+    "/override/bulk",
+    response_model=BulkOverrideResponse,
+)
+async def bulk_set_job_override(
+    request: BulkSetOverrideRequest,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    service: Annotated[JobService, Depends(get_job_service)],
+) -> BulkOverrideResponse:
+    updated_count = await service.bulk_set_override(
+        user_id=current_user.user_id,
+        job_ids=request.job_ids,
+        decision=request.decision,
+        note=request.note,
+    )
+    return BulkOverrideResponse(
+        updated_count=updated_count,
+        decision=request.decision,
     )
 
 

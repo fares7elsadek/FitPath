@@ -384,3 +384,65 @@ async def test_extract_url_endpoint_success_and_manual_fallback(
     assert blocked.status_code == 200
     assert blocked.json()["fetched"] is False
     assert "manually" in (blocked.json()["warning"] or "")
+
+
+async def test_pdf_download_exposes_cors_filename_headers_and_falls_back_to_yaml_name(
+    test_settings: Settings,
+    fake_clock: FakeClock,
+    sample_user: User,
+    jwt_service: JwtService,
+) -> None:
+    app_repo = FakeApplicationRepository()
+    job_repo = FakeJobRepository(FakeFilterRepository())
+    uow = FakeUnitOfWork()
+    cors_settings = test_settings.model_copy(
+        update={"cors_origins": ["https://fitpath.pages.dev"]}
+    )
+
+    app = create_app(settings=cors_settings, clock=fake_clock)
+    app.dependency_overrides[get_application_repository] = lambda: app_repo
+    app.dependency_overrides[get_job_repository] = lambda: job_repo
+    app.dependency_overrides[get_document_renderer] = lambda: FakeDocumentRenderer()
+    app.dependency_overrides[get_uow] = lambda: uow
+
+    access = jwt_service.create_access_token(
+        sample_user.id, sample_user.username, sample_user.email
+    )
+    headers = {
+        "Authorization": f"Bearer {access.token}",
+        "Origin": "https://fitpath.pages.dev",
+    }
+
+    try:
+        async with httpx.AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            # Save settings with empty candidate_name -> YAML cv.name must still populate filename
+            await client.put(
+                "/api/v1/applications/settings",
+                json={
+                    "candidate_name": "",
+                    "prompt_template": "Prompt [job_description]",
+                    "base_cv_yaml": "cv:\n  name: Fares Elsadek\n",
+                    "filename_pattern": "{candidate_name}_{company_name}",
+                },
+                headers=headers,
+            )
+
+            test_pdf = await client.post(
+                "/api/v1/applications/settings/test-cv-pdf",
+                json={"yaml_content": "cv:\n  name: Fares Elsadek\n"},
+                headers=headers,
+            )
+            assert test_pdf.status_code == 200
+            assert test_pdf.headers["x-document-filename"] == "Fares_Elsadek_Base_CV.pdf"
+            exposed = {
+                h.strip().lower()
+                for h in test_pdf.headers.get("access-control-expose-headers", "").split(",")
+                if h.strip()
+            }
+            assert "x-document-filename" in exposed
+            assert "content-disposition" in exposed
+    finally:
+        app.dependency_overrides.clear()
