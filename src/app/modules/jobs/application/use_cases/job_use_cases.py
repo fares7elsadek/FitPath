@@ -80,6 +80,47 @@ class JobService:
         await self.uow.commit()
         return saved
 
+    async def bulk_set_override(
+        self,
+        *,
+        user_id: UUID,
+        job_ids: list[UUID],
+        decision: FilterDecision,
+        note: str | None = None,
+    ) -> int:
+        if decision not in {FilterDecision.RELEVANT, FilterDecision.REJECTED}:
+            raise ValidationException(
+                "Manual override decision must be 'relevant' or 'rejected'."
+            )
+
+        now = self.clock.now()
+        cleaned_note = note.strip() if note and note.strip() else None
+        updated = 0
+        seen: set[UUID] = set()
+
+        for job_id in job_ids:
+            if job_id in seen:
+                continue
+            seen.add(job_id)
+            job = await self.job_repo.get_job_by_id(job_id)
+            if job is None:
+                continue
+            override = JobDecisionOverride(
+                job_id=job_id,
+                user_id=user_id,
+                decision=decision,
+                note=cleaned_note,
+                created_at=now,
+                updated_at=now,
+            )
+            await self.filter_repo.upsert_override(override)
+            await self.job_repo.update_job_filter_decision(job_id, decision)
+            updated += 1
+
+        if updated > 0:
+            await self.uow.commit()
+        return updated
+
     async def delete_override(self, *, job_id: UUID) -> None:
         job = await self.job_repo.get_job_by_id(job_id)
         if job is None:

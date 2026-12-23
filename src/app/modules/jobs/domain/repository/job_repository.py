@@ -25,6 +25,7 @@ class JobListFilters:
     query: str | None = None
     rejected_by: str | None = None
     first_seen_after: datetime | None = None
+    exclude_applied: bool | None = None
     sort: str = "newest"  # "newest" | "company" | "title"
 
 

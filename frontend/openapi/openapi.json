@@ -1286,6 +1286,22 @@
             }
           },
           {
+            "name": "exclude_applied",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exclude Applied"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -1323,6 +1339,52 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/jobs/override/bulk": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Bulk Set Job Override",
+        "operationId": "bulk_set_job_override_api_v1_jobs_override_bulk_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSetOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOverrideResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/jobs/{job_id}": {
@@ -3819,6 +3881,58 @@
           "results"
         ],
         "title": "BulkCreateSourcesResponse"
+      },
+      "BulkOverrideResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count",
+          "decision"
+        ],
+        "title": "BulkOverrideResponse"
+      },
+      "BulkSetOverrideRequest": {
+        "properties": {
+          "job_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Job Ids"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_ids",
+          "decision"
+        ],
+        "title": "BulkSetOverrideRequest"
       },
       "BulkUpdateScheduleRequest": {
         "properties": {

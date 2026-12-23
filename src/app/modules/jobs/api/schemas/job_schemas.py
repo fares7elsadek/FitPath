@@ -129,6 +129,17 @@ class OverrideResponse(BaseModel):
     updated_at: datetime
 
 
+class BulkSetOverrideRequest(BaseModel):
+    job_ids: list[UUID] = Field(min_length=1, max_length=100)
+    decision: FilterDecision
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class BulkOverrideResponse(BaseModel):
+    updated_count: int
+    decision: FilterDecision
+
+
 class UnmergeResponse(BaseModel):
     original_job_id: UUID
     new_job_id: UUID

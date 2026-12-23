@@ -45,11 +45,21 @@ export const applicationKeys = {
 };
 
 function extractFilenameFromResponse(response: Response, fallback: string): string {
-  const custom = response.headers.get("X-Document-Filename");
+  const custom = response.headers.get("X-Document-Filename")?.trim();
   if (custom) return custom;
   const cd = response.headers.get("Content-Disposition") ?? "";
-  const match = /filename="([^"]+)"/i.exec(cd);
-  return match?.[1] || fallback;
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(cd);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]);
+    } catch {
+      return utf8Match[1];
+    }
+  }
+  const quotedMatch = /filename="([^"]+)"/i.exec(cd);
+  if (quotedMatch?.[1]) return quotedMatch[1];
+  const bareMatch = /filename=([^;\s]+)/i.exec(cd);
+  return bareMatch?.[1] || fallback;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {

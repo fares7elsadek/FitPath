@@ -6,14 +6,21 @@ import {
   Search,
   Send,
   SlidersHorizontal,
+  ThumbsDown,
   X,
 } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
-import { useJobsQuery, useJobStatsQuery } from "@/api/queries/jobs";
+import {
+  useBulkSetJobOverrideMutation,
+  useDeleteJobOverrideMutation,
+  useJobsQuery,
+  useJobStatsQuery,
+  useSetJobOverrideMutation,
+} from "@/api/queries/jobs";
 import type { FilterDecision, JobStatus, JobSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -128,10 +135,17 @@ export function JobsPage() {
   const urlQuery = searchParams.get("q") || "";
 
   const [searchInput, setSearchInput] = useState(urlQuery);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [rejectingJobId, setRejectingJobId] = useState<string | null>(null);
 
   useEffect(() => {
     setSearchInput(urlQuery);
   }, [urlQuery]);
+
+  // Clear selection whenever the list scope changes
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [tab, page, statusParam, workModeParam, rejectedByParam, sortParam, urlQuery]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -151,6 +165,10 @@ export function JobsPage() {
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
   const startApplication = useStartApplicationFromJobMutation();
+  const setOverride = useSetJobOverrideMutation();
+  const deleteOverride = useDeleteJobOverrideMutation();
+  const bulkSetOverride = useBulkSetJobOverrideMutation();
+
   const jobsQuery = useJobsQuery({
     page,
     size: 20,
@@ -198,15 +216,80 @@ export function JobsPage() {
     }
   }
 
+  async function handleQuickReject(job: JobSummary) {
+    setRejectingJobId(job.id);
+    try {
+      await setOverride.mutateAsync({
+        jobId: job.id,
+        decision: "rejected",
+      });
+      setSelectedIds((prev) => prev.filter((id) => id !== job.id));
+      toast.success(`Rejected "${job.title}"`, {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void deleteOverride
+              .mutateAsync(job.id)
+              .then(() => toast.info(`Restored "${job.title}"`))
+              .catch((err) => toast.error(toUiError(err).message));
+          },
+        },
+      });
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    } finally {
+      setRejectingJobId(null);
+    }
+  }
+
+  async function handleBulkReject() {
+    if (selectedIds.length === 0) return;
+    try {
+      const res = await bulkSetOverride.mutateAsync({
+        jobIds: selectedIds,
+        decision: "rejected",
+      });
+      setSelectedIds([]);
+      toast.success(
+        `Rejected ${res.updated_count} job${res.updated_count === 1 ? "" : "s"}`,
+      );
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
   function handleRowClick(event: MouseEvent<HTMLTableRowElement>, jobId: string) {
     const target = event.target as HTMLElement | null;
-    if (target?.closest("a, button, input, select")) {
+    if (target?.closest("a, button, input, select, label")) {
       return;
     }
     navigate(`/jobs/${jobId}`);
   }
 
-  const jobs = jobsQuery.data?.items ?? [];
+  const jobs = useMemo(() => jobsQuery.data?.items ?? [], [jobsQuery.data]);
+  const rejectableJobs = useMemo(
+    () => jobs.filter((job) => job.filter_decision !== "rejected"),
+    [jobs],
+  );
+  const rejectableIds = useMemo(() => rejectableJobs.map((j) => j.id), [rejectableJobs]);
+  const showBulkSelect = tab !== "rejected" && rejectableJobs.length > 0;
+  const allRejectableSelected =
+    rejectableIds.length > 0 && rejectableIds.every((id) => selectedIds.includes(id));
+
+  function toggleSelectJob(jobId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId],
+    );
+  }
+
+  function toggleSelectAll() {
+    if (allRejectableSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(rejectableIds);
+    }
+  }
+
   const stats = statsQuery.data;
   const hasActiveFilters = Boolean(
     urlQuery || workModeParam || statusParam !== "open" || rejectedByParam || sortParam !== "newest",
@@ -226,7 +309,7 @@ export function JobsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Discovered Jobs"
-        description="Deduplicated canonical job postings filtered against your personal criteria."
+        description="Deduplicated canonical job postings filtered against your personal criteria. Jobs you apply to move automatically to Application Tracker."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link to="/filters">
@@ -330,6 +413,40 @@ export function JobsPage() {
         </div>
       </div>
 
+      {/* Bulk Quick-Reject Toolbar */}
+      {showBulkSelect && selectedIds.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Bulk job actions"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-danger-border/60 bg-status-danger-bg/40 px-3.5 py-2.5 text-sm"
+        >
+          <span className="font-medium text-foreground">
+            {selectedIds.length} job{selectedIds.length === 1 ? "" : "s"} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+              disabled={bulkSetOverride.isPending}
+            >
+              Clear
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={bulkSetOverride.isPending}
+              onClick={() => void handleBulkReject()}
+            >
+              <ThumbsDown className="h-3.5 w-3.5" />
+              {bulkSetOverride.isPending
+                ? "Rejecting…"
+                : `Reject selected (${selectedIds.length})`}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Results container */}
       {jobsQuery.isError ? (
         <ErrorState
@@ -352,7 +469,7 @@ export function JobsPage() {
                 title="No jobs match this view"
                 description={
                   tab === "relevant"
-                    ? "No relevant open jobs yet. Trigger a scan on your job sources or tune your filter settings."
+                    ? "No un-applied relevant open jobs yet. Trigger a scan on your job sources, check Application Tracker for applied roles, or tune your filter settings."
                     : "Try adjusting your search or filter criteria."
                 }
                 action={
@@ -370,12 +487,41 @@ export function JobsPage() {
           ) : isMobile ? (
             /* Mobile Card List (< 768px) */
             <>
+              {showBulkSelect ? (
+                <div className="flex items-center justify-between border-b border-border/80 bg-surface-subtle/40 px-4 py-2.5 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={allRejectableSelected}
+                      onChange={toggleSelectAll}
+                      aria-label="Select all rejectable jobs on this page"
+                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                    />
+                    Select all on page
+                  </label>
+                  <span className="tabular-nums text-muted-foreground">
+                    {rejectableJobs.length} shown
+                  </span>
+                </div>
+              ) : null}
               <div className="divide-y divide-border/80">
                 {jobs.map((job) => {
                   const signalHint = getSignalHint(job);
+                  const canReject = job.filter_decision !== "rejected";
+                  const isSelected = selectedIds.includes(job.id);
+                  const isRejecting = rejectingJobId === job.id;
                   return (
                     <article key={job.id} className="space-y-3 p-4">
                       <div className="flex items-start gap-3">
+                        {showBulkSelect && canReject ? (
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectJob(job.id)}
+                            aria-label={`Select ${job.title}`}
+                            className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer"
+                          />
+                        ) : null}
                         <CompanyLogo
                           name={job.company_name ?? "Company"}
                           logoUrl={job.company_logo_url}
@@ -435,7 +581,7 @@ export function JobsPage() {
                         </p>
                       ) : null}
 
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         {job.application_id && job.application_status ? (
                           <Button asChild variant="secondary" size="sm" className="flex-1">
                             <Link to={`/applications/${job.application_id}`}>
@@ -454,7 +600,20 @@ export function JobsPage() {
                             Apply
                           </Button>
                         )}
-                        <Button asChild variant="outline" size="sm" className="flex-1">
+                        {canReject ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Reject ${job.title}`}
+                            disabled={isRejecting || bulkSetOverride.isPending}
+                            onClick={() => void handleQuickReject(job)}
+                            className="text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+                          >
+                            <ThumbsDown className="h-3.5 w-3.5" />
+                            Reject
+                          </Button>
+                        ) : null}
+                        <Button asChild variant="outline" size="sm">
                           <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                             View
                             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -479,6 +638,17 @@ export function JobsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {showBulkSelect ? (
+                      <TableHead className="w-10 pr-0">
+                        <input
+                          type="checkbox"
+                          checked={allRejectableSelected}
+                          onChange={toggleSelectAll}
+                          aria-label="Select all rejectable jobs on this page"
+                          className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Role &amp; Company</TableHead>
                     <TableHead>Location &amp; Mode</TableHead>
                     <TableHead>Decision &amp; Signals</TableHead>
@@ -489,12 +659,28 @@ export function JobsPage() {
                 <TableBody>
                   {jobs.map((job) => {
                     const signalHint = getSignalHint(job);
+                    const canReject = job.filter_decision !== "rejected";
+                    const isSelected = selectedIds.includes(job.id);
+                    const isRejecting = rejectingJobId === job.id;
                     return (
                       <TableRow
                         key={job.id}
                         className="cursor-pointer"
                         onClick={(event) => handleRowClick(event, job.id)}
                       >
+                        {showBulkSelect ? (
+                          <TableCell className="w-10 pr-0">
+                            {canReject ? (
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectJob(job.id)}
+                                aria-label={`Select ${job.title}`}
+                                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                              />
+                            ) : null}
+                          </TableCell>
+                        ) : null}
                         <TableCell>
                           <div className="flex items-center gap-3">
                             <CompanyLogo
@@ -578,6 +764,20 @@ export function JobsPage() {
                                 Apply
                               </Button>
                             )}
+                            {canReject ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Mark as rejected"
+                                aria-label={`Reject ${job.title}`}
+                                disabled={isRejecting || bulkSetOverride.isPending}
+                                onClick={() => void handleQuickReject(job)}
+                                className="text-muted-foreground hover:bg-status-danger-bg/60 hover:text-status-danger"
+                              >
+                                <ThumbsDown className="h-3.5 w-3.5" />
+                                Reject
+                              </Button>
+                            ) : null}
                             <Button asChild variant="outline" size="sm">
                               <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                                 View
