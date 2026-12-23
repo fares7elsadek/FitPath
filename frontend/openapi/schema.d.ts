@@ -160,6 +160,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Sources */
+        post: operations["bulk_create_sources_api_v1_sources_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update All Source Schedules */
+        patch: operations["update_all_source_schedules_api_v1_sources_schedule_patch"];
+        trace?: never;
+    };
     "/api/v1/sources": {
         parameters: {
             query?: never;
@@ -957,6 +991,79 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** BulkCreateSourceItemResult */
+        BulkCreateSourceItemResult: {
+            /** Url */
+            url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "duplicate" | "failed";
+            provider_kind?: components["schemas"]["ProviderKind"] | null;
+            /** Provider Key */
+            provider_key?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Source Id */
+            source_id?: string | null;
+            /**
+             * Scan Enqueued
+             * @default false
+             */
+            scan_enqueued: boolean;
+            /** Error */
+            error?: string | null;
+        };
+        /** BulkCreateSourcesRequest */
+        BulkCreateSourcesRequest: {
+            /** Urls */
+            urls: string[];
+            /** Scan Interval Minutes */
+            scan_interval_minutes?: number | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Enqueue Initial Scan
+             * @default true
+             */
+            enqueue_initial_scan: boolean;
+        };
+        /** BulkCreateSourcesResponse */
+        BulkCreateSourcesResponse: {
+            /** Total */
+            total: number;
+            /** Created */
+            created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Failed */
+            failed: number;
+            /** Scans Enqueued */
+            scans_enqueued: number;
+            /** Results */
+            results: components["schemas"]["BulkCreateSourceItemResult"][];
+        };
+        /** BulkUpdateScheduleRequest */
+        BulkUpdateScheduleRequest: {
+            /** Scan Interval Minutes */
+            scan_interval_minutes: number;
+            /**
+             * Only Enabled
+             * @default false
+             */
+            only_enabled: boolean;
+        };
+        /** BulkUpdateScheduleResponse */
+        BulkUpdateScheduleResponse: {
+            /** Updated Count */
+            updated_count: number;
+            /** Scan Interval Minutes */
+            scan_interval_minutes: number;
         };
         /** CompanyAliasResponse */
         CompanyAliasResponse: {
@@ -1780,7 +1887,7 @@ export interface components {
          * ProviderKind
          * @enum {string}
          */
-        ProviderKind: "greenhouse" | "lever" | "ashby" | "manual";
+        ProviderKind: "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "teamtailor" | "smartrecruiters" | "personio" | "manual";
         /** ReevaluateResponse */
         ReevaluateResponse: {
             /** Enqueued */
@@ -2409,6 +2516,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DetectedSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_sources_api_v1_sources_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateSourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkCreateSourcesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_all_source_schedules_api_v1_sources_schedule_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkUpdateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkUpdateScheduleResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1,8 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -127,3 +127,31 @@ class SqlAlchemyJobSourceRepository:
         )
         rows = (await self.session.scalars(stmt)).all()
         return [JobSource.model_validate(r) for r in rows]
+
+    async def update_scan_interval_all(
+        self,
+        *,
+        scan_interval_minutes: int,
+        now: datetime,
+        only_enabled: bool = False,
+    ) -> int:
+        next_at = now + timedelta(minutes=scan_interval_minutes)
+        stmt = update(JobSourceModel).values(
+            scan_interval_minutes=scan_interval_minutes,
+            next_scan_at=case(
+                (
+                    JobSourceModel.enabled.is_(True),
+                    case(
+                        (JobSourceModel.last_scan_started_at.is_(None), now),
+                        else_=next_at,
+                    ),
+                ),
+                else_=None,
+            ),
+            updated_at=now,
+        )
+        if only_enabled:
+            stmt = stmt.where(JobSourceModel.enabled.is_(True))
+        result = cast(CursorResult[Any], await self.session.execute(stmt))
+        await self.session.flush()
+        return int(result.rowcount or 0)

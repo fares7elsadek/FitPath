@@ -101,6 +101,31 @@ Explicit registration examples per new ATS:
 
 Optional top-level fields on `POST /api/v1/sources` include `company_id`, `display_name`, `careers_url`, `enabled` (`true`/`false`), and `scan_interval_minutes` (`15`–`10080`).
 
+### Bulk Import & Global Periodic Schedule
+
+```bash
+# Bulk-detect and register multiple career page URLs with a shared periodic scan interval
+curl -X POST http://localhost:8000/api/v1/sources/bulk \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "urls": [
+      "https://boards.greenhouse.io/stripe",
+      "https://apply.workable.com/acme-cloud",
+      "https://company.com/careers"
+    ],
+    "scan_interval_minutes": 180,
+    "enabled": true,
+    "enqueue_initial_scan": true
+  }'
+
+# Update the periodic scan interval for all job sources at once
+curl -X PATCH http://localhost:8000/api/v1/sources/schedule \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"scan_interval_minutes": 60, "only_enabled": false}'
+```
+
 ### Running Ingestion
 
 ```bash

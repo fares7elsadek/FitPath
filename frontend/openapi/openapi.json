@@ -565,6 +565,98 @@
         ]
       }
     },
+    "/api/v1/sources/bulk": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Bulk Create Sources",
+        "operationId": "bulk_create_sources_api_v1_sources_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCreateSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkCreateSourcesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sources/schedule": {
+      "patch": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Update All Source Schedules",
+        "operationId": "update_all_source_schedules_api_v1_sources_schedule_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUpdateScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUpdateScheduleResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/sources": {
       "post": {
         "tags": [
@@ -3563,6 +3655,209 @@
         ],
         "title": "ApplicationSummaryResponse"
       },
+      "BulkCreateSourceItemResult": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "duplicate",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "provider_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Key"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "scan_enqueued": {
+            "type": "boolean",
+            "title": "Scan Enqueued",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "status"
+        ],
+        "title": "BulkCreateSourceItemResult"
+      },
+      "BulkCreateSourcesRequest": {
+        "properties": {
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Urls"
+          },
+          "scan_interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10080.0,
+                "minimum": 15.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Interval Minutes"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "enqueue_initial_scan": {
+            "type": "boolean",
+            "title": "Enqueue Initial Scan",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "urls"
+        ],
+        "title": "BulkCreateSourcesRequest"
+      },
+      "BulkCreateSourcesResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "scans_enqueued": {
+            "type": "integer",
+            "title": "Scans Enqueued"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BulkCreateSourceItemResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "created",
+          "duplicates",
+          "failed",
+          "scans_enqueued",
+          "results"
+        ],
+        "title": "BulkCreateSourcesResponse"
+      },
+      "BulkUpdateScheduleRequest": {
+        "properties": {
+          "scan_interval_minutes": {
+            "type": "integer",
+            "maximum": 10080.0,
+            "minimum": 15.0,
+            "title": "Scan Interval Minutes"
+          },
+          "only_enabled": {
+            "type": "boolean",
+            "title": "Only Enabled",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "scan_interval_minutes"
+        ],
+        "title": "BulkUpdateScheduleRequest"
+      },
+      "BulkUpdateScheduleResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "scan_interval_minutes": {
+            "type": "integer",
+            "title": "Scan Interval Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count",
+          "scan_interval_minutes"
+        ],
+        "title": "BulkUpdateScheduleResponse"
+      },
       "CompanyAliasResponse": {
         "properties": {
           "id": {
@@ -6042,6 +6337,11 @@
           "greenhouse",
           "lever",
           "ashby",
+          "workable",
+          "recruitee",
+          "teamtailor",
+          "smartrecruiters",
+          "personio",
           "manual"
         ],
         "title": "ProviderKind"

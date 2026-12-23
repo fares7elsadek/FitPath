@@ -19,6 +19,11 @@ export type DetectedSource = components["schemas"]["DetectedSourceResponse"];
 export type CreateSourceRequest = components["schemas"]["CreateSourceRequest"];
 export type UpdateSourceRequest = components["schemas"]["UpdateSourceRequest"];
 export type TriggerScanResponse = components["schemas"]["TriggerScanResponse"];
+export type BulkCreateSourcesRequest = components["schemas"]["BulkCreateSourcesRequest"];
+export type BulkCreateSourcesResponse = components["schemas"]["BulkCreateSourcesResponse"];
+export type BulkCreateSourceItemResult = components["schemas"]["BulkCreateSourceItemResult"];
+export type BulkUpdateScheduleRequest = components["schemas"]["BulkUpdateScheduleRequest"];
+export type BulkUpdateScheduleResponse = components["schemas"]["BulkUpdateScheduleResponse"];
 export type PageJobSource = components["schemas"]["Page_JobSourceResponse_"];
 export type PageScanRun = components["schemas"]["Page_ScanRunResponse_"];
 

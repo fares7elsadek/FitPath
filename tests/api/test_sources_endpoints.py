@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 import httpx
 from httpx import ASGITransport
 import pytest
+import respx
 
 from app.config import Settings
 from app.main import create_app
@@ -13,10 +14,12 @@ from app.modules.companies.infrastructure.dependencies.infrastructure_dependenci
     get_company_repository,
 )
 from app.modules.sources.infrastructure.dependencies.infrastructure_dependencies import (
+    get_http_client,
     get_job_source_repository,
     get_scan_queue,
     get_scan_run_repository,
 )
+from app.shared.infrastructure.http_client import OutboundHttpClient
 from app.shared.infrastructure.uow import get_uow
 from tests.api.test_companies_endpoints import FakeCompanyRepository
 from tests.conftest import FakeClock, FakeUnitOfWork
@@ -52,9 +55,15 @@ async def sources_client(
             _ = website_domain, careers_url
             return None
 
+    outbound_http = OutboundHttpClient(
+        max_retries=0,
+        resolver=lambda host: ["127.0.0.1"] if host == "internal.test" else ["93.184.216.34"],
+    )
+
     app = create_app(settings=test_settings, clock=fake_clock)
     app.dependency_overrides[get_company_repository] = lambda: company_repo
     app.dependency_overrides[get_company_logo_resolver] = lambda: _NoopLogoResolver()
+    app.dependency_overrides[get_http_client] = lambda: outbound_http
     app.dependency_overrides[get_job_source_repository] = lambda: source_repo
     app.dependency_overrides[get_scan_run_repository] = lambda: run_repo
     app.dependency_overrides[get_scan_queue] = lambda: scan_queue
@@ -65,13 +74,15 @@ async def sources_client(
     )
     headers = {"Authorization": f"Bearer {access.token}"}
 
-    async with httpx.AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
-        yield client, headers, source_repo, scan_queue
-
-    app.dependency_overrides.clear()
+    try:
+        async with httpx.AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            yield client, headers, source_repo, scan_queue
+    finally:
+        await outbound_http.aclose()
+        app.dependency_overrides.clear()
 
 
 async def test_sources_requires_auth(
@@ -215,3 +226,106 @@ async def test_register_and_detect_all_new_ats_providers(
         json={"provider_kind": "personio", "config": {"company_slug": "bad slug!"}},
     )
     assert bad_cfg.status_code == 422
+
+
+@respx.mock
+async def test_bulk_create_sources_and_bulk_schedule_update(
+    sources_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobSourceRepository, FakeScanQueue
+    ],
+) -> None:
+    client, headers, source_repo, scan_queue = sources_client
+
+    # Pre-seed one existing source so we test existing-source duplicate detection
+    pre = await client.post(
+        "/api/v1/sources",
+        headers=headers,
+        json={"careers_url": "https://boards.greenhouse.io/stripe", "enabled": False},
+    )
+    assert pre.status_code == 201
+
+    # Mock a company careers page that embeds a Teamtailor RSS feed, and an unsupported plain page
+    respx.get("https://fjord.example.com/careers").mock(
+        return_value=httpx.Response(
+            200,
+            text='<html><head><link rel="alternate" type="application/rss+xml" href="https://fjord.teamtailor.com/jobs.rss" /></head></html>',
+        )
+    )
+    respx.get("https://plain.example.com/careers").mock(
+        return_value=httpx.Response(200, text="<html><body><h1>No ATS here</h1></body></html>")
+    )
+
+    bulk_res = await client.post(
+        "/api/v1/sources/bulk",
+        headers=headers,
+        json={
+            "urls": [
+                "https://apply.workable.com/acme-cloud",
+                "https://fjord.example.com/careers",
+                "https://alpentech.jobs.personio.de/xml?language=en",
+                "https://apply.workable.com/acme-cloud/",  # duplicate in input list
+                "https://boards.greenhouse.io/stripe",  # already exists in DB
+                "https://plain.example.com/careers",  # unsupported ATS
+                "http://127.0.0.1/careers",  # SSRF blocked
+            ],
+            "scan_interval_minutes": 120,
+            "enabled": True,
+            "enqueue_initial_scan": True,
+        },
+    )
+    assert bulk_res.status_code == 200
+    data = bulk_res.json()
+    assert data["total"] == 7
+    assert data["created"] == 3
+    assert data["duplicates"] == 2
+    assert data["failed"] == 2
+    assert data["scans_enqueued"] == 3
+    assert len(scan_queue.enqueued_order) == 3
+
+    by_url = {item["url"]: item for item in data["results"]}
+    assert by_url["https://apply.workable.com/acme-cloud"]["status"] == "created"
+    assert by_url["https://apply.workable.com/acme-cloud"]["provider_kind"] == "workable"
+    assert by_url["https://fjord.example.com/careers"]["status"] == "created"
+    assert by_url["https://fjord.example.com/careers"]["provider_kind"] == "teamtailor"
+    assert by_url["https://alpentech.jobs.personio.de/xml?language=en"]["status"] == "created"
+    assert (
+        by_url["https://alpentech.jobs.personio.de/xml?language=en"]["provider_kind"] == "personio"
+    )
+    assert by_url["https://apply.workable.com/acme-cloud/"]["status"] == "duplicate"
+    assert by_url["https://boards.greenhouse.io/stripe"]["status"] == "duplicate"
+    assert by_url["https://boards.greenhouse.io/stripe"]["source_id"] == pre.json()["id"]
+    assert by_url["https://plain.example.com/careers"]["status"] == "failed"
+    assert by_url["http://127.0.0.1/careers"]["status"] == "failed"
+
+    # Verify newly created sources have scan_interval_minutes == 120
+    created_ids = {item["source_id"] for item in data["results"] if item["status"] == "created"}
+    for stored in source_repo._sources.values():
+        if str(stored.id) in created_ids:
+            assert stored.scan_interval_minutes == 120
+
+    # Update periodic schedule for ONLY enabled sources -> 3 enabled updated, 1 disabled unchanged
+    sched_enabled = await client.patch(
+        "/api/v1/sources/schedule",
+        headers=headers,
+        json={"scan_interval_minutes": 180, "only_enabled": True},
+    )
+    assert sched_enabled.status_code == 200
+    assert sched_enabled.json() == {"updated_count": 3, "scan_interval_minutes": 180}
+
+    # Update periodic schedule for ALL sources -> all 4 updated
+    sched_all = await client.patch(
+        "/api/v1/sources/schedule",
+        headers=headers,
+        json={"scan_interval_minutes": 60, "only_enabled": False},
+    )
+    assert sched_all.status_code == 200
+    assert sched_all.json() == {"updated_count": 4, "scan_interval_minutes": 60}
+    assert all(s.scan_interval_minutes == 60 for s in source_repo._sources.values())
+
+    # Invalid interval (< 15) -> 422
+    bad_sched = await client.patch(
+        "/api/v1/sources/schedule",
+        headers=headers,
+        json={"scan_interval_minutes": 5},
+    )
+    assert bad_sched.status_code == 422

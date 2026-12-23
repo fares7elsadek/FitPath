@@ -35,3 +35,11 @@ class JobSourceRepository(Protocol):
         now: datetime,
         limit: int = 50,
     ) -> list[JobSource]: ...
+
+    async def update_scan_interval_all(
+        self,
+        *,
+        scan_interval_minutes: int,
+        now: datetime,
+        only_enabled: bool = False,
+    ) -> int: ...

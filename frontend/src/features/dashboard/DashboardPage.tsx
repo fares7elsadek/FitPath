@@ -496,7 +496,7 @@ export function DashboardPage() {
                 <EmptyState
                   icon={<Radar className="h-5 w-5" />}
                   title="No scan data yet"
-                  description="Add a Greenhouse, Lever, or Ashby board and trigger a scan to populate postings counts."
+                  description="Add a supported ATS job board and trigger a scan to populate postings counts."
                   action={
                     <Button asChild size="sm">
                       <Link to="/sources/new">Add your first source</Link>

@@ -40,7 +40,8 @@ const HIGHLIGHTS = [
   {
     icon: Radar,
     title: "Automated ATS discovery",
-    description: "Monitors Greenhouse, Lever, and Ashby boards on your schedule.",
+    description:
+      "Monitors Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, and Personio boards on your schedule.",
   },
   {
     icon: Briefcase,

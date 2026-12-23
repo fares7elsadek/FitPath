@@ -320,7 +320,7 @@ export function CompanyDetailPage() {
             <EmptyState
               icon={<Radar className="h-5 w-5" />}
               title="No sources linked yet"
-              description={`Add a Greenhouse, Lever, or Ashby board for ${company.name}.`}
+              description={`Add an ATS job board (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, or Personio) for ${company.name}.`}
               action={
                 <Button asChild size="sm">
                   <Link to={`/sources/new?companyId=${company.id}`}>Add source</Link>
