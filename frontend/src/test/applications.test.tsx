@@ -205,4 +205,77 @@ describe("Applications & RenderCV Studio flows", () => {
     expect(await screen.findByText("Junior Go Backend Developer")).toBeInTheDocument();
     expect(screen.getByText("1 round")).toBeInTheDocument();
   });
+
+  it("fetches details from a job URL and falls back gracefully to manual input when blocked", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("/api/v1/applications/board", () =>
+        HttpResponse.json({
+          counts_by_status: {},
+          total_active: 0,
+          total_applied_ever: 0,
+          overdue_follow_ups: 0,
+          upcoming_interviews: 0,
+          items: [],
+        }),
+      ),
+      http.get("/api/v1/applications", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 }),
+      ),
+      http.post("/api/v1/applications/extract-url", async ({ request }) => {
+        const body = (await request.json()) as { url: string };
+        if (body.url.includes("linkedin.com")) {
+          return HttpResponse.json({
+            fetched: false,
+            partial: false,
+            source_method: "failed",
+            job_url: body.url,
+            company_name: null,
+            job_title: null,
+            location_summary: null,
+            work_mode: null,
+            job_description: "",
+            warning:
+              "LinkedIn blocked automated access — please enter the company name, job title, and job description manually below.",
+          });
+        }
+        return HttpResponse.json({
+          fetched: true,
+          partial: false,
+          source_method: "json_ld",
+          job_url: body.url,
+          company_name: "Stripe",
+          job_title: "Backend Engineer",
+          location_summary: "Dublin, IE",
+          work_mode: "remote",
+          job_description: "Build global payment infrastructure.",
+          warning: null,
+        });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/applications"] });
+
+    const addButtons = await screen.findAllByRole("button", { name: /Add from link \/ manual/i });
+    await user.click(addButtons[0]!);
+
+    // 1. Successful career page fetch auto-fills form
+    const urlInput = await screen.findByLabelText("Job URL");
+    await user.type(urlInput, "https://stripe.com/jobs/backend");
+    await user.click(screen.getByRole("button", { name: "Fetch details" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Company")).toHaveValue("Stripe");
+      expect(screen.getByLabelText("Job title")).toHaveValue("Backend Engineer");
+    });
+
+    // 2. LinkedIn blocked -> shows manual entry warning without crashing
+    await user.clear(urlInput);
+    await user.type(urlInput, "https://www.linkedin.com/jobs/view/12345");
+    await user.click(screen.getByRole("button", { name: "Fetch details" }));
+
+    expect(
+      await screen.findByText(/LinkedIn blocked automated access/i),
+    ).toBeInTheDocument();
+  });
 });

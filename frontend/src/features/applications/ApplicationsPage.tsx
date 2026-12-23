@@ -1,9 +1,13 @@
 import {
+  AlertTriangle,
   ArrowUpRight,
   CalendarClock,
+  CheckCircle2,
   ClipboardList,
   FileText,
   Kanban,
+  Link2,
+  Loader2,
   Plus,
   Search,
   Settings2,
@@ -17,6 +21,7 @@ import {
   useApplicationsBoardQuery,
   useApplicationsListQuery,
   useCreateManualApplicationMutation,
+  useExtractJobUrlMutation,
   useUpdateApplicationMutation,
 } from "@/api/queries/applications";
 import type { ApplicationStatus, ApplicationSummary } from "@/api/types";
@@ -82,6 +87,10 @@ export function ApplicationsPage() {
     work_mode: "",
     job_description: "",
   });
+  const [extractStatus, setExtractStatus] = useState<{
+    kind: "success" | "warning";
+    message: string;
+  } | null>(null);
 
   const boardQuery = useApplicationsBoardQuery(showClosed, { refetchInterval: 30_000 });
   const listQuery = useApplicationsListQuery({
@@ -94,6 +103,46 @@ export function ApplicationsPage() {
 
   const updateApp = useUpdateApplicationMutation();
   const createManual = useCreateManualApplicationMutation();
+  const extractJobUrl = useExtractJobUrlMutation();
+
+  async function handleFetchFromUrl() {
+    const rawUrl = manualForm.job_url.trim();
+    if (!rawUrl) {
+      toast.error("Paste a job URL first.");
+      return;
+    }
+    setExtractStatus(null);
+    try {
+      const res = await extractJobUrl.mutateAsync(rawUrl);
+      setManualForm((prev) => ({
+        ...prev,
+        job_url: res.job_url || prev.job_url,
+        company_name: res.company_name || prev.company_name,
+        job_title: res.job_title || prev.job_title,
+        location_summary: res.location_summary || prev.location_summary,
+        work_mode: res.work_mode || prev.work_mode,
+        job_description: res.job_description || prev.job_description,
+      }));
+      if (res.fetched && !res.partial) {
+        setExtractStatus({
+          kind: "success",
+          message: `Extracted job details automatically (${res.source_method}). Review and click Create & Prepare.`,
+        });
+      } else {
+        setExtractStatus({
+          kind: "warning",
+          message:
+            res.warning ||
+            "Could not extract all details from that link. Please enter the company name, job title, and job description manually below.",
+        });
+      }
+    } catch (err) {
+      setExtractStatus({
+        kind: "warning",
+        message: `${toUiError(err).message} You can still enter the company name, job title, and job description manually below.`,
+      });
+    }
+  }
 
   function setParam(key: string, value: string | null) {
     const next = new URLSearchParams(searchParams);
@@ -134,6 +183,7 @@ export function ApplicationsPage() {
       });
       toast.success("Application created");
       setManualOpen(false);
+      setExtractStatus(null);
       setManualForm({
         company_name: "",
         job_title: "",
@@ -202,9 +252,15 @@ export function ApplicationsPage() {
                 Prompt &amp; CV Settings
               </Link>
             </Button>
-            <Button size="sm" onClick={() => setManualOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setExtractStatus(null);
+                setManualOpen(true);
+              }}
+            >
               <Plus className="h-4 w-4" />
-              Manual application
+              Add from link / manual
             </Button>
           </div>
         }
@@ -315,9 +371,15 @@ export function ApplicationsPage() {
                   <Button asChild size="sm" variant="outline">
                     <Link to="/jobs">Browse Discovered Jobs</Link>
                   </Button>
-                  <Button size="sm" onClick={() => setManualOpen(true)}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setExtractStatus(null);
+                      setManualOpen(true);
+                    }}
+                  >
                     <Plus className="h-4 w-4" />
-                    Manual application
+                    Add from link / manual
                   </Button>
                 </div>
               }
@@ -552,16 +614,69 @@ export function ApplicationsPage() {
         </Card>
       )}
 
-      {/* Manual Application Dialog */}
-      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-        <DialogContent className="max-w-lg">
+      {/* Add from Link / Manual Application Dialog */}
+      <Dialog
+        open={manualOpen}
+        onOpenChange={(open) => {
+          setManualOpen(open);
+          if (!open) setExtractStatus(null);
+        }}
+      >
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>New Manual Application</DialogTitle>
+            <DialogTitle>Add Job from Link or Manually</DialogTitle>
             <DialogDescription>
-              Track a job found outside your automated ATS boards (e.g. LinkedIn or referral).
+              Paste any external job link (LinkedIn, company career page, Greenhouse, Lever, Ashby)
+              to auto-fill the details, or enter them manually if the site blocks fetching.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateManual(e)} className="space-y-4">
+            {/* Step 1: Paste URL & Fetch */}
+            <div className="space-y-1.5">
+              <Label htmlFor="manual-url">Job URL</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="manual-url"
+                  value={manualForm.job_url}
+                  onChange={(e) => setManualForm({ ...manualForm, job_url: e.target.value })}
+                  placeholder="https://www.linkedin.com/jobs/view/... or company careers URL"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={extractJobUrl.isPending || !manualForm.job_url.trim()}
+                  onClick={() => void handleFetchFromUrl()}
+                  className="shrink-0"
+                >
+                  {extractJobUrl.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Link2 className="h-4 w-4" />
+                  )}
+                  {extractJobUrl.isPending ? "Fetching…" : "Fetch details"}
+                </Button>
+              </div>
+            </div>
+
+            {extractStatus ? (
+              <div
+                role="status"
+                className={cn(
+                  "flex items-start gap-2 rounded-md border p-3 text-xs",
+                  extractStatus.kind === "success"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                )}
+              >
+                {extractStatus.kind === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                )}
+                <span>{extractStatus.message}</span>
+              </div>
+            ) : null}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="manual-company">Company</Label>
@@ -584,16 +699,8 @@ export function ApplicationsPage() {
                 />
               </div>
             </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="manual-url">Application URL (optional)</Label>
-                <Input
-                  id="manual-url"
-                  value={manualForm.job_url}
-                  onChange={(e) => setManualForm({ ...manualForm, job_url: e.target.value })}
-                  placeholder="https://…"
-                />
-              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="manual-loc">Location (optional)</Label>
                 <Input
@@ -605,19 +712,37 @@ export function ApplicationsPage() {
                   placeholder="e.g. Remote / Berlin"
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-mode">Work mode (optional)</Label>
+                <select
+                  id="manual-mode"
+                  value={manualForm.work_mode}
+                  onChange={(e) => setManualForm({ ...manualForm, work_mode: e.target.value })}
+                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
+                >
+                  <option value="">Not specified</option>
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="onsite">On-site</option>
+                </select>
+              </div>
             </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="manual-jd">Job description (used for [job_description] prompt)</Label>
+              <Label htmlFor="manual-jd">
+                Job description (injected into [job_description] in your prompt)
+              </Label>
               <Textarea
                 id="manual-jd"
-                rows={5}
+                rows={6}
                 value={manualForm.job_description}
                 onChange={(e) =>
                   setManualForm({ ...manualForm, job_description: e.target.value })
                 }
-                placeholder="Paste the job description here…"
+                placeholder="Auto-filled on fetch, or paste the job description manually…"
               />
             </div>
+
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setManualOpen(false)}>
                 Cancel

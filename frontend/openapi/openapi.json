@@ -1953,6 +1953,52 @@
         }
       }
     },
+    "/api/v1/applications/extract-url": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Extract Job Url",
+        "operationId": "extract_job_url_api_v1_applications_extract_url_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractJobUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractJobUrlResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/applications/from-job/{job_id}": {
       "post": {
         "tags": [
@@ -3174,7 +3220,7 @@
           },
           "prompt_template": {
             "type": "string",
-            "maxLength": 30000,
+            "maxLength": 300000,
             "minLength": 1,
             "title": "Prompt Template"
           },
@@ -3214,7 +3260,7 @@
           },
           "prompt_template": {
             "type": "string",
-            "maxLength": 30000,
+            "maxLength": 300000,
             "minLength": 1,
             "title": "Prompt Template"
           },
@@ -4056,6 +4102,109 @@
           "cover_letter"
         ],
         "title": "DocumentType"
+      },
+      "ExtractJobUrlRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ExtractJobUrlRequest"
+      },
+      "ExtractJobUrlResponse": {
+        "properties": {
+          "fetched": {
+            "type": "boolean",
+            "title": "Fetched"
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial"
+          },
+          "source_method": {
+            "type": "string",
+            "title": "Source Method"
+          },
+          "job_url": {
+            "type": "string",
+            "title": "Job Url"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          },
+          "location_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Summary"
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode"
+          },
+          "job_description": {
+            "type": "string",
+            "title": "Job Description",
+            "default": ""
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fetched",
+          "partial",
+          "source_method",
+          "job_url"
+        ],
+        "title": "ExtractJobUrlResponse"
       },
       "FilterDecision": {
         "type": "string",

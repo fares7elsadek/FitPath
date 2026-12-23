@@ -16,6 +16,8 @@ from app.modules.applications.api.schemas.application_schemas import (
     ApplicationSummaryResponse,
     CreateInterviewRequest,
     CreateManualApplicationRequest,
+    ExtractJobUrlRequest,
+    ExtractJobUrlResponse,
     GeneratePdfRequest,
     RenderedPromptResponse,
     SaveDocumentYamlRequest,
@@ -214,6 +216,29 @@ async def list_applications(
         page=result.page,
         size=result.size,
         pages=result.pages,
+    )
+
+
+@applications_router.post(
+    "/extract-url",
+    response_model=ExtractJobUrlResponse,
+)
+async def extract_job_url(
+    request: ExtractJobUrlRequest,
+    service: Annotated[ApplicationService, Depends(get_application_service)],
+) -> ExtractJobUrlResponse:
+    extracted = await service.extract_job_from_url(request.url)
+    return ExtractJobUrlResponse(
+        fetched=extracted.fetched,
+        partial=extracted.partial,
+        source_method=extracted.source_method,
+        job_url=extracted.job_url,
+        company_name=extracted.company_name,
+        job_title=extracted.job_title,
+        location_summary=extracted.location_summary,
+        work_mode=extracted.work_mode,
+        job_description=extracted.job_description,
+        warning=extracted.warning,
     )
 
 

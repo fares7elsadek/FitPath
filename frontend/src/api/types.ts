@@ -61,3 +61,4 @@ export type CreateManualApplicationRequest =
 export type UpdateApplicationRequest = components["schemas"]["UpdateApplicationRequest"];
 export type CreateInterviewRequest = components["schemas"]["CreateInterviewRequest"];
 export type UpdateInterviewRequest = components["schemas"]["UpdateInterviewRequest"];
+export type ExtractJobUrlResponse = components["schemas"]["ExtractJobUrlResponse"];

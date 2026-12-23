@@ -216,3 +216,20 @@ class UpdateInterviewRequest(BaseModel):
 
 class AddNoteRequest(BaseModel):
     message: str = Field(min_length=1, max_length=5000)
+
+
+class ExtractJobUrlRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class ExtractJobUrlResponse(BaseModel):
+    fetched: bool
+    partial: bool
+    source_method: str
+    job_url: str
+    company_name: str | None = None
+    job_title: str | None = None
+    location_summary: str | None = None
+    work_mode: str | None = None
+    job_description: str = ""
+    warning: str | None = None
