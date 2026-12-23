@@ -13,6 +13,7 @@ import type {
   CreateInterviewRequest,
   CreateManualApplicationRequest,
   DocumentType,
+  ExtractJobUrlResponse,
   PageApplicationSummary,
   RenderedPrompt,
   StartFromJobResponse,
@@ -158,6 +159,17 @@ export function useApplicationPromptQuery(applicationId: string | undefined) {
     queryFn: async (): Promise<RenderedPrompt> => {
       const res = await api.GET("/api/v1/applications/{application_id}/prompt", {
         params: { path: { application_id: applicationId! } },
+      });
+      return unwrapOrThrow(res);
+    },
+  });
+}
+
+export function useExtractJobUrlMutation() {
+  return useMutation({
+    mutationFn: async (url: string): Promise<ExtractJobUrlResponse> => {
+      const res = await api.POST("/api/v1/applications/extract-url", {
+        body: { url },
       });
       return unwrapOrThrow(res);
     },

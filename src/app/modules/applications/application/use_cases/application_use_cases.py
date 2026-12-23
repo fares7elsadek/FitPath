@@ -23,6 +23,10 @@ from app.modules.applications.domain.repository.application_repository import (
 )
 from app.modules.applications.domain.services.document_renderer import DocumentRenderer
 from app.modules.applications.domain.services.filename_builder import build_pdf_filename
+from app.modules.applications.domain.services.job_url_extractor import (
+    ExtractedJobUrlData,
+    JobUrlExtractor,
+)
 from app.modules.applications.domain.services.prompt_renderer import (
     PromptContext,
     render_prompt,
@@ -53,12 +57,25 @@ class ApplicationService:
         renderer: DocumentRenderer,
         uow: UnitOfWork,
         clock: Clock | None = None,
+        url_extractor: JobUrlExtractor | None = None,
     ) -> None:
         self.app_repo = app_repo
         self.job_repo = job_repo
         self.renderer = renderer
         self.uow = uow
         self.clock: Clock = clock or SystemClock()
+        self.url_extractor = url_extractor
+
+    async def extract_job_from_url(self, url: str) -> ExtractedJobUrlData:
+        if self.url_extractor is None:
+            return ExtractedJobUrlData(
+                fetched=False,
+                partial=False,
+                source_method="failed",
+                job_url=url.strip(),
+                warning="URL extraction is unavailable; please enter the job details manually.",
+            )
+        return await self.url_extractor.extract(url)
 
     # ---------- Settings ----------
 

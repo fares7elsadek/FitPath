@@ -23,9 +23,13 @@ from app.modules.applications.domain.repository.application_repository import (
     ApplicationListFilters,
     ApplicationListRow,
 )
+from app.modules.applications.domain.services.job_url_extractor import (
+    ExtractedJobUrlData,
+)
 from app.modules.applications.infrastructure.dependencies.infrastructure_dependencies import (
     get_application_repository,
     get_document_renderer,
+    get_job_url_extractor,
 )
 from app.modules.auth.application.helpers.jwt_service import JwtService
 from app.modules.auth.domain.entities.user_entity import User
@@ -199,6 +203,29 @@ class FakeApplicationRepository:
         return event
 
 
+class FakeJobUrlExtractor:
+    async def extract(self, url: str) -> ExtractedJobUrlData:
+        if "linkedin.com" in url:
+            return ExtractedJobUrlData(
+                fetched=False,
+                partial=False,
+                source_method="failed",
+                job_url=url,
+                warning="LinkedIn blocked automated access — please enter details manually.",
+            )
+        return ExtractedJobUrlData(
+            fetched=True,
+            partial=False,
+            source_method="json_ld",
+            job_url=url,
+            company_name="Stripe",
+            job_title="Backend Engineer",
+            location_summary="Remote",
+            work_mode="remote",
+            job_description="Build payment APIs with Python and PostgreSQL.",
+        )
+
+
 @pytest.fixture
 async def apps_client(
     test_settings: Settings,
@@ -214,6 +241,7 @@ async def apps_client(
     app.dependency_overrides[get_application_repository] = lambda: app_repo
     app.dependency_overrides[get_job_repository] = lambda: job_repo
     app.dependency_overrides[get_document_renderer] = lambda: FakeDocumentRenderer()
+    app.dependency_overrides[get_job_url_extractor] = lambda: FakeJobUrlExtractor()
     app.dependency_overrides[get_uow] = lambda: uow
 
     access = jwt_service.create_access_token(
@@ -331,3 +359,28 @@ async def test_applications_full_prepare_pdf_apply_and_interview_flow(
     assert board_res.status_code == 200
     assert board_res.json()["counts_by_status"]["hired"] == 1
     assert board_res.json()["total_applied_ever"] == 1
+
+
+async def test_extract_url_endpoint_success_and_manual_fallback(
+    apps_client: tuple[httpx.AsyncClient, dict[str, str], FakeJobRepository],
+) -> None:
+    client, headers, _ = apps_client
+
+    ok = await client.post(
+        "/api/v1/applications/extract-url",
+        json={"url": "https://stripe.com/jobs/backend"},
+        headers=headers,
+    )
+    assert ok.status_code == 200
+    assert ok.json()["fetched"] is True
+    assert ok.json()["company_name"] == "Stripe"
+    assert "payment APIs" in ok.json()["job_description"]
+
+    blocked = await client.post(
+        "/api/v1/applications/extract-url",
+        json={"url": "https://www.linkedin.com/jobs/view/12345/"},
+        headers=headers,
+    )
+    assert blocked.status_code == 200
+    assert blocked.json()["fetched"] is False
+    assert "manually" in (blocked.json()["warning"] or "")

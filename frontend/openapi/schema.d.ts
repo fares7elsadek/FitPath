@@ -456,6 +456,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/extract-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extract Job Url */
+        post: operations["extract_job_url_api_v1_applications_extract_url_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/from-job/{job_id}": {
         parameters: {
             query?: never;
@@ -1118,6 +1135,37 @@ export interface components {
          * @enum {string}
          */
         DocumentType: "cv" | "cover_letter";
+        /** ExtractJobUrlRequest */
+        ExtractJobUrlRequest: {
+            /** Url */
+            url: string;
+        };
+        /** ExtractJobUrlResponse */
+        ExtractJobUrlResponse: {
+            /** Fetched */
+            fetched: boolean;
+            /** Partial */
+            partial: boolean;
+            /** Source Method */
+            source_method: string;
+            /** Job Url */
+            job_url: string;
+            /** Company Name */
+            company_name?: string | null;
+            /** Job Title */
+            job_title?: string | null;
+            /** Location Summary */
+            location_summary?: string | null;
+            /** Work Mode */
+            work_mode?: string | null;
+            /**
+             * Job Description
+             * @default
+             */
+            job_description: string;
+            /** Warning */
+            warning?: string | null;
+        };
         /**
          * FilterDecision
          * @enum {string}
@@ -3092,6 +3140,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_job_url_api_v1_applications_extract_url_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractJobUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractJobUrlResponse"];
                 };
             };
             /** @description Validation Error */

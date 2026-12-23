@@ -7,6 +7,8 @@ from app.modules.applications.domain.repository.application_repository import (
     ApplicationRepository,
 )
 from app.modules.applications.domain.services.document_renderer import DocumentRenderer
+from app.modules.applications.domain.services.job_url_extractor import JobUrlExtractor
+from app.modules.applications.infrastructure.job_url_extractor import HttpJobUrlExtractor
 from app.modules.applications.infrastructure.renderers.rendercv_renderer import (
     RenderCvDocumentRenderer,
 )
@@ -28,3 +30,7 @@ def get_document_renderer(request: Request) -> DocumentRenderer:
         renderer = RenderCvDocumentRenderer(max_concurrency=1, timeout_seconds=30.0)
         request.app.state.document_renderer = renderer
     return renderer  # type: ignore[no-any-return]
+
+
+def get_job_url_extractor(request: Request) -> JobUrlExtractor:
+    return HttpJobUrlExtractor(http_client=request.app.state.http_client)
