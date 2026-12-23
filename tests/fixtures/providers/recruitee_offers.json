@@ -1,0 +1,74 @@
+{
+  "offers": [
+    {
+      "id": 2833977,
+      "slug": "backend-python-engineer",
+      "title": "Backend Python Engineer",
+      "company_name": "NordicTech BV",
+      "status": "published",
+      "kind": "job",
+      "department": "Platform Engineering",
+      "city": "Amsterdam",
+      "country": "Netherlands",
+      "country_code": "NL",
+      "remote": false,
+      "hybrid": true,
+      "on_site": false,
+      "employment_type_code": "full_time",
+      "description": "<p>Build event-driven services with Python and FastAPI.</p>",
+      "requirements": "<ul><li>3+ years Python</li><li>PostgreSQL experience</li></ul>",
+      "careers_url": "https://nordictech.recruitee.com/o/backend-python-engineer",
+      "careers_apply_url": "https://nordictech.recruitee.com/o/backend-python-engineer/c/new",
+      "published_at": "2026-09-01 09:00:00 UTC",
+      "salary": {
+        "min": 65000,
+        "max": 85000,
+        "currency": "EUR",
+        "period": "year"
+      },
+      "locations": [
+        {
+          "id": 101,
+          "name": "Amsterdam HQ",
+          "city": "Amsterdam",
+          "country": "Netherlands",
+          "country_code": "NL"
+        },
+        {
+          "id": 102,
+          "name": "Berlin Office",
+          "city": "Berlin",
+          "country": "Germany",
+          "country_code": "DE"
+        }
+      ]
+    },
+    {
+      "id": 2833978,
+      "slug": "remote-data-analyst",
+      "title": "Remote Data Analyst",
+      "status": "published",
+      "remote": true,
+      "employment_type_code": "contract",
+      "location": "Remote, EU",
+      "careers_url": "https://nordictech.recruitee.com/o/remote-data-analyst",
+      "created_at": "2026-09-05T12:00:00Z",
+      "description": "<p>Analyze product metrics across Europe.</p>"
+    },
+    {
+      "id": 2833979,
+      "slug": "draft-role",
+      "title": "Unpublished Draft Role",
+      "status": "draft",
+      "careers_url": "https://nordictech.recruitee.com/o/draft-role"
+    },
+    {
+      "id": 2833980,
+      "slug": "open-application",
+      "title": "Join Our Talent Pool",
+      "status": "published",
+      "kind": "talent_pool",
+      "careers_url": "https://nordictech.recruitee.com/o/open-application"
+    }
+  ]
+}

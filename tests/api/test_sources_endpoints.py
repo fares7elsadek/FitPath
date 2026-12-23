@@ -159,3 +159,59 @@ async def test_detect_and_create_source_auto_creates_company(
     # Delete source
     del_res = await client.delete(f"/api/v1/sources/{sid}", headers=headers)
     assert del_res.status_code == 204
+
+
+async def test_register_and_detect_all_new_ats_providers(
+    sources_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobSourceRepository, FakeScanQueue
+    ],
+) -> None:
+    client, headers, _, _ = sources_client
+
+    # Auto-detect & create via careers_url for all 5 new ATS providers
+    url_cases = [
+        ("https://apply.workable.com/acme-cloud", "workable", "acme-cloud"),
+        ("https://nordictech.recruitee.com/", "recruitee", "nordictech"),
+        ("https://fjord.teamtailor.com/jobs.rss", "teamtailor", "fjord"),
+        ("https://careers.smartrecruiters.com/GlobalRetail", "smartrecruiters", "globalretail"),
+        ("https://alpentech.jobs.personio.de/xml?language=en", "personio", "alpentech:en"),
+    ]
+    for url, expected_kind, expected_key in url_cases:
+        det = await client.post("/api/v1/sources/detect", headers=headers, json={"url": url})
+        assert det.status_code == 200
+        assert det.json()["provider_kind"] == expected_kind
+        assert det.json()["provider_key"] == expected_key
+
+        created = await client.post(
+            "/api/v1/sources",
+            headers=headers,
+            json={"careers_url": url},
+        )
+        assert created.status_code == 201
+        body = created.json()
+        assert body["provider_kind"] == expected_kind
+        assert body["provider_key"] == expected_key
+
+    # Explicit config registration for Teamtailor custom feed URL & inactive status
+    custom_tt = await client.post(
+        "/api/v1/sources",
+        headers=headers,
+        json={
+            "provider_kind": "teamtailor",
+            "config": {"feed_url": "https://careers.customco.example/jobs.rss"},
+            "careers_url": "https://careers.customco.example/jobs",
+            "display_name": "CustomCo Careers",
+            "enabled": False,
+        },
+    )
+    assert custom_tt.status_code == 201
+    assert custom_tt.json()["provider_key"] == "careers.customco.example/jobs.rss"
+    assert custom_tt.json()["enabled"] is False
+
+    # Invalid provider config returns 422
+    bad_cfg = await client.post(
+        "/api/v1/sources",
+        headers=headers,
+        json={"provider_kind": "personio", "config": {"company_slug": "bad slug!"}},
+    )
+    assert bad_cfg.status_code == 422

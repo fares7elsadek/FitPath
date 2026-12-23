@@ -60,7 +60,8 @@ class SourceService:
         detected = await detect_source_from_url(url, self.http_client)
         if detected is None:
             raise ValidationException(
-                "Could not detect a supported ATS (Greenhouse, Lever, Ashby) from this URL."
+                "Could not detect a supported ATS (Greenhouse, Lever, Ashby, Workable, "
+                "Recruitee, Teamtailor, SmartRecruiters, Personio) from this URL."
             )
         return detected
 

@@ -10,6 +10,11 @@ class ProviderKind(StrEnum):
     GREENHOUSE = "greenhouse"
     LEVER = "lever"
     ASHBY = "ashby"
+    WORKABLE = "workable"
+    RECRUITEE = "recruitee"
+    TEAMTAILOR = "teamtailor"
+    SMARTRECRUITERS = "smartrecruiters"
+    PERSONIO = "personio"
     MANUAL = "manual"
 
 

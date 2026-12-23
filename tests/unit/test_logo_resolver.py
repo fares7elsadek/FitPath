@@ -24,6 +24,15 @@ def test_infer_company_domain_ignores_ats_hosts() -> None:
         infer_company_domain(website_domain=None, careers_url="https://jobs.ashbyhq.com/linear")
         is None
     )
+    for ats_url in (
+        "https://apply.workable.com/acme",
+        "https://nordictech.recruitee.com/",
+        "https://fjord.teamtailor.com/jobs.rss",
+        "https://careers.smartrecruiters.com/GlobalRetail",
+        "https://alpentech.jobs.personio.de/",
+        "https://alpentech.jobs.personio.com/",
+    ):
+        assert infer_company_domain(website_domain=None, careers_url=ats_url) is None
 
 
 def test_extract_logo_prefers_apple_touch_and_svg_icons() -> None:

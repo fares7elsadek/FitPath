@@ -41,9 +41,19 @@ class ProviderContext:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        validate_ssrf: bool = False,
+        resolve_host: bool = True,
+        follow_redirects: bool = True,
     ) -> httpx.Response:
         self.http_requests += 1
-        return await self.http_client.get(url, params=params, headers=headers)
+        return await self.http_client.get(
+            url,
+            params=params,
+            headers=headers,
+            validate_ssrf=validate_ssrf,
+            resolve_host=resolve_host,
+            follow_redirects=follow_redirects,
+        )
 
 
 class JobSourceProvider(Protocol):

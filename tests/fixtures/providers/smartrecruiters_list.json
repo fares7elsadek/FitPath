@@ -1,0 +1,33 @@
+{
+  "limit": 100,
+  "offset": 0,
+  "totalFound": 1,
+  "content": [
+    {
+      "id": "744000012345",
+      "name": "Senior Platform Engineer",
+      "refNumber": "REF-8812A",
+      "releasedDate": "2026-08-20T10:15:00.000Z",
+      "company": {
+        "identifier": "GlobalRetail",
+        "name": "GlobalRetail AG"
+      },
+      "department": {
+        "id": "19001",
+        "label": "Core Platform"
+      },
+      "typeOfEmployment": {
+        "id": "full_time",
+        "label": "Full-time"
+      },
+      "location": {
+        "city": "Munich",
+        "region": "Bavaria",
+        "country": "de",
+        "remote": false,
+        "hybrid": true
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/GlobalRetail/postings/744000012345"
+    }
+  ]
+}
