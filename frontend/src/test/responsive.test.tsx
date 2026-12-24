@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -55,6 +55,34 @@ function mockAuth() {
       }),
     ),
   );
+}
+
+function makeBoardApplications(count: number, status = "applied") {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `00000000-0000-0000-0000-${String(idx + 1).padStart(12, "0")}`,
+    job_id: null,
+    company_id: null,
+    company_name: `Company ${idx + 1}`,
+    company_logo_url: null,
+    job_title: `Software Engineer #${idx + 1}`,
+    job_url: null,
+    location_summary: "Berlin",
+    work_mode: "hybrid",
+    status,
+    applied_at: "2026-12-23T00:00:00Z",
+    next_follow_up_at: null,
+    recruiter_name: null,
+    salary_expected: null,
+    salary_offered: null,
+    has_cv_yaml: true,
+    has_cover_letter_yaml: false,
+    cv_last_generated_at: "2026-12-23T00:00:00Z",
+    cover_letter_last_generated_at: null,
+    interview_count: 0,
+    status_changed_at: "2026-12-23T00:00:00Z",
+    created_at: "2026-12-23T00:00:00Z",
+    updated_at: "2026-12-23T00:00:00Z",
+  }));
 }
 
 describe("Mobile responsive views & navigation", () => {
@@ -114,7 +142,7 @@ describe("Mobile responsive views & navigation", () => {
     expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
   });
 
-  it("renders Jobs as mobile cards instead of a wide table at 375px", async () => {
+  it("renders Jobs as mobile cards with visible Apply, Reject, and View actions at 375px", async () => {
     server.use(
       http.get("/api/v1/jobs/stats", () =>
         HttpResponse.json({
@@ -173,6 +201,78 @@ describe("Mobile responsive views & navigation", () => {
     expect(await screen.findByText("Senior Frontend Engineer")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject Senior Frontend Engineer" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View Senior Frontend Engineer" })).toBeInTheDocument();
+  });
+
+  it("paginates large application stages on mobile instead of infinite scrolling", async () => {
+    const user = userEvent.setup();
+    const items = makeBoardApplications(35, "applied");
+
+    server.use(
+      http.get("/api/v1/applications/board", () =>
+        HttpResponse.json({
+          counts_by_status: { applied: 35 },
+          total_active: 35,
+          total_applied_ever: 35,
+          overdue_follow_ups: 0,
+          upcoming_interviews: 0,
+          items,
+        }),
+      ),
+      http.get("/api/v1/applications", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/applications"] });
+
+    expect(await screen.findByText("Software Engineer #1")).toBeInTheDocument();
+    expect(screen.getByText("Software Engineer #15")).toBeInTheDocument();
+    expect(screen.queryByText("Software Engineer #16")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Software Engineer #16")).toBeInTheDocument();
+    expect(screen.queryByText("Software Engineer #1")).not.toBeInTheDocument();
+  });
+
+  it("windows desktop Kanban columns and supports column collapse for large application counts", async () => {
+    mockViewportWidth(1280);
+    const user = userEvent.setup();
+    const items = makeBoardApplications(45, "applied");
+
+    server.use(
+      http.get("/api/v1/applications/board", () =>
+        HttpResponse.json({
+          counts_by_status: { applied: 45 },
+          total_active: 45,
+          total_applied_ever: 45,
+          overdue_follow_ups: 0,
+          upcoming_interviews: 0,
+          items,
+        }),
+      ),
+      http.get("/api/v1/applications", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/applications"] });
+
+    const appliedCol = await screen.findByRole("region", { name: "Applied stage" });
+    expect(within(appliedCol).getByText("Software Engineer #1")).toBeInTheDocument();
+    expect(within(appliedCol).getByText("Software Engineer #20")).toBeInTheDocument();
+    expect(within(appliedCol).queryByText("Software Engineer #21")).not.toBeInTheDocument();
+
+    await user.click(within(appliedCol).getByRole("button", { name: "Load 20 more" }));
+    expect(within(appliedCol).getByText("Software Engineer #21")).toBeInTheDocument();
+    expect(within(appliedCol).getByText("Software Engineer #40")).toBeInTheDocument();
+
+    // Collapsing a large column turns it into a slim rail and expanding brings it back
+    await user.click(within(appliedCol).getByRole("button", { name: "Collapse Applied column" }));
+    expect(screen.queryByRole("region", { name: "Applied stage" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Expand Applied column" }));
+    expect(await screen.findByRole("region", { name: "Applied stage" })).toBeInTheDocument();
   });
 });

@@ -3,18 +3,23 @@ import {
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
+  EyeOff,
   FileText,
   Kanban,
   Link2,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Settings2,
   Table as TableIcon,
   X,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -67,6 +72,9 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { useIsMobile } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
+const DESKTOP_COLUMN_BATCH = 20;
+const MOBILE_STAGE_PAGE_SIZE = 15;
+
 export function ApplicationStatusBadge({ status }: { status: string }) {
   const meta = getStatusMeta(status);
   return <Badge variant={meta.badgeVariant}>{meta.label}</Badge>;
@@ -84,7 +92,15 @@ export function ApplicationsPage() {
   const queryParam = searchParams.get("q") || "";
 
   const [searchText, setSearchText] = useState(queryParam);
-  const [mobileStage, setMobileStage] = useState<string>("all");
+  const [hideEmptyCols, setHideEmptyCols] = useState(false);
+  const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
+  const [columnLimits, setColumnLimits] = useState<Record<string, number>>({});
+  const [mobileStage, setMobileStage] = useState<string | null>(null);
+  const [mobileStagePage, setMobileStagePage] = useState(1);
+
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   const [manualOpen, setManualOpen] = useState(false);
   const [manualForm, setManualForm] = useState({
     company_name: "",
@@ -111,6 +127,11 @@ export function ApplicationsPage() {
   const updateApp = useUpdateApplicationMutation();
   const createManual = useCreateManualApplicationMutation();
   const extractJobUrl = useExtractJobUrlMutation();
+
+  // Reset mobile stage page when search, stage, or closed filter changes
+  useEffect(() => {
+    setMobileStagePage(1);
+  }, [mobileStage, searchText, showClosed]);
 
   async function handleFetchFromUrl() {
     const rawUrl = manualForm.job_url.trim();
@@ -156,6 +177,17 @@ export function ApplicationsPage() {
     if (!value) next.delete(key);
     else next.set(key, value);
     if (key !== "page") next.set("page", "1");
+    setSearchParams(next);
+  }
+
+  function openStageInTable(stage: ApplicationStatus) {
+    const next = new URLSearchParams(searchParams);
+    next.set("view", "table");
+    next.set("status", stage);
+    if (searchText.trim()) {
+      next.set("q", searchText.trim());
+    }
+    next.set("page", "1");
     setSearchParams(next);
   }
 
@@ -211,6 +243,40 @@ export function ApplicationsPage() {
     navigate(`/applications/${appId}`);
   }
 
+  function scrollBoardBy(deltaX: number) {
+    const el = boardScrollRef.current;
+    if (!el || typeof el.scrollBy !== "function") return;
+    el.scrollBy({ left: deltaX, behavior: "smooth" });
+  }
+
+  function jumpToColumn(colValue: string) {
+    setCollapsedCols((prev) => ({ ...prev, [colValue]: false }));
+    window.requestAnimationFrame(() => {
+      const colEl = columnRefs.current[colValue];
+      if (colEl && typeof colEl.scrollIntoView === "function") {
+        colEl.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+      }
+    });
+  }
+
+  function toggleCollapseColumn(colValue: string) {
+    setCollapsedCols((prev) => ({ ...prev, [colValue]: !prev[colValue] }));
+  }
+
+  function loadMoreInColumn(colValue: string) {
+    setColumnLimits((prev) => ({
+      ...prev,
+      [colValue]: (prev[colValue] ?? DESKTOP_COLUMN_BATCH) + DESKTOP_COLUMN_BATCH,
+    }));
+  }
+
+  function resetColumnLimit(colValue: string) {
+    setColumnLimits((prev) => ({
+      ...prev,
+      [colValue]: DESKTOP_COLUMN_BATCH,
+    }));
+  }
+
   const columns = useMemo(
     () =>
       showClosed
@@ -222,8 +288,8 @@ export function ApplicationsPage() {
   const groupedByStatus = useMemo(() => {
     const map: Record<string, ApplicationSummary[]> = {};
     for (const col of columns) map[col.value] = [];
+    const q = searchText.trim().toLowerCase();
     for (const item of boardQuery.data?.items ?? []) {
-      const q = searchText.trim().toLowerCase();
       if (
         q &&
         !item.job_title.toLowerCase().includes(q) &&
@@ -238,6 +304,37 @@ export function ApplicationsPage() {
     return map;
   }, [boardQuery.data, columns, searchText]);
 
+  const visibleDesktopColumns = useMemo(() => {
+    if (!hideEmptyCols) return columns;
+    const nonEmpty = columns.filter((col) => (groupedByStatus[col.value]?.length ?? 0) > 0);
+    return nonEmpty.length > 0 ? nonEmpty : columns;
+  }, [columns, groupedByStatus, hideEmptyCols]);
+
+  // Mobile active stage: auto-picks the first stage with applications until user explicitly selects one
+  const resolvedMobileStage = useMemo(() => {
+    if (mobileStage && (mobileStage === "all" || columns.some((c) => c.value === mobileStage))) {
+      return mobileStage;
+    }
+    const firstNonEmpty = columns.find((col) => (groupedByStatus[col.value]?.length ?? 0) > 0);
+    return firstNonEmpty?.value ?? columns[0]?.value ?? "preparing";
+  }, [mobileStage, columns, groupedByStatus]);
+
+  const mobileStageItems = useMemo(() => {
+    if (resolvedMobileStage === "all") {
+      return columns.flatMap((col) => groupedByStatus[col.value] ?? []);
+    }
+    return groupedByStatus[resolvedMobileStage] ?? [];
+  }, [resolvedMobileStage, columns, groupedByStatus]);
+
+  const mobileTotalPages = Math.max(1, Math.ceil(mobileStageItems.length / MOBILE_STAGE_PAGE_SIZE));
+  const safeMobilePage = Math.min(mobileStagePage, mobileTotalPages);
+  const mobilePagedItems = useMemo(() => {
+    const start = (safeMobilePage - 1) * MOBILE_STAGE_PAGE_SIZE;
+    return mobileStageItems.slice(start, start + MOBILE_STAGE_PAGE_SIZE);
+  }, [mobileStageItems, safeMobilePage]);
+
+  const currentMobileStageIndex = columns.findIndex((c) => c.value === resolvedMobileStage);
+
   const counts = boardQuery.data?.counts_by_status ?? {};
   const interviewTotal =
     (counts.screening ?? 0) +
@@ -247,66 +344,84 @@ export function ApplicationsPage() {
   const offersHired = (counts.offer ?? 0) + (counts.hired ?? 0);
   const overdueFollowUps = boardQuery.data?.overdue_follow_ups ?? 0;
 
-  const visibleMobileColumns = useMemo(() => {
-    if (mobileStage !== "all") {
-      return columns.filter((col) => col.value === mobileStage);
-    }
-    const nonEmpty = columns.filter((col) => (groupedByStatus[col.value]?.length ?? 0) > 0);
-    return nonEmpty.length > 0 ? nonEmpty : columns.slice(0, 1);
-  }, [columns, groupedByStatus, mobileStage]);
+  const filteredBoardTotal = useMemo(
+    () => columns.reduce((acc, col) => acc + (groupedByStatus[col.value]?.length ?? 0), 0),
+    [columns, groupedByStatus],
+  );
 
-  function renderApplicationCard(app: ApplicationSummary) {
+  function renderApplicationCard(app: ApplicationSummary, showStageBadge = false) {
+    const hasMetaChips =
+      app.has_cv_yaml ||
+      app.has_cover_letter_yaml ||
+      app.interview_count > 0 ||
+      Boolean(app.next_follow_up_at) ||
+      showStageBadge;
+    const timestamp = app.applied_at ?? app.status_changed_at;
+
     return (
-      <div
+      <article
         key={app.id}
-        className="rounded-xl border border-border/85 bg-card p-3.5 shadow-2xs space-y-3 transition-colors hover:border-primary/35"
+        className="group rounded-xl border border-border/80 bg-card p-3 shadow-2xs space-y-2.5 transition-all hover:border-primary/40 hover:shadow-xs"
       >
         <div className="flex items-start gap-2.5">
           <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
           <div className="min-w-0 flex-1">
             <Link
               to={`/applications/${app.id}`}
-              className="block font-display text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
+              className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
             >
               {app.job_title}
             </Link>
-            <p className="truncate text-xs text-muted-foreground">
-              {app.company_name}
-              {app.location_summary ? ` · ${app.location_summary}` : ""}
-            </p>
+            <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span className="truncate">
+                {app.company_name}
+                {app.location_summary ? ` · ${app.location_summary}` : ""}
+              </span>
+              {timestamp ? (
+                <span
+                  className="shrink-0 tabular-nums text-[10px] text-muted-foreground/80"
+                  title={formatAbsoluteTime(timestamp)}
+                >
+                  {formatRelativeTime(timestamp)}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          {app.has_cv_yaml ? (
-            <Badge variant="success" className="gap-1 text-[10px]">
-              <FileText className="h-2.5 w-2.5" />
-              CV
-            </Badge>
-          ) : null}
-          {app.has_cover_letter_yaml ? (
-            <Badge variant="info" className="gap-1 text-[10px]">
-              <FileText className="h-2.5 w-2.5" />
-              CL
-            </Badge>
-          ) : null}
-          {app.interview_count > 0 ? (
-            <Badge variant="secondary" className="text-[10px]">
-              {app.interview_count} round{app.interview_count > 1 ? "s" : ""}
-            </Badge>
-          ) : null}
-          {app.next_follow_up_at ? (
-            <span
-              className="inline-flex items-center gap-1 font-medium text-status-warning"
-              title={formatAbsoluteTime(app.next_follow_up_at)}
-            >
-              <CalendarClock className="h-3 w-3" />
-              {formatRelativeTime(app.next_follow_up_at)}
-            </span>
-          ) : null}
-        </div>
+        {hasMetaChips ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {showStageBadge ? <ApplicationStatusBadge status={app.status} /> : null}
+            {app.has_cv_yaml ? (
+              <Badge variant="success" className="gap-1 px-2 py-0 text-[10px]">
+                <FileText className="h-2.5 w-2.5" />
+                CV
+              </Badge>
+            ) : null}
+            {app.has_cover_letter_yaml ? (
+              <Badge variant="info" className="gap-1 px-2 py-0 text-[10px]">
+                <FileText className="h-2.5 w-2.5" />
+                CL
+              </Badge>
+            ) : null}
+            {app.interview_count > 0 ? (
+              <Badge variant="secondary" className="px-2 py-0 text-[10px]">
+                {app.interview_count} round{app.interview_count > 1 ? "s" : ""}
+              </Badge>
+            ) : null}
+            {app.next_follow_up_at ? (
+              <span
+                className="inline-flex items-center gap-1 font-medium text-status-warning"
+                title={formatAbsoluteTime(app.next_follow_up_at)}
+              >
+                <CalendarClock className="h-3 w-3" />
+                {formatRelativeTime(app.next_follow_up_at)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
-        <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2.5">
+        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
           <Select
             compact
             aria-label={`Move ${app.job_title} status`}
@@ -323,19 +438,19 @@ export function ApplicationsPage() {
               </option>
             ))}
           </Select>
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline" size="sm" className="px-2.5">
             <Link to={`/applications/${app.id}`} aria-label={`Open ${app.job_title}`}>
               Open
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </Button>
         </div>
-      </div>
+      </article>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title="Job Applications"
         description="Prepare tailored RenderCV & Cover Letter PDFs and track every application from Applied to Hired."
@@ -361,43 +476,70 @@ export function ApplicationsPage() {
         }
       />
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard
-          compact
-          label="Preparing"
-          value={boardQuery.isLoading ? null : (counts.preparing ?? 0)}
-          tone="warning"
-        />
-        <StatCard
-          compact
-          label="Applied"
-          value={boardQuery.isLoading ? null : (counts.applied ?? 0)}
-          tone="info"
-        />
-        <StatCard
-          compact
-          label="In Interview"
-          value={boardQuery.isLoading ? null : interviewTotal}
-          tone="primary"
-        />
-        <StatCard
-          compact
-          label="Offers / Hired"
-          value={boardQuery.isLoading ? null : offersHired}
-          tone="success"
-        />
-        <StatCard
-          compact
-          label="Follow-ups Due"
-          value={boardQuery.isLoading ? null : overdueFollowUps}
-          tone={overdueFollowUps > 0 ? "danger" : "muted"}
-          className="col-span-2 sm:col-span-1"
-        />
-      </div>
+      {/* KPI Strip: sleek scrollable ribbon on phones, balanced grid on tablet/desktop */}
+      {isMobile ? (
+        <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-0.5 -mx-1 px-1">
+          {[
+            { label: "Preparing", val: counts.preparing ?? 0, tone: "text-status-warning" },
+            { label: "Applied", val: counts.applied ?? 0, tone: "text-status-info" },
+            { label: "Interview", val: interviewTotal, tone: "text-primary" },
+            { label: "Offers", val: offersHired, tone: "text-status-success" },
+            {
+              label: "Follow-ups",
+              val: overdueFollowUps,
+              tone: overdueFollowUps > 0 ? "text-status-danger" : "text-muted-foreground",
+            },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="flex min-w-[92px] shrink-0 flex-col rounded-xl border border-border/80 bg-card px-3 py-2"
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {kpi.label}
+              </span>
+              <span className={cn("mt-0.5 font-display text-lg font-bold tabular-nums", kpi.tone)}>
+                {boardQuery.isLoading ? "…" : kpi.val}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-3 lg:grid-cols-5">
+          <StatCard
+            compact
+            label="Preparing"
+            value={boardQuery.isLoading ? null : (counts.preparing ?? 0)}
+            tone="warning"
+          />
+          <StatCard
+            compact
+            label="Applied"
+            value={boardQuery.isLoading ? null : (counts.applied ?? 0)}
+            tone="info"
+          />
+          <StatCard
+            compact
+            label="In Interview"
+            value={boardQuery.isLoading ? null : interviewTotal}
+            tone="primary"
+          />
+          <StatCard
+            compact
+            label="Offers / Hired"
+            value={boardQuery.isLoading ? null : offersHired}
+            tone="success"
+          />
+          <StatCard
+            compact
+            label="Follow-ups Due"
+            value={boardQuery.isLoading ? null : overdueFollowUps}
+            tone={overdueFollowUps > 0 ? "danger" : "muted"}
+          />
+        </div>
+      )}
 
       {/* Controls Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative w-full sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -450,6 +592,17 @@ export function ApplicationsPage() {
             >
               {showClosed ? "Showing closed" : "Show closed / rejected"}
             </Button>
+
+            {view === "board" && !isMobile ? (
+              <Button
+                variant={hideEmptyCols ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => setHideEmptyCols((prev) => !prev)}
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+                {hideEmptyCols ? "Hiding empty" : "Hide empty"}
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -497,10 +650,10 @@ export function ApplicationsPage() {
           />
         ) : boardQuery.isLoading ? (
           <div className="grid gap-4 md:grid-cols-4">
-            <Skeleton className="h-64 w-full" />
-            <Skeleton className="h-64 w-full" />
-            <Skeleton className="h-64 w-full" />
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-80 w-full" />
+            <Skeleton className="h-80 w-full" />
+            <Skeleton className="h-80 w-full" />
+            <Skeleton className="h-80 w-full" />
           </div>
         ) : (boardQuery.data?.items.length ?? 0) === 0 ? (
           <Card className="p-4 sm:p-8">
@@ -528,97 +681,394 @@ export function ApplicationsPage() {
             />
           </Card>
         ) : isMobile ? (
-          /* Mobile Stage-Filtered Board (< 768px) */
-          <div className="space-y-4">
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-              <button
-                type="button"
-                onClick={() => setMobileStage("all")}
-                className={cn(
-                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
-                  mobileStage === "all"
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-border bg-card text-muted-foreground",
-                )}
-              >
-                All active
-                <span className="tabular-nums opacity-80">
-                  {boardQuery.data?.items.length ?? 0}
-                </span>
-              </button>
-              {columns.map((col) => {
-                const count = groupedByStatus[col.value]?.length ?? 0;
-                const active = mobileStage === col.value;
-                return (
-                  <button
-                    key={col.value}
-                    type="button"
-                    onClick={() => setMobileStage(col.value)}
+          /* Mobile Responsive Board (< 768px): Sticky Stage Switcher + Bounded Paginated Stage Deck */
+          <div className="space-y-3">
+            {/* Sticky horizontal stage pills */}
+            <div
+              role="tablist"
+              aria-label="Application stages"
+              className="sticky top-14 z-20 -mx-4 border-y border-border/75 bg-background/95 px-4 py-2 backdrop-blur-md"
+            >
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={resolvedMobileStage === "all"}
+                  onClick={() => setMobileStage("all")}
+                  className={cn(
+                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                    resolvedMobileStage === "all"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "border border-border bg-card text-muted-foreground",
+                  )}
+                >
+                  All
+                  <span
                     className={cn(
-                      "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "border border-border bg-card text-muted-foreground",
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
+                      resolvedMobileStage === "all"
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-surface-subtle text-muted-foreground",
                     )}
                   >
-                    {col.label}
-                    <span className="tabular-nums opacity-80">{count}</span>
-                  </button>
-                );
-              })}
+                    {filteredBoardTotal}
+                  </span>
+                </button>
+                {columns.map((col) => {
+                  const count = groupedByStatus[col.value]?.length ?? 0;
+                  const active = resolvedMobileStage === col.value;
+                  return (
+                    <button
+                      key={col.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setMobileStage(col.value)}
+                      className={cn(
+                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "border border-border bg-card text-muted-foreground",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "h-2 w-2 rounded-full",
+                          active ? "bg-primary-foreground" : col.dotClass,
+                        )}
+                      />
+                      {col.label}
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
+                          active
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-surface-subtle text-muted-foreground",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="space-y-4">
-              {visibleMobileColumns.map((col) => {
+            {/* Active stage panel with prev/next stage controls & bounded pagination */}
+            <Card className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-surface-subtle/45 px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  {resolvedMobileStage !== "all" ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2.5 w-2.5 shrink-0 rounded-full",
+                        getStatusMeta(resolvedMobileStage).dotClass,
+                      )}
+                    />
+                  ) : null}
+                  <div className="min-w-0">
+                    <h2 className="truncate font-display text-sm font-semibold text-foreground">
+                      {resolvedMobileStage === "all"
+                        ? "All Applications"
+                        : getStatusMeta(resolvedMobileStage).label}
+                    </h2>
+                    <p className="text-[11px] tabular-nums text-muted-foreground">
+                      {mobileStageItems.length === 0
+                        ? "0 applications"
+                        : `Showing ${(safeMobilePage - 1) * MOBILE_STAGE_PAGE_SIZE + 1}–${Math.min(
+                            safeMobilePage * MOBILE_STAGE_PAGE_SIZE,
+                            mobileStageItems.length,
+                          )} of ${mobileStageItems.length}`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  {resolvedMobileStage !== "all" && mobileStageItems.length > MOBILE_STAGE_PAGE_SIZE ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="px-2 text-xs"
+                      onClick={() => openStageInTable(resolvedMobileStage as ApplicationStatus)}
+                    >
+                      <TableIcon className="h-3.5 w-3.5" />
+                      Table
+                    </Button>
+                  ) : null}
+                  {resolvedMobileStage !== "all" ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9"
+                        aria-label="Previous stage"
+                        disabled={currentMobileStageIndex <= 0}
+                        onClick={() => {
+                          const prev = columns[currentMobileStageIndex - 1];
+                          if (prev) setMobileStage(prev.value);
+                        }}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9"
+                        aria-label="Next stage"
+                        disabled={
+                          currentMobileStageIndex < 0 ||
+                          currentMobileStageIndex >= columns.length - 1
+                        }
+                        onClick={() => {
+                          const next = columns[currentMobileStageIndex + 1];
+                          if (next) setMobileStage(next.value);
+                        }}
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {mobilePagedItems.length === 0 ? (
+                <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  No applications in this stage
+                  {searchText.trim() ? ` matching "${searchText.trim()}"` : ""}.
+                </div>
+              ) : (
+                <div className="space-y-2.5 p-3">
+                  {mobilePagedItems.map((app) =>
+                    renderApplicationCard(app, resolvedMobileStage === "all"),
+                  )}
+                </div>
+              )}
+
+              {mobileStageItems.length > MOBILE_STAGE_PAGE_SIZE ? (
+                <PaginationBar
+                  page={safeMobilePage}
+                  pages={mobileTotalPages}
+                  total={mobileStageItems.length}
+                  onPageChange={(nextPage) => {
+                    setMobileStagePage(nextPage);
+                    window.scrollTo?.({ top: 0, behavior: "smooth" });
+                  }}
+                />
+              ) : null}
+            </Card>
+          </div>
+        ) : (
+          /* Desktop Bounded Scrollable Kanban Board (>= 768px): Zero infinite page stretch */
+          <div className="space-y-3">
+            {/* Stage Quick-Jump Bar + Horizontal Scroll Controls */}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2">
+              <div
+                aria-label="Jump to board stage"
+                className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+              >
+                {visibleDesktopColumns.map((col) => {
+                  const count = groupedByStatus[col.value]?.length ?? 0;
+                  const isCollapsed = Boolean(collapsedCols[col.value]);
+                  return (
+                    <button
+                      key={col.value}
+                      type="button"
+                      onClick={() => jumpToColumn(col.value)}
+                      className={cn(
+                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer",
+                        count > 0
+                          ? "border-border/85 bg-surface-subtle/60 text-foreground hover:border-primary/45 hover:bg-accent/50"
+                          : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-subtle/50",
+                        isCollapsed && "opacity-65",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn("h-2 w-2 rounded-full", col.dotClass)}
+                      />
+                      <span>{col.label}</span>
+                      <span className="tabular-nums text-[11px] text-muted-foreground">
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1 border-l border-border/75 pl-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  aria-label="Scroll board left"
+                  onClick={() => scrollBoardBy(-320)}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  aria-label="Scroll board right"
+                  onClick={() => scrollBoardBy(320)}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+
+            {/* Viewport-contained horizontal board frame with independent column vertical scrolling */}
+            <div
+              ref={boardScrollRef}
+              className="board-scroll flex h-[clamp(440px,calc(100dvh-22rem),680px)] snap-x snap-proximity gap-3.5 overflow-x-auto overflow-y-hidden pb-3"
+            >
+              {visibleDesktopColumns.map((col) => {
                 const cards = groupedByStatus[col.value] ?? [];
-                return (
-                  <section key={col.value} className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="font-display text-sm font-semibold text-foreground">
-                        {col.label}
-                      </h2>
-                      <Badge variant="muted" className="tabular-nums">
-                        {cards.length}
-                      </Badge>
+                const isCollapsed = Boolean(collapsedCols[col.value]);
+                const limit = columnLimits[col.value] ?? DESKTOP_COLUMN_BATCH;
+                const visibleCards = cards.slice(0, limit);
+                const remaining = Math.max(0, cards.length - visibleCards.length);
+
+                if (isCollapsed) {
+                  return (
+                    <div
+                      key={col.value}
+                      ref={(el) => {
+                        columnRefs.current[col.value] = el;
+                      }}
+                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleCollapseColumn(col.value)}
+                        aria-label={`Expand ${col.label} column`}
+                        title={`Expand ${col.label} (${cards.length})`}
+                        className="flex h-full w-full flex-col items-center gap-2.5 cursor-pointer"
+                      >
+                        <PanelLeftOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span
+                          aria-hidden="true"
+                          className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
+                        />
+                        <Badge variant="muted" className="px-1.5 py-0 text-[10px] tabular-nums">
+                          {cards.length}
+                        </Badge>
+                        <span className="mt-1 font-display text-xs font-semibold tracking-wide text-muted-foreground [writing-mode:vertical-rl]">
+                          {col.label}
+                        </span>
+                      </button>
                     </div>
-                    {cards.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-                        No applications in {col.label}
+                  );
+                }
+
+                return (
+                  <section
+                    key={col.value}
+                    ref={(el) => {
+                      columnRefs.current[col.value] = el as HTMLDivElement | null;
+                    }}
+                    aria-label={`${col.label} stage`}
+                    className="flex h-full w-78 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border/85 bg-surface-subtle/45"
+                  >
+                    {/* Pinned Column Header */}
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/75 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
+                        />
+                        <span className="truncate font-display text-sm font-semibold">
+                          {col.label}
+                        </span>
+                        <Badge variant="muted" className="px-2 py-0 text-[11px] tabular-nums">
+                          {cards.length}
+                        </Badge>
                       </div>
-                    ) : (
-                      <div className="space-y-2.5">{cards.map(renderApplicationCard)}</div>
-                    )}
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {cards.length > DESKTOP_COLUMN_BATCH ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                            title={`View all ${cards.length} ${col.label} applications in Table`}
+                            aria-label={`View ${col.label} in table`}
+                            onClick={() => openStageInTable(col.value)}
+                          >
+                            <TableIcon className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          title={`Collapse ${col.label}`}
+                          aria-label={`Collapse ${col.label} column`}
+                          onClick={() => toggleCollapseColumn(col.value)}
+                        >
+                          <PanelLeftClose className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Independent Vertical Scroll Area */}
+                    <div className="board-scroll flex-1 space-y-2 overflow-y-auto overscroll-contain p-2.5">
+                      {visibleCards.length === 0 ? (
+                        <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-border/70 text-xs text-muted-foreground">
+                          Empty
+                        </div>
+                      ) : (
+                        <>
+                          {visibleCards.map((app) => renderApplicationCard(app))}
+
+                          {remaining > 0 || limit > DESKTOP_COLUMN_BATCH ? (
+                            <div className="space-y-2 rounded-lg border border-border/75 bg-card/85 p-2.5 text-center">
+                              <p className="text-[11px] tabular-nums text-muted-foreground">
+                                Showing <strong className="text-foreground">{visibleCards.length}</strong>{" "}
+                                of <strong className="text-foreground">{cards.length}</strong>
+                              </p>
+                              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                {remaining > 0 ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs"
+                                    onClick={() => loadMoreInColumn(col.value)}
+                                  >
+                                    Load {Math.min(DESKTOP_COLUMN_BATCH, remaining)} more
+                                  </Button>
+                                ) : null}
+                                {remaining > 0 ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs text-primary"
+                                    onClick={() => openStageInTable(col.value)}
+                                  >
+                                    Open in Table
+                                  </Button>
+                                ) : null}
+                                {limit > DESKTOP_COLUMN_BATCH ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs text-muted-foreground"
+                                    onClick={() => resetColumnLimit(col.value)}
+                                  >
+                                    Show top {DESKTOP_COLUMN_BATCH}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
                   </section>
                 );
               })}
             </div>
-          </div>
-        ) : (
-          /* Desktop Kanban Board (>= 768px) */
-          <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4">
-            {columns.map((col) => {
-              const cards = groupedByStatus[col.value] ?? [];
-              return (
-                <div
-                  key={col.value}
-                  className="flex w-76 shrink-0 snap-start flex-col rounded-xl border border-border/80 bg-surface-subtle/50"
-                >
-                  <div className="flex items-center justify-between border-b border-border/80 px-3.5 py-3">
-                    <span className="font-display text-sm font-semibold">{col.label}</span>
-                    <Badge variant="muted" className="tabular-nums">
-                      {cards.length}
-                    </Badge>
-                  </div>
-                  <div className="flex-1 space-y-2.5 p-2.5">
-                    {cards.length === 0 ? (
-                      <p className="py-8 text-center text-xs text-muted-foreground">Empty</p>
-                    ) : (
-                      cards.map(renderApplicationCard)
-                    )}
-                  </div>
-                </div>
-              );
-            })}
           </div>
         )
       ) : listQuery.isError ? (
@@ -645,8 +1095,8 @@ export function ApplicationsPage() {
             </div>
           ) : isMobile ? (
             <>
-              <div className="divide-y divide-border/80 p-3 space-y-3">
-                {(listQuery.data?.items ?? []).map((app) => renderApplicationCard(app))}
+              <div className="space-y-2.5 p-3">
+                {(listQuery.data?.items ?? []).map((app) => renderApplicationCard(app, true))}
               </div>
               <PaginationBar
                 page={listQuery.data?.page ?? 1}
