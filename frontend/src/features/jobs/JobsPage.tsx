@@ -45,7 +45,7 @@ import {
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
-import { useIsMobile } from "@/lib/use-media-query";
+import { useIsCompactViewport } from "@/lib/use-media-query";
 
 type DecisionTab = "relevant" | "needs_review" | "rejected" | "all";
 
@@ -123,7 +123,8 @@ function getSignalHint(job: JobSummary): string | null {
 
 export function JobsPage() {
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
+  // Use card layout below lg (< 1024px) so narrow/tablet viewports never force horizontal table scrolling
+  const isCompact = useIsCompactViewport();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tab = (searchParams.get("decision") as DecisionTab) || "relevant";
@@ -484,8 +485,8 @@ export function JobsPage() {
                 }
               />
             </div>
-          ) : isMobile ? (
-            /* Mobile Card List (< 768px) */
+          ) : isCompact ? (
+            /* Mobile & Tablet Card List (< 1024px) — Zero horizontal overflow */
             <>
               {showBulkSelect ? (
                 <div className="flex items-center justify-between border-b border-border/80 bg-surface-subtle/40 px-4 py-2.5 text-xs">
@@ -607,7 +608,7 @@ export function JobsPage() {
                             aria-label={`Reject ${job.title}`}
                             disabled={isRejecting || bulkSetOverride.isPending}
                             onClick={() => void handleQuickReject(job)}
-                            className="text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+                            className="border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
                           >
                             <ThumbsDown className="h-3.5 w-3.5" />
                             Reject
@@ -633,9 +634,9 @@ export function JobsPage() {
               />
             </>
           ) : (
-            /* Desktop Table (>= 768px) */
+            /* Desktop Fixed-Layout Table (>= 1024px) — Actions & Reject ALWAYS visible without horizontal scroll */
             <>
-              <Table>
+              <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
                     {showBulkSelect ? (
@@ -649,11 +650,11 @@ export function JobsPage() {
                         />
                       </TableHead>
                     ) : null}
-                    <TableHead>Role &amp; Company</TableHead>
-                    <TableHead>Location &amp; Mode</TableHead>
-                    <TableHead>Decision &amp; Signals</TableHead>
-                    <TableHead>Discovered</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="w-[38%]">Role &amp; Company</TableHead>
+                    <TableHead className="w-[19%]">Location &amp; Mode</TableHead>
+                    <TableHead className="w-[17%]">Decision</TableHead>
+                    <TableHead className="hidden xl:table-cell w-[104px]">Discovered</TableHead>
+                    <TableHead className="w-[216px] xl:w-[236px] text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -662,6 +663,7 @@ export function JobsPage() {
                     const canReject = job.filter_decision !== "rejected";
                     const isSelected = selectedIds.includes(job.id);
                     const isRejecting = rejectingJobId === job.id;
+                    const locSummary = formatLocationSummary(job);
                     return (
                       <TableRow
                         key={job.id}
@@ -681,18 +683,19 @@ export function JobsPage() {
                             ) : null}
                           </TableCell>
                         ) : null}
-                        <TableCell>
-                          <div className="flex items-center gap-3">
+                        <TableCell className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-3">
                             <CompanyLogo
                               name={job.company_name ?? "Company"}
                               logoUrl={job.company_logo_url}
                               size="md"
                             />
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <Link
                                   to={`/jobs/${job.id}`}
-                                  className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                                  title={job.title}
+                                  className="line-clamp-2 font-medium leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline break-words"
                                 >
                                   {job.title}
                                 </Link>
@@ -708,16 +711,25 @@ export function JobsPage() {
                                   </Badge>
                                 ) : null}
                               </div>
-                              <p className="text-xs text-muted-foreground">
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground">
                                 {job.company_name ?? "Unknown company"}
                                 {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
+                                <span
+                                  className="xl:hidden tabular-nums"
+                                  title={formatAbsoluteTime(job.first_seen_at)}
+                                >
+                                  {" "}
+                                  · {formatRelativeTime(job.first_seen_at)}
+                                </span>
                               </p>
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="min-w-0">
                           <div className="space-y-1">
-                            <p className="text-sm">{formatLocationSummary(job)}</p>
+                            <p className="truncate text-sm" title={locSummary}>
+                              {locSummary}
+                            </p>
                             {job.work_mode ? (
                               <Badge variant="outline" className="text-[10px] capitalize">
                                 {job.work_mode}
@@ -725,27 +737,30 @@ export function JobsPage() {
                             ) : null}
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="min-w-0">
                           <div className="space-y-1">
                             <DecisionBadge
                               decision={job.filter_decision}
                               hasOverride={job.has_override}
                             />
                             {signalHint ? (
-                              <p className="max-w-xs truncate text-xs text-muted-foreground">
+                              <p
+                                className="truncate text-xs text-muted-foreground"
+                                title={signalHint}
+                              >
                                 {signalHint}
                               </p>
                             ) : null}
                           </div>
                         </TableCell>
                         <TableCell
-                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="hidden xl:table-cell text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(job.first_seen_at)}
                         >
                           {formatRelativeTime(job.first_seen_at)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             {job.application_id && job.application_status ? (
                               <Link
                                 to={`/applications/${job.application_id}`}
@@ -757,6 +772,7 @@ export function JobsPage() {
                               <Button
                                 variant="default"
                                 size="sm"
+                                className="px-2.5"
                                 disabled={startApplication.isPending}
                                 onClick={() => void handleStartApply(job.id)}
                               >
@@ -766,19 +782,19 @@ export function JobsPage() {
                             )}
                             {canReject ? (
                               <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                                 title="Mark as rejected"
                                 aria-label={`Reject ${job.title}`}
                                 disabled={isRejecting || bulkSetOverride.isPending}
                                 onClick={() => void handleQuickReject(job)}
-                                className="text-muted-foreground hover:bg-status-danger-bg/60 hover:text-status-danger"
+                                className="px-2 xl:px-2.5 border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
                               >
                                 <ThumbsDown className="h-3.5 w-3.5" />
-                                Reject
+                                <span className="hidden xl:inline">Reject</span>
                               </Button>
                             ) : null}
-                            <Button asChild variant="outline" size="sm">
+                            <Button asChild variant="outline" size="sm" className="px-2.5">
                               <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                                 View
                                 <ArrowUpRight className="h-3.5 w-3.5" />
