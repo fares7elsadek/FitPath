@@ -281,3 +281,32 @@ class JobUnmergePairModel(Base):
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
     )
+
+
+class PurgedPostingModel(Base):
+    """Lightweight tombstone for deleted open rejected postings.
+
+    Prevents future scans from re-inserting, re-deduping, or re-filtering
+    postings the user has already purged while keeping storage minimal.
+    Rows are automatically pruned once the posting disappears from a
+    complete source scan.
+    """
+
+    __tablename__ = "purged_postings"
+
+    source_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("job_sources.id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=False,
+    )
+    external_id: Mapped[str] = mapped_column(
+        String(255),
+        primary_key=True,
+        nullable=False,
+    )
+    purged_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )

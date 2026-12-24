@@ -306,8 +306,9 @@ class FakeJobRepository:
         return new_job
 
     async def delete_rejected_jobs(
-        self, *, status: JobStatus | None = None
+        self, *, status: JobStatus | None = None, now: datetime | None = None
     ) -> tuple[int, int]:
+        _ = now
         target_ids = [
             j.id
             for j in self.jobs.values()

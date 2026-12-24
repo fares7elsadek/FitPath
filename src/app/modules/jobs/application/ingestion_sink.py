@@ -68,7 +68,22 @@ class JobIngestionSink:
             deduped_input[norm.external_id] = (raw, norm)
 
         external_ids = list(deduped_input.keys())
-        existing_map = await self.job_repo.get_postings_by_source(source.id, external_ids)
+        seen_external_ids = set(external_ids)
+        purged_external_ids = await self.job_repo.get_purged_external_ids(
+            source.id, external_ids
+        )
+        active_items = (
+            {
+                ext_id: item
+                for ext_id, item in deduped_input.items()
+                if ext_id not in purged_external_ids
+            }
+            if purged_external_ids
+            else deduped_input
+        )
+        existing_map = await self.job_repo.get_postings_by_source(
+            source.id, list(active_items.keys())
+        )
 
         new_count = 0
         updated_count = 0
@@ -76,7 +91,7 @@ class JobIngestionSink:
         changed_job_ids: set[UUID] = set()
         jobs_to_sync: set[UUID] = set()
 
-        for ext_id, (raw, norm) in deduped_input.items():
+        for ext_id, (raw, norm) in active_items.items():
             posting = self._build_posting(source, raw, norm, now)
             existing = existing_map.get(ext_id)
 
@@ -127,14 +142,18 @@ class JobIngestionSink:
             await self.job_repo.touch_postings_last_seen(unchanged_ids, now)
 
         closed_count = 0
+        pruned_tombstones = 0
         if is_complete:
             closed_count, affected_jobs = await self.job_repo.handle_missing_postings(
                 source.id,
-                set(external_ids),
+                seen_external_ids,
                 closure_missed_scans=self.settings.job_closure_missed_scans,
                 now=now,
             )
             jobs_to_sync.update(affected_jobs)
+            pruned_tombstones = await self.job_repo.prune_purged_postings(
+                source.id, seen_external_ids
+            )
 
         for job_id in jobs_to_sync:
             await self.job_repo.sync_canonical_job(job_id, now)
@@ -142,13 +161,15 @@ class JobIngestionSink:
         self.last_changed_job_ids = sorted(changed_job_ids)
 
         logger.info(
-            "Ingested source=%s (%s): seen=%d new=%d updated=%d closed=%d changed_jobs=%d",
+            "Ingested source=%s (%s): seen=%d skipped_purged=%d new=%d updated=%d closed=%d pruned_tombstones=%d changed_jobs=%d",
             source.id,
             source.display_name,
             len(deduped_input),
+            len(purged_external_ids),
             new_count,
             updated_count,
             closed_count,
+            pruned_tombstones,
             len(self.last_changed_job_ids),
         )
         return IngestionSummary(

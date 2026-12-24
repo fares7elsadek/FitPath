@@ -859,7 +859,7 @@ export function JobsPage() {
         open={deleteRejectedOpen}
         onOpenChange={setDeleteRejectedOpen}
         title="Delete all rejected jobs?"
-        description="This permanently removes all open and closed rejected jobs along with their raw postings and filter history to reclaim database storage. Jobs linked to tracked applications are preserved. Still-open roles from enabled sources may be rediscovered on the next scan."
+        description="This permanently removes all open and closed rejected jobs along with their raw postings and filter history to reclaim database storage. Jobs linked to tracked applications are preserved. Deleted open postings are remembered with lightweight tombstones so future scans will not re-import them."
         confirmLabel="Delete all rejected"
         destructive
         isPending={deleteRejected.isPending}

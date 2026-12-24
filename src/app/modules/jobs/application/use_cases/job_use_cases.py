@@ -160,7 +160,8 @@ class JobService:
         self, *, status: JobStatus | None = None
     ) -> tuple[int, int]:
         deleted_jobs, deleted_postings = await self.job_repo.delete_rejected_jobs(
-            status=status
+            status=status,
+            now=self.clock.now(),
         )
         if deleted_jobs > 0 or deleted_postings > 0:
             await self.uow.commit()
