@@ -40,6 +40,7 @@ export type JobStats = components["schemas"]["JobStatsResponse"];
 export type PageJobSummary = components["schemas"]["Page_JobSummaryResponse_"];
 export type OverrideResponse = components["schemas"]["OverrideResponse"];
 export type BulkOverrideResponse = components["schemas"]["BulkOverrideResponse"];
+export type DeleteRejectedJobsResponse = components["schemas"]["DeleteRejectedJobsResponse"];
 export type UnmergeResponse = components["schemas"]["UnmergeResponse"];
 
 export type UnknownVisaPolicy = components["schemas"]["UnknownVisaPolicy"];

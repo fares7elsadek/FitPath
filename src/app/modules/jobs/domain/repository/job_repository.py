@@ -188,3 +188,13 @@ class JobRepository(Protocol):
     async def unmerge_posting(
         self, job_id: UUID, posting_id: UUID, now: datetime
     ) -> Job | None: ...
+
+    async def delete_rejected_jobs(
+        self, *, status: JobStatus | None = None
+    ) -> tuple[int, int]:
+        """Permanently delete rejected canonical jobs and their linked postings.
+
+        Jobs linked to a tracked application are preserved.
+        Returns ``(deleted_jobs, deleted_postings)``.
+        """
+        ...

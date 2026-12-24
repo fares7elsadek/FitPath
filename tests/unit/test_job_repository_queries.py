@@ -13,8 +13,9 @@ from app.modules.jobs.infrastructure.repositories.sqlalchemy_job_repository impo
 
 
 class _FakeResult:
-    def __init__(self, rows: list[Any]) -> None:
+    def __init__(self, rows: list[Any], *, rowcount: int = 0) -> None:
         self._rows = rows
+        self.rowcount = rowcount
 
     def all(self) -> list[Any]:
         return self._rows
@@ -24,8 +25,15 @@ class _FakeResult:
 
 
 class _RecordingSession:
-    def __init__(self, responses: list[list[Any]], *, get_obj: Any = None) -> None:
+    def __init__(
+        self,
+        responses: list[list[Any]],
+        *,
+        get_obj: Any = None,
+        rowcounts: list[int] | None = None,
+    ) -> None:
         self._responses = list(responses)
+        self._rowcounts = list(rowcounts) if rowcounts is not None else []
         self._get_obj = get_obj
         self.compiled_sql: list[str] = []
 
@@ -33,7 +41,8 @@ class _RecordingSession:
         sql = str(stmt.compile(dialect=postgresql.dialect()))
         self.compiled_sql.append(sql)
         rows = self._responses.pop(0) if self._responses else []
-        return _FakeResult(rows)
+        rowcount = self._rowcounts.pop(0) if self._rowcounts else 0
+        return _FakeResult(rows, rowcount=rowcount)
 
     async def get(self, _model: Any, _ident: Any) -> Any:
         return self._get_obj
@@ -246,3 +255,38 @@ async def test_other_ingestion_queries_avoid_overfetching_blob_columns() -> None
     assert "length(job_postings.description_text)" in s3.compiled_sql[0].lower()
     assert "description_html" not in s3.compiled_sql[0]
     assert "raw_payload" not in s3.compiled_sql[0]
+
+
+async def test_delete_rejected_jobs_deletes_postings_before_jobs_and_excludes_applied() -> None:
+    job_id_1 = uuid4()
+    job_id_2 = uuid4()
+
+    # 1. Default (all statuses): excludes applied jobs, deletes job_postings before jobs
+    s1 = _RecordingSession(
+        responses=[[job_id_1, job_id_2], [], []],
+        rowcounts=[0, 3, 2],
+    )
+    deleted_jobs, deleted_postings = await SqlAlchemyJobRepository(s1).delete_rejected_jobs()  # type: ignore[arg-type]
+    assert (deleted_jobs, deleted_postings) == (2, 3)
+    assert len(s1.compiled_sql) == 3
+    select_sql = s1.compiled_sql[0].lower()
+    assert "jobs.filter_decision" in select_sql
+    assert "not (exists" in select_sql
+    assert "applications.job_id = jobs.id" in select_sql
+    assert "jobs.status" not in select_sql
+    assert s1.compiled_sql[1].lstrip().upper().startswith("DELETE FROM JOB_POSTINGS")
+    assert "job_postings.canonical_job_id in" in s1.compiled_sql[1].lower()
+    assert s1.compiled_sql[2].lstrip().upper().startswith("DELETE FROM JOBS")
+
+    # 2. Optional status filter (closed only)
+    s2 = _RecordingSession(responses=[[job_id_1], [], []], rowcounts=[0, 1, 1])
+    deleted_jobs_2, deleted_postings_2 = await SqlAlchemyJobRepository(s2).delete_rejected_jobs(  # type: ignore[arg-type]
+        status=JobStatus.CLOSED
+    )
+    assert (deleted_jobs_2, deleted_postings_2) == (1, 1)
+    assert "jobs.status =" in s2.compiled_sql[0].lower()
+
+    # 3. Empty result issues no DELETE statements
+    s3 = _RecordingSession(responses=[[]])
+    assert await SqlAlchemyJobRepository(s3).delete_rejected_jobs() == (0, 0)  # type: ignore[arg-type]
+    assert len(s3.compiled_sql) == 1

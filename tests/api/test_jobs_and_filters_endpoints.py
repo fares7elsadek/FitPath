@@ -118,6 +118,7 @@ class FakeJobRepository:
         countries: list[str] | None = None,
         description_text: str = "Requirements:\n1+ years Python and FastAPI.",
         decision: FilterDecision = FilterDecision.RELEVANT,
+        status: JobStatus = JobStatus.OPEN,
         extra_postings: int = 0,
     ) -> tuple[Job, list[JobPosting]]:
         now = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
@@ -157,6 +158,7 @@ class FakeJobRepository:
             employment_type="full_time",
             countries=countries or [],
             location_keys=["remote:GLOBAL"] if work_mode == "remote" else ["city:cairo|EG"],
+            status=status,
             posting_count=len(p_list),
             filter_decision=decision,
             first_seen_at=now,
@@ -302,6 +304,30 @@ class FakeJobRepository:
         self.jobs[new_job.id] = new_job
         self.jobs[job_id].posting_count -= 1
         return new_job
+
+    async def delete_rejected_jobs(
+        self, *, status: JobStatus | None = None
+    ) -> tuple[int, int]:
+        target_ids = [
+            j.id
+            for j in self.jobs.values()
+            if j.filter_decision == FilterDecision.REJECTED
+            and j.id not in self.applied_job_ids
+            and (status is None or j.status == status)
+        ]
+        target_set = set(target_ids)
+        posting_ids = [
+            p.id
+            for p in self.postings.values()
+            if p.canonical_job_id in target_set
+        ]
+        for pid in posting_ids:
+            self.postings.pop(pid, None)
+        for jid in target_ids:
+            self.jobs.pop(jid, None)
+            self.filter_repo.evaluations.pop(jid, None)
+            self.filter_repo.overrides.pop(jid, None)
+        return len(target_ids), len(posting_ids)
 
 
 @pytest.fixture
@@ -491,3 +517,49 @@ async def test_bulk_reject_and_applied_jobs_excluded_from_relevant_and_needs_rev
     assert bulk_res.json() == {"updated_count": 2, "decision": "rejected"}
     assert job_repo.jobs[j_rel.id].filter_decision == FilterDecision.REJECTED
     assert job_repo.jobs[j_rev.id].filter_decision == FilterDecision.REJECTED
+
+
+async def test_delete_rejected_jobs_endpoint_reclaims_postings_and_preserves_applied(
+    m3_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobRepository, FakeFilterRepository, FakeFilteringQueue
+    ],
+) -> None:
+    client, headers, job_repo, _, _ = m3_client
+    j_rel, _ = job_repo.seed_job(title="Backend Engineer", decision=FilterDecision.RELEVANT)
+    j_rej_open, _ = job_repo.seed_job(
+        title="Staff Accountant",
+        decision=FilterDecision.REJECTED,
+        status=JobStatus.OPEN,
+        extra_postings=1,
+    )
+    j_rej_closed, _ = job_repo.seed_job(
+        title="Closed Sales Rep",
+        decision=FilterDecision.REJECTED,
+        status=JobStatus.CLOSED,
+    )
+    j_rej_applied, _ = job_repo.seed_job(
+        title="Applied Then Rejected",
+        decision=FilterDecision.REJECTED,
+        status=JobStatus.OPEN,
+    )
+    job_repo.applied_job_ids.add(j_rej_applied.id)
+
+    # Unauthenticated request is rejected
+    unauth = await client.delete("/api/v1/jobs/rejected")
+    assert unauth.status_code == 401
+
+    # Delete only closed rejected jobs
+    closed_res = await client.delete("/api/v1/jobs/rejected?status=closed", headers=headers)
+    assert closed_res.status_code == 200
+    assert closed_res.json() == {"deleted_jobs": 1, "deleted_postings": 1}
+    assert j_rej_closed.id not in job_repo.jobs
+    assert j_rej_open.id in job_repo.jobs
+
+    # Delete all remaining rejected jobs (preserves relevant + tracked application)
+    all_res = await client.delete("/api/v1/jobs/rejected", headers=headers)
+    assert all_res.status_code == 200
+    assert all_res.json() == {"deleted_jobs": 1, "deleted_postings": 2}
+    assert j_rej_open.id not in job_repo.jobs
+    assert j_rel.id in job_repo.jobs
+    assert j_rej_applied.id in job_repo.jobs
+    assert all(p.canonical_job_id != j_rej_open.id for p in job_repo.postings.values())
