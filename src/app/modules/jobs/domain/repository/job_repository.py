@@ -104,6 +104,18 @@ class JobRepository(Protocol):
         self, source_id: UUID, external_ids: list[str]
     ) -> dict[str, JobPosting]: ...
 
+    async def get_purged_external_ids(
+        self, source_id: UUID, external_ids: list[str]
+    ) -> set[str]:
+        """Return the subset of ``external_ids`` previously purged for ``source_id``."""
+        ...
+
+    async def prune_purged_postings(
+        self, source_id: UUID, seen_external_ids: set[str]
+    ) -> int:
+        """Delete tombstones for ``source_id`` that are no longer present on the board."""
+        ...
+
     async def create_posting(self, posting: JobPosting) -> JobPosting: ...
 
     async def update_posting(self, posting: JobPosting) -> JobPosting: ...
@@ -190,11 +202,13 @@ class JobRepository(Protocol):
     ) -> Job | None: ...
 
     async def delete_rejected_jobs(
-        self, *, status: JobStatus | None = None
+        self, *, status: JobStatus | None = None, now: datetime | None = None
     ) -> tuple[int, int]:
         """Permanently delete rejected canonical jobs and their linked postings.
 
-        Jobs linked to a tracked application are preserved.
+        Records lightweight tombstones for deleted open postings so future scans
+        skip them instead of re-importing them. Jobs linked to a tracked
+        application are preserved.
         Returns ``(deleted_jobs, deleted_postings)``.
         """
         ...

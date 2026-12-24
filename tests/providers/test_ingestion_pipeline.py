@@ -31,6 +31,7 @@ class InMemoryJobRepository:
     def __init__(self) -> None:
         self.postings: dict[UUID, JobPosting] = {}
         self.jobs: dict[UUID, Job] = {}
+        self.purged_postings: set[tuple[UUID, str]] = set()
 
     async def acquire_company_lock(self, company_id: UUID) -> None:
         _ = company_id
@@ -44,6 +45,27 @@ class InMemoryJobRepository:
             for p in self.postings.values()
             if p.source_id == source_id and p.external_id in wanted
         }
+
+    async def get_purged_external_ids(
+        self, source_id: UUID, external_ids: list[str]
+    ) -> set[str]:
+        wanted = set(external_ids)
+        return {
+            ext_id
+            for sid, ext_id in self.purged_postings
+            if sid == source_id and ext_id in wanted
+        }
+
+    async def prune_purged_postings(
+        self, source_id: UUID, seen_external_ids: set[str]
+    ) -> int:
+        to_remove = {
+            (sid, ext_id)
+            for sid, ext_id in self.purged_postings
+            if sid == source_id and ext_id not in seen_external_ids
+        }
+        self.purged_postings -= to_remove
+        return len(to_remove)
 
     async def create_posting(self, posting: JobPosting) -> JobPosting:
         stored = copy.deepcopy(posting)
@@ -193,6 +215,28 @@ class InMemoryJobRepository:
 
     async def update_job_filter_decision(self, job_id: UUID, decision: FilterDecision) -> None:
         self.jobs[job_id].filter_decision = decision
+
+    async def delete_rejected_jobs(
+        self, *, status: JobStatus | None = None, now: datetime | None = None
+    ) -> tuple[int, int]:
+        _ = now
+        target_ids = {
+            j.id
+            for j in self.jobs.values()
+            if j.filter_decision == FilterDecision.REJECTED
+            and (status is None or j.status == status)
+        }
+        posting_ids: list[UUID] = []
+        for p in self.postings.values():
+            if p.canonical_job_id in target_ids:
+                if p.status == JobStatus.OPEN:
+                    self.purged_postings.add((p.source_id, p.external_id))
+                posting_ids.append(p.id)
+        for pid in posting_ids:
+            self.postings.pop(pid, None)
+        for jid in target_ids:
+            self.jobs.pop(jid, None)
+        return len(target_ids), len(posting_ids)
 
     def __getattr__(self, name: str) -> Any:
         raise NotImplementedError(name)
@@ -430,5 +474,109 @@ async def test_all_five_new_providers_ingest_idempotently_update_expire_and_dedu
         assert len(still_open) == 1
         assert still_open[0].status == JobStatus.OPEN
         assert "Updated description content." in still_open[0].description_text
+    finally:
+        await http_client.aclose()
+
+
+@respx.mock
+async def test_purged_rejected_postings_are_skipped_on_rescan_and_pruned_when_removed(
+    test_settings: Settings,
+    fake_clock: FakeClock,
+    fake_uow: FakeUnitOfWork,
+) -> None:
+    src = JobSource(
+        company_id=uuid4(),
+        provider_kind=ProviderKind.PERSONIO,
+        provider_key="tombstone-co:en",
+        display_name="Tombstone Co Personio",
+        config={"company_slug": "tombstone-co", "domain": "de", "language": "en"},
+    )
+    source_repo = FakeJobSourceRepository([src])
+    run_repo = FakeScanRunRepository()
+    job_repo = InMemoryJobRepository()
+    sink = JobIngestionSink(job_repo=job_repo, settings=test_settings, clock=fake_clock)
+    http_client = OutboundHttpClient(max_retries=0)
+
+    xml_two_jobs = """<?xml version="1.0" encoding="UTF-8"?>
+    <workzag-jobs>
+      <position>
+        <id>101</id>
+        <office>Berlin</office>
+        <name>Backend Engineer</name>
+        <jobDescriptions>
+          <jobDescription><name>Role</name><value><![CDATA[<p>Python APIs</p>]]></value></jobDescription>
+        </jobDescriptions>
+      </position>
+      <position>
+        <id>102</id>
+        <office>Berlin</office>
+        <name>Staff Accountant</name>
+        <jobDescriptions>
+          <jobDescription><name>Role</name><value><![CDATA[<p>Accounting</p>]]></value></jobDescription>
+        </jobDescriptions>
+      </position>
+    </workzag-jobs>"""
+
+    xml_one_job = """<?xml version="1.0" encoding="UTF-8"?>
+    <workzag-jobs>
+      <position>
+        <id>101</id>
+        <office>Berlin</office>
+        <name>Backend Engineer</name>
+        <jobDescriptions>
+          <jobDescription><name>Role</name><value><![CDATA[<p>Python APIs</p>]]></value></jobDescription>
+        </jobDescriptions>
+      </position>
+    </workzag-jobs>"""
+
+    try:
+        respx.get("https://tombstone-co.jobs.personio.de/xml").mock(
+            return_value=httpx.Response(
+                200, text=xml_two_jobs, headers={"Content-Type": "application/xml"}
+            )
+        )
+        uc = ScanSourceUseCase(
+            source_repo=source_repo,
+            scan_run_repo=run_repo,
+            uow=fake_uow,
+            http_client=http_client,
+            settings=test_settings,
+            clock=fake_clock,
+            sink=sink,
+        )
+
+        # 1. Initial scan ingests both jobs
+        r1 = await uc.execute(src.id)
+        assert r1 is not None and r1.postings_new == 2
+        assert len(job_repo.jobs) == 2
+
+        # 2. Reject "Staff Accountant" (external_id="102") and delete rejected jobs
+        accountant_job = next(j for j in job_repo.jobs.values() if j.title == "Staff Accountant")
+        await job_repo.update_job_filter_decision(accountant_job.id, FilterDecision.REJECTED)
+        deleted_jobs, deleted_postings = await job_repo.delete_rejected_jobs()
+        assert (deleted_jobs, deleted_postings) == (1, 1)
+        assert (src.id, "102") in job_repo.purged_postings
+        assert len(job_repo.jobs) == 1
+
+        # 3. Re-scanning the exact same board skips the purged posting (does not treat it as new)
+        fake_clock.advance(hours=1)
+        r2 = await uc.execute(src.id)
+        assert r2 is not None
+        assert (r2.postings_seen, r2.postings_new, r2.postings_updated) == (2, 0, 0)
+        assert len(job_repo.jobs) == 1
+        assert all(j.title != "Staff Accountant" for j in job_repo.jobs.values())
+        assert (src.id, "102") in job_repo.purged_postings
+
+        # 4. Once the rejected role disappears from a complete scan, its tombstone is auto-pruned
+        respx.get("https://tombstone-co.jobs.personio.de/xml").mock(
+            return_value=httpx.Response(
+                200, text=xml_one_job, headers={"Content-Type": "application/xml"}
+            )
+        )
+        fake_clock.advance(hours=1)
+        r3 = await uc.execute(src.id)
+        assert r3 is not None
+        assert (r3.postings_seen, r3.postings_new) == (1, 0)
+        assert (src.id, "102") not in job_repo.purged_postings
     finally:
         await http_client.aclose()

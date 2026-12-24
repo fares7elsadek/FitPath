@@ -1,9 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
 from rapidfuzz import fuzz
-from sqlalchemy import case, delete, exists, func, or_, select, text, update
+from sqlalchemy import case, delete, exists, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ from app.modules.jobs.infrastructure.models.job_model import (
     JobModel,
     JobPostingModel,
     JobUnmergePairModel,
+    PurgedPostingModel,
 )
 from app.modules.sources.infrastructure.models.source_model import JobSourceModel
 from app.shared.domain.pagination import Page, PageParams
@@ -161,6 +162,33 @@ class SqlAlchemyJobRepository:
             )
             for row in rows
         }
+
+    async def get_purged_external_ids(
+        self, source_id: UUID, external_ids: list[str]
+    ) -> set[str]:
+        if not external_ids:
+            return set()
+        rows = (
+            await self.session.execute(
+                select(PurgedPostingModel.external_id).where(
+                    PurgedPostingModel.source_id == source_id,
+                    PurgedPostingModel.external_id.in_(external_ids),
+                )
+            )
+        ).scalars().all()
+        return set(rows)
+
+    async def prune_purged_postings(
+        self, source_id: UUID, seen_external_ids: set[str]
+    ) -> int:
+        conds: list[Any] = [PurgedPostingModel.source_id == source_id]
+        if seen_external_ids:
+            conds.append(PurgedPostingModel.external_id.notin_(seen_external_ids))
+        res = cast(
+            CursorResult[Any],
+            await self.session.execute(delete(PurgedPostingModel).where(*conds)),
+        )
+        return int(res.rowcount or 0)
 
     async def create_posting(self, posting: JobPosting) -> JobPosting:
         model = JobPostingModel(
@@ -1072,7 +1100,7 @@ class SqlAlchemyJobRepository:
         return created
 
     async def delete_rejected_jobs(
-        self, *, status: JobStatus | None = None
+        self, *, status: JobStatus | None = None, now: datetime | None = None
     ) -> tuple[int, int]:
         has_application = exists(
             select(1).where(ApplicationModel.job_id == JobModel.id)
@@ -1092,11 +1120,33 @@ class SqlAlchemyJobRepository:
         if not target_ids:
             return 0, 0
 
+        now_ts = now or datetime.now(tz=UTC)
         deleted_postings = 0
         deleted_jobs = 0
         chunk_size = 1000
         for i in range(0, len(target_ids), chunk_size):
             chunk = target_ids[i : i + chunk_size]
+            # Record lightweight tombstones for still-open postings so future
+            # scans skip them instead of re-importing them as new jobs.
+            tombstone_stmt = (
+                pg_insert(PurgedPostingModel)
+                .from_select(
+                    ["source_id", "external_id", "purged_at"],
+                    select(
+                        JobPostingModel.source_id,
+                        JobPostingModel.external_id,
+                        literal(now_ts),
+                    ).where(
+                        JobPostingModel.canonical_job_id.in_(chunk),
+                        JobPostingModel.status == JobStatus.OPEN.value,
+                    ),
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["source_id", "external_id"]
+                )
+            )
+            await self.session.execute(tombstone_stmt)
+
             # Delete linked postings first so description_html, description_text,
             # and raw_payload storage is reclaimed (canonical_job_id FK is SET NULL).
             postings_res = cast(

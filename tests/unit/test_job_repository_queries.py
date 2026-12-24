@@ -260,33 +260,51 @@ async def test_other_ingestion_queries_avoid_overfetching_blob_columns() -> None
 async def test_delete_rejected_jobs_deletes_postings_before_jobs_and_excludes_applied() -> None:
     job_id_1 = uuid4()
     job_id_2 = uuid4()
+    source_id = uuid4()
 
-    # 1. Default (all statuses): excludes applied jobs, deletes job_postings before jobs
+    # 1. Default (all statuses): excludes applied jobs, records tombstones for open
+    #    postings, then deletes job_postings before jobs
     s1 = _RecordingSession(
-        responses=[[job_id_1, job_id_2], [], []],
-        rowcounts=[0, 3, 2],
+        responses=[[job_id_1, job_id_2], [], [], []],
+        rowcounts=[0, 2, 3, 2],
     )
     deleted_jobs, deleted_postings = await SqlAlchemyJobRepository(s1).delete_rejected_jobs()  # type: ignore[arg-type]
     assert (deleted_jobs, deleted_postings) == (2, 3)
-    assert len(s1.compiled_sql) == 3
+    assert len(s1.compiled_sql) == 4
     select_sql = s1.compiled_sql[0].lower()
     assert "jobs.filter_decision" in select_sql
     assert "not (exists" in select_sql
     assert "applications.job_id = jobs.id" in select_sql
     assert "jobs.status" not in select_sql
-    assert s1.compiled_sql[1].lstrip().upper().startswith("DELETE FROM JOB_POSTINGS")
-    assert "job_postings.canonical_job_id in" in s1.compiled_sql[1].lower()
-    assert s1.compiled_sql[2].lstrip().upper().startswith("DELETE FROM JOBS")
+    tombstone_sql = s1.compiled_sql[1].lower()
+    assert tombstone_sql.lstrip().startswith("insert into purged_postings")
+    assert "job_postings.canonical_job_id in" in tombstone_sql
+    assert "job_postings.status =" in tombstone_sql
+    assert "on conflict" in tombstone_sql
+    assert s1.compiled_sql[2].lstrip().upper().startswith("DELETE FROM JOB_POSTINGS")
+    assert "job_postings.canonical_job_id in" in s1.compiled_sql[2].lower()
+    assert s1.compiled_sql[3].lstrip().upper().startswith("DELETE FROM JOBS")
 
     # 2. Optional status filter (closed only)
-    s2 = _RecordingSession(responses=[[job_id_1], [], []], rowcounts=[0, 1, 1])
+    s2 = _RecordingSession(responses=[[job_id_1], [], [], []], rowcounts=[0, 0, 1, 1])
     deleted_jobs_2, deleted_postings_2 = await SqlAlchemyJobRepository(s2).delete_rejected_jobs(  # type: ignore[arg-type]
         status=JobStatus.CLOSED
     )
     assert (deleted_jobs_2, deleted_postings_2) == (1, 1)
     assert "jobs.status =" in s2.compiled_sql[0].lower()
 
-    # 3. Empty result issues no DELETE statements
+    # 3. Empty result issues no INSERT or DELETE statements
     s3 = _RecordingSession(responses=[[]])
     assert await SqlAlchemyJobRepository(s3).delete_rejected_jobs() == (0, 0)  # type: ignore[arg-type]
     assert len(s3.compiled_sql) == 1
+
+    # 4. Tombstone lookup & prune queries
+    s4 = _RecordingSession(responses=[["ext-1"], []], rowcounts=[0, 2])
+    repo4 = SqlAlchemyJobRepository(s4)  # type: ignore[arg-type]
+    purged = await repo4.get_purged_external_ids(source_id, ["ext-1", "ext-2"])
+    assert purged == {"ext-1"}
+    assert "from purged_postings" in s4.compiled_sql[0].lower()
+    pruned = await repo4.prune_purged_postings(source_id, {"ext-2"})
+    assert pruned == 2
+    assert s4.compiled_sql[1].lstrip().upper().startswith("DELETE FROM PURGED_POSTINGS")
+    assert "not in" in s4.compiled_sql[1].lower()

@@ -26,6 +26,7 @@ from app.modules.jobs.infrastructure.models.job_model import (
     JobModel,
     JobPostingModel,
     JobUnmergePairModel,
+    PurgedPostingModel,
 )
 from app.modules.sources.infrastructure.models.scan_run_model import ScanRunModel
 from app.modules.sources.infrastructure.models.source_model import JobSourceModel
@@ -45,6 +46,7 @@ __all__ = [
     "JobPostingModel",
     "JobSourceModel",
     "JobUnmergePairModel",
+    "PurgedPostingModel",
     "RefreshTokenModel",
     "ScanRunModel",
     "UserModel",
