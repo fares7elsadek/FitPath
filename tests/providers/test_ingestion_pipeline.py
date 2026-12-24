@@ -94,8 +94,21 @@ class InMemoryJobRepository:
         url_normalized: str,
         requisition_id: str | None,
         title_normalized: str,
+        seniority: str | None = None,
+        employment_type: str | None = None,
+        fuzzy_title_threshold: float = 92.0,
+        filter_by_seniority: bool = False,
     ) -> list[DedupeCandidate]:
-        _ = source_id, url_normalized, requisition_id, title_normalized
+        _ = (
+            source_id,
+            url_normalized,
+            requisition_id,
+            title_normalized,
+            seniority,
+            employment_type,
+            fuzzy_title_threshold,
+            filter_by_seniority,
+        )
         candidates: list[DedupeCandidate] = []
         for job in self.jobs.values():
             if company_id is not None and job.company_id != company_id:
