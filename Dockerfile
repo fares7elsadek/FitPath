@@ -3,7 +3,8 @@
 FROM python:3.12-slim AS builder
 
 ENV UV_VERSION=0.13.5 \
-    UV_INSTALL_DIR=/usr/local/bin
+    UV_INSTALL_DIR=/usr/local/bin \
+    UV_NO_CACHE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl ca-certificates \
