@@ -17,9 +17,10 @@ import {
   useBulkCreateSourcesMutation,
   useCreateSourceMutation,
   useDetectSourceMutation,
+  useSupportedProvidersQuery,
   useTriggerScanMutation,
 } from "@/api/queries/sources";
-import type { BulkCreateSourcesResponse, DetectedSource } from "@/api/types";
+import type { BulkCreateSourcesResponse, DetectedSource, SupportedProvider } from "@/api/types";
 import { PageHeader } from "@/components/common/PageHeader";
 import { ProviderBadge } from "@/components/common/StatusBadges";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toUiError } from "@/lib/errors";
 import {
   ATS_PROVIDER_OPTIONS,
+  NATIVE_PROVIDER_KINDS,
   parseBulkUrls,
   SCAN_INTERVAL_PRESETS,
   type AtsProviderKind,
@@ -60,6 +62,7 @@ export function NewSourcePage() {
   const initialCompanyId = searchParams.get("companyId") || "";
 
   const companiesQuery = useCompaniesQuery({ page: 1, size: 100 });
+  const supportedProvidersQuery = useSupportedProvidersQuery();
   const detectSource = useDetectSourceMutation();
   const createSource = useCreateSourceMutation();
   const bulkCreateSources = useBulkCreateSourcesMutation();
@@ -93,6 +96,34 @@ export function NewSourcePage() {
   const [personioSlug, setPersonioSlug] = useState("");
   const [personioDomain, setPersonioDomain] = useState<"de" | "com">("de");
   const [personioLanguage, setPersonioLanguage] = useState("");
+  // Generic manual config state for ats-scrapers-backed providers
+  const [genericTarget, setGenericTarget] = useState("");
+  const [genericOptions, setGenericOptions] = useState<Record<string, string>>({});
+  const [genericIncludeDescriptions, setGenericIncludeDescriptions] = useState(true);
+
+  const supportedProviders: SupportedProvider[] = useMemo(
+    () => supportedProvidersQuery.data?.items ?? [],
+    [supportedProvidersQuery.data],
+  );
+  const selectedProviderMeta = useMemo(
+    () => supportedProviders.find((p) => p.provider_kind === providerKind) ?? null,
+    [supportedProviders, providerKind],
+  );
+  const nativeOptions = useMemo(() => {
+    const fromApi = supportedProviders.filter((p) => p.implementation === "native");
+    if (fromApi.length > 0) {
+      return fromApi.map((p) => ({ value: p.provider_kind, label: p.display_name }));
+    }
+    return ATS_PROVIDER_OPTIONS.filter((opt) => NATIVE_PROVIDER_KINDS.has(opt.value));
+  }, [supportedProviders]);
+
+  const extendedOptions = useMemo(() => {
+    const fromApi = supportedProviders.filter((p) => p.implementation === "ats_scrapers");
+    if (fromApi.length > 0) {
+      return fromApi.map((p) => ({ value: p.provider_kind, label: p.display_name }));
+    }
+    return ATS_PROVIDER_OPTIONS.filter((opt) => !NATIVE_PROVIDER_KINDS.has(opt.value));
+  }, [supportedProviders]);
 
   // Shared configuration
   const [displayName, setDisplayName] = useState("");
@@ -207,8 +238,29 @@ export function NewSourcePage() {
         if (personioLanguage.trim()) cfg.language = personioLanguage.trim();
         return cfg;
       }
-      default:
-        return null;
+      default: {
+        if (NATIVE_PROVIDER_KINDS.has(providerKind)) return null;
+        if (!genericTarget.trim()) return null;
+        const options: Record<string, unknown> = {};
+        const fields = selectedProviderMeta?.config_fields ?? [];
+        for (const field of fields) {
+          if (field.name === "target") continue;
+          const raw = (genericOptions[field.name] ?? "").trim();
+          if (!raw) continue;
+          if (field.field_type === "integer") {
+            const parsed = Number.parseInt(raw, 10);
+            if (Number.isNaN(parsed)) return null;
+            options[field.name] = parsed;
+          } else {
+            options[field.name] = raw;
+          }
+        }
+        return {
+          target: genericTarget.trim(),
+          options,
+          include_descriptions: genericIncludeDescriptions,
+        };
+      }
     }
   }
 
@@ -370,8 +422,9 @@ export function NewSourcePage() {
                     className="font-mono text-xs leading-relaxed"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Supports Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor,
-                    SmartRecruiters, Personio, and company pages embedding them.
+                    Supports 30+ ATS platforms including Greenhouse, Lever, Ashby, Workday,
+                    BambooHR, Breezy HR, Workable, Recruitee, Teamtailor, SmartRecruiters,
+                    Personio, iCIMS, Rippling, Gem, Pinpoint, and company pages embedding them.
                   </p>
                 </div>
 
@@ -555,13 +608,11 @@ export function NewSourcePage() {
               <CardHeader>
                 <CardTitle>Step 1 — Detect ATS Provider</CardTitle>
                 <CardDescription className="break-words">
-                  Supports Greenhouse, Lever, Ashby, Workable (
-                  <code className="font-mono text-xs">apply.workable.com/acme</code>), Recruitee (
-                  <code className="font-mono text-xs">acme.recruitee.com</code>), Teamtailor (
-                  <code className="font-mono text-xs">acme.teamtailor.com</code>), SmartRecruiters (
-                  <code className="font-mono text-xs">careers.smartrecruiters.com/Acme</code>),
-                  Personio (<code className="font-mono text-xs">acme.jobs.personio.de</code>), and
-                  company pages embedding them.
+                  Supports 30+ ATS platforms including Greenhouse, Lever, Ashby, Workday (
+                  <code className="font-mono text-xs">acme.wd5.myworkdayjobs.com/External</code>),
+                  BambooHR (<code className="font-mono text-xs">acme.bamboohr.com</code>),
+                  Workable, Recruitee, Teamtailor, SmartRecruiters, Personio, Rippling, iCIMS,
+                  Pinpoint, and company pages embedding them.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -646,15 +697,29 @@ export function NewSourcePage() {
                     value={providerKind}
                     onChange={(e) => {
                       setProviderKind(e.target.value as AtsProviderKind);
+                      setGenericTarget("");
+                      setGenericOptions({});
+                      setGenericIncludeDescriptions(true);
                       setSubmitError(null);
                     }}
                     wrapperClassName="w-full"
                   >
-                    {ATS_PROVIDER_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
+                    <optgroup label="Built-in Providers">
+                      {nativeOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {extendedOptions.length > 0 ? (
+                      <optgroup label="Extended ATS Providers">
+                        {extendedOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
                   </Select>
                 </div>
 
@@ -888,6 +953,78 @@ export function NewSourcePage() {
                         Requires the employer&apos;s public Personio XML career feed to be enabled.
                       </p>
                     </div>
+                  </div>
+                ) : null}
+
+                {!NATIVE_PROVIDER_KINDS.has(providerKind) ? (
+                  <div className="space-y-4">
+                    {(() => {
+                      const configFields = selectedProviderMeta?.config_fields ?? [];
+                      const targetField = configFields.find((f) => f.name === "target");
+                      const extraFields = configFields.filter((f) => f.name !== "target");
+                      return (
+                        <>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="generic-ats-target">
+                              {targetField?.label ?? "Board slug or URL"}
+                            </Label>
+                            <Input
+                              id="generic-ats-target"
+                              type={targetField?.field_type === "url" ? "url" : "text"}
+                              value={genericTarget}
+                              onChange={(e) => setGenericTarget(e.target.value)}
+                              placeholder={targetField?.placeholder ?? "e.g. acme or https://..."}
+                            />
+                            {targetField?.help_text ? (
+                              <p className="text-xs text-muted-foreground">
+                                {targetField.help_text}
+                              </p>
+                            ) : null}
+                          </div>
+
+                          {extraFields.map((field) => (
+                            <div key={field.name} className="space-y-1.5">
+                              <Label htmlFor={`generic-opt-${field.name}`}>{field.label}</Label>
+                              <Input
+                                id={`generic-opt-${field.name}`}
+                                type={
+                                  field.field_type === "integer"
+                                    ? "number"
+                                    : field.field_type === "url"
+                                      ? "url"
+                                      : "text"
+                                }
+                                value={genericOptions[field.name] ?? ""}
+                                onChange={(e) =>
+                                  setGenericOptions((prev) => ({
+                                    ...prev,
+                                    [field.name]: e.target.value,
+                                  }))
+                                }
+                                placeholder={field.placeholder}
+                              />
+                              {field.help_text ? (
+                                <p className="text-xs text-muted-foreground">{field.help_text}</p>
+                              ) : null}
+                            </div>
+                          ))}
+
+                          <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 p-3">
+                            <Switch
+                              id="generic-include-descriptions"
+                              checked={genericIncludeDescriptions}
+                              onCheckedChange={setGenericIncludeDescriptions}
+                            />
+                            <Label
+                              htmlFor="generic-include-descriptions"
+                              className="cursor-pointer text-sm"
+                            >
+                              Fetch full job descriptions per posting
+                            </Label>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : null}
 

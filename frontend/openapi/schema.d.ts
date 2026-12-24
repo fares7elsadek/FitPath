@@ -143,6 +143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Supported Providers */
+        get: operations["list_supported_providers_api_v1_sources_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/detect": {
         parameters: {
             query?: never;
@@ -1914,11 +1931,39 @@ export interface components {
             /** Countries */
             countries: string[];
         };
+        /** ProviderConfigFieldResponse */
+        ProviderConfigFieldResponse: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /**
+             * Placeholder
+             * @default
+             */
+            placeholder: string;
+            /**
+             * Help Text
+             * @default
+             */
+            help_text: string;
+            /**
+             * Field Type
+             * @default text
+             * @enum {string}
+             */
+            field_type: "text" | "url" | "integer" | "boolean";
+        };
         /**
          * ProviderKind
          * @enum {string}
          */
-        ProviderKind: "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "teamtailor" | "smartrecruiters" | "personio" | "manual";
+        ProviderKind: "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "teamtailor" | "smartrecruiters" | "personio" | "manual" | "workday" | "bamboohr" | "breezy" | "icims" | "rippling" | "gem" | "pinpoint" | "jobvite" | "jazzhr" | "paylocity" | "paycom" | "ukg" | "dayforce" | "taleo" | "taleo_enterprise" | "clearcompany" | "softgarden" | "join_com" | "manatal" | "hireology" | "zoho_recruit" | "adp" | "cornerstone" | "successfactors" | "recruiterbox" | "eightfold" | "applicantpro" | "beisen" | "beisen_legacy" | "catsone" | "darwinbox" | "feishu_hire" | "greeting" | "gupy" | "herp" | "hrmos" | "keka" | "ninehire" | "pageup" | "peopleadmin" | "talentio" | "talentsoft" | "varbi" | "wintalent";
         /** ReevaluateResponse */
         ReevaluateResponse: {
             /** Enqueued */
@@ -2053,6 +2098,31 @@ export interface components {
             status: components["schemas"]["ApplicationStatus"];
             /** Created */
             created: boolean;
+        };
+        /** SupportedProviderResponse */
+        SupportedProviderResponse: {
+            provider_kind: components["schemas"]["ProviderKind"];
+            /** Display Name */
+            display_name: string;
+            /**
+             * Implementation
+             * @enum {string}
+             */
+            implementation: "native" | "ats_scrapers";
+            /** Tier */
+            tier: number;
+            /**
+             * Input Mode
+             * @enum {string}
+             */
+            input_mode: "slug" | "url" | "slug_or_url";
+            /** Config Fields */
+            config_fields?: components["schemas"]["ProviderConfigFieldResponse"][];
+        };
+        /** SupportedProvidersResponse */
+        SupportedProvidersResponse: {
+            /** Items */
+            items: components["schemas"]["SupportedProviderResponse"][];
         };
         /** TestRenderBaseCvRequest */
         TestRenderBaseCvRequest: {
@@ -2523,6 +2593,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_supported_providers_api_v1_sources_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportedProvidersResponse"];
                 };
             };
         };

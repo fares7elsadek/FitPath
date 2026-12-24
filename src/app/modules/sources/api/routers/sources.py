@@ -14,7 +14,10 @@ from app.modules.sources.api.schemas.source_schemas import (
     DetectedSourceResponse,
     DetectSourceRequest,
     JobSourceResponse,
+    ProviderConfigFieldResponse,
     ScanRunResponse,
+    SupportedProviderResponse,
+    SupportedProvidersResponse,
     TriggerScanResponse,
     UpdateSourceRequest,
 )
@@ -30,6 +33,39 @@ sources_router = APIRouter(
     tags=["sources"],
     dependencies=[Depends(get_current_user)],
 )
+
+
+@sources_router.get(
+    "/providers",
+    response_model=SupportedProvidersResponse,
+)
+async def list_supported_providers(
+    service: Annotated[SourceService, Depends(get_source_service)],
+) -> SupportedProvidersResponse:
+    items = service.list_supported_providers()
+    return SupportedProvidersResponse(
+        items=[
+            SupportedProviderResponse(
+                provider_kind=item.provider_kind,
+                display_name=item.display_name,
+                implementation=item.implementation,
+                tier=item.tier,
+                input_mode=item.input_mode,
+                config_fields=[
+                    ProviderConfigFieldResponse(
+                        name=f.name,
+                        label=f.label,
+                        required=f.required,
+                        placeholder=f.placeholder,
+                        help_text=f.help_text,
+                        field_type=f.field_type,
+                    )
+                    for f in item.config_fields
+                ],
+            )
+            for item in items
+        ]
+    )
 
 
 @sources_router.post(

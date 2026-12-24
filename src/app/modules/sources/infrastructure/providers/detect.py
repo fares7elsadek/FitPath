@@ -1,11 +1,22 @@
 from dataclasses import dataclass
 import re
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
+from ats_scrapers.resolve import resolve_careers_url
 from selectolax.lexbor import LexborHTMLParser
 
 from app.modules.sources.domain.entities.source_entity import ProviderKind
+from app.modules.sources.domain.providers.registry import (
+    ProviderRegistry,
+    default_provider_registry,
+)
+from app.modules.sources.infrastructure.providers.ats_scrapers.catalog import (
+    ATS_SCRAPER_SPECS,
+    NATIVE_PROVIDER_KINDS,
+    AtsScraperSpec,
+    get_spec_for_ats_type,
+)
 from app.shared.infrastructure.http_client import OutboundHttpClient
 
 _GH_HOST_RE = re.compile(r"^(?:job-)?boards(?:\.[a-z]{2,4})?\.greenhouse\.io$")
@@ -18,6 +29,15 @@ _TEAMTAILOR_HOST_RE = re.compile(r"^([a-z0-9-]+)\.teamtailor\.com$")
 _SMARTRECRUITERS_HOSTS = frozenset({"careers.smartrecruiters.com", "jobs.smartrecruiters.com"})
 _PERSONIO_HOST_RE = re.compile(r"^([a-z0-9-]+)\.jobs\.personio\.(de|com)$")
 _PERSONIO_LANG_RE = re.compile(r"^[a-zA-Z]{2}(?:-[a-zA-Z]{2})?$")
+
+# Additional URL matchers for Tier 1 ats-scrapers providers not covered by resolve_careers_url
+_ADP_HOSTS = frozenset({"workforcenow.adp.com", "workforcenow.cloud.adp.com"})
+_CSOD_HOST_RE = re.compile(r"^([a-z0-9-]+)\.csod\.com$")
+_CSOD_SITE_RE = re.compile(r"/ux/ats/careersite/(\d+)(?:/|$)", re.IGNORECASE)
+_CSOD_IGNORED_SUBS = frozenset({"www", "na", "eu", "uk", "ap", "api", "help", "support", "login"})
+_SF_LEGACY_HOST_RE = re.compile(r"^career\d*\.successfactors\.(?:com|eu)$")
+_SF_JOBS2WEB_HOST_RE = re.compile(r"^([a-z0-9-]+)\.jobs2web\.com$")
+_RECRUITERBOX_HOST_RE = re.compile(r"^([a-z0-9-]+)\.(?:hire\.trakstar\.com|recruiterbox\.com)$")
 
 _EMBED_GH_RE = re.compile(
     r"(?:job-)?boards(?:\.[a-z]{2,4})?\.greenhouse\.io/([a-zA-Z0-9._-]+)",
@@ -77,8 +97,193 @@ def _humanize_slug(slug: str) -> str:
     return " ".join(part.capitalize() for part in re.split(r"[-_.]+", slug) if part) or slug
 
 
-def detect_from_url_only(url: str) -> DetectedSource | None:
-    """Detect a supported ATS directly from its canonical job board URL (no HTTP calls)."""
+def _suggest_name_for_ats_target(spec: AtsScraperSpec, target: str) -> str:
+    """Derive a readable suggested company name from an ats-scrapers slug or board URL."""
+    cleaned = target.strip()
+    if cleaned.startswith(("http://", "https://")):
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower()
+        qs = parse_qs(parsed.query)
+        segments = [seg for seg in parsed.path.split("/") if seg]
+
+        if spec.kind == ProviderKind.TALEO and qs.get("org"):
+            return _humanize_slug(qs["org"][0])
+        if spec.kind == ProviderKind.SUCCESSFACTORS and qs.get("company"):
+            return _humanize_slug(qs["company"][0])
+        if spec.kind == ProviderKind.ADP:
+            return "ADP Careers"
+        if spec.kind == ProviderKind.UKG and segments:
+            return _humanize_slug(segments[0])
+        if host:
+            first_label = host.split(".")[0]
+            if first_label.startswith("careers-"):
+                first_label = first_label.removeprefix("careers-")
+            elif first_label.startswith("uscareers-"):
+                first_label = first_label.removeprefix("uscareers-")
+            return _humanize_slug(first_label)
+        return spec.display_name
+
+    if spec.kind == ProviderKind.TALEO_ENTERPRISE:
+        zone = cleaned.split("/", 1)[0].split(".", 1)[0]
+        return _humanize_slug(zone)
+    if spec.kind in {ProviderKind.DAYFORCE, ProviderKind.PAGEUP}:
+        return _humanize_slug(cleaned.split("/", 1)[0])
+    if spec.kind == ProviderKind.JOBVITE and cleaned.startswith("careers/"):
+        return _humanize_slug(cleaned.removeprefix("careers/"))
+    return _humanize_slug(cleaned.split("/")[-1])
+
+
+def _build_ats_detected_source(
+    spec: AtsScraperSpec,
+    target: str,
+    *,
+    options: dict[str, Any] | None = None,
+    confidence: str = "direct_url",
+    registry: ProviderRegistry | None = None,
+) -> DetectedSource | None:
+    target_registry = registry or default_provider_registry
+    if spec.kind not in set(target_registry.supported_kinds()):
+        return None
+    provider = target_registry.get(spec.kind)
+    cfg: dict[str, Any] = {"target": target}
+    if options:
+        cfg["options"] = dict(options)
+    validated = provider.config_model.model_validate(cfg)
+    provider_key = provider.build_provider_key(validated)
+    return DetectedSource(
+        provider_kind=spec.kind,
+        provider_key=provider_key,
+        config=validated.model_dump(),
+        suggested_name=_suggest_name_for_ats_target(spec, target),
+        confidence=confidence,
+    )
+
+
+def _detect_custom_ats_url(
+    url: str,
+    *,
+    registry: ProviderRegistry | None = None,
+) -> DetectedSource | None:
+    """Detect Tier 1 ats-scrapers URLs not covered by ats_scrapers.resolve_careers_url."""
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return None
+
+    # ADP Workforce Now: workforcenow[.cloud].adp.com/.../recruitment.html?cid=...&ccId=...
+    if host in _ADP_HOSTS:
+        qs = parse_qs(parsed.query)
+        cid = (qs.get("cid") or [""])[0].strip()
+        cc_id = (qs.get("ccId") or qs.get("ccid") or [""])[0].strip()
+        if cid and cc_id:
+            params: dict[str, str] = {"cid": cid, "ccId": cc_id}
+            lang = (qs.get("lang") or [""])[0].strip()
+            if lang:
+                params["lang"] = lang
+            canonical = (
+                f"https://{host}/mascsr/default/mdf/recruitment/recruitment.html?"
+                f"{urlencode(params)}"
+            )
+            return _build_ats_detected_source(
+                ATS_SCRAPER_SPECS[ProviderKind.ADP],
+                canonical,
+                registry=registry,
+            )
+
+    # Cornerstone OnDemand: {slug}.csod.com/ux/ats/careersite/{site_id}/...
+    if (match := _CSOD_HOST_RE.match(host)) and match.group(1) not in _CSOD_IGNORED_SUBS:
+        slug = match.group(1)
+        site_match = _CSOD_SITE_RE.search(parsed.path)
+        options: dict[str, Any] = {}
+        if site_match:
+            site_id = int(site_match.group(1))
+            if site_id != 1:
+                options["site_id"] = site_id
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.CORNERSTONE],
+            slug,
+            options=options or None,
+            registry=registry,
+        )
+
+    # SAP SuccessFactors (legacy /career?company=ID and *.jobs2web.com)
+    if _SF_LEGACY_HOST_RE.match(host):
+        qs = parse_qs(parsed.query)
+        company = (qs.get("company") or [""])[0].strip()
+        if company:
+            canonical = f"https://{host}/career?{urlencode({'company': company})}"
+            return _build_ats_detected_source(
+                ATS_SCRAPER_SPECS[ProviderKind.SUCCESSFACTORS],
+                canonical,
+                registry=registry,
+            )
+    if (match := _SF_JOBS2WEB_HOST_RE.match(host)) and match.group(1) not in _IGNORED_SUBDOMAINS:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.SUCCESSFACTORS],
+            f"https://{host}",
+            registry=registry,
+        )
+
+    # Recruiterbox / Trakstar Hire: {slug}.hire.trakstar.com or {slug}.recruiterbox.com
+    if (match := _RECRUITERBOX_HOST_RE.match(host)) and match.group(1) not in _IGNORED_SUBDOMAINS:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.RECRUITERBOX],
+            match.group(1).lower(),
+            registry=registry,
+        )
+
+    return None
+
+
+def _detect_ats_scrapers_from_url_only(
+    url: str,
+    *,
+    registry: ProviderRegistry | None = None,
+) -> DetectedSource | None:
+    """Resolve non-native ATS board URLs via custom rules + ats_scrapers.resolve_careers_url."""
+    custom = _detect_custom_ats_url(url, registry=registry)
+    if custom is not None:
+        return custom
+
+    try:
+        resolved = resolve_careers_url(url.strip())
+    except Exception:
+        return None
+    if resolved is None:
+        return None
+
+    spec = get_spec_for_ats_type(resolved.ats.value)
+    if spec is None or spec.kind in NATIVE_PROVIDER_KINDS:
+        return None
+
+    options: dict[str, Any] = {}
+    if spec.kind == ProviderKind.EIGHTFOLD:
+        qs = parse_qs(urlparse(url.strip()).query)
+        domain_vals = qs.get("domain")
+        if domain_vals and domain_vals[0].strip():
+            options["domain"] = domain_vals[0].strip()
+
+    try:
+        return _build_ats_detected_source(
+            spec,
+            resolved.slug,
+            options=options or None,
+            registry=registry,
+        )
+    except Exception:
+        return None
+
+
+def detect_from_url_only(
+    url: str,
+    *,
+    registry: ProviderRegistry | None = None,
+) -> DetectedSource | None:
+    """Detect a supported ATS directly from its canonical job board URL (no HTTP calls).
+
+    Native FitPath providers are checked first to preserve existing config schemas
+    and behavior, followed by enabled ats-scrapers providers.
+    """
     parsed = urlparse(url.strip())
     host = (parsed.hostname or "").lower()
     segments = [seg for seg in parsed.path.split("/") if seg]
@@ -260,10 +465,15 @@ def detect_from_url_only(url: str) -> DetectedSource | None:
             confidence="direct_url",
         )
 
-    return None
+    return _detect_ats_scrapers_from_url_only(url, registry=registry)
 
 
-def detect_from_html(html_content: str) -> DetectedSource | None:
+def detect_from_html(
+    html_content: str,
+    *,
+    base_url: str | None = None,
+    registry: ProviderRegistry | None = None,
+) -> DetectedSource | None:
     """Inspect a career page's HTML for embedded supported ATS boards."""
     tree = LexborHTMLParser(html_content)
     candidates: list[str] = []
@@ -376,6 +586,27 @@ def detect_from_html(html_content: str) -> DetectedSource | None:
                 confidence="html_embed",
             )
 
+    # Check extracted embedded links/iframes/scripts against enabled ats-scrapers URL matchers
+    for raw_candidate in candidates:
+        candidate = raw_candidate.strip()
+        if not candidate or candidate.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        if base_url and not candidate.startswith(("http://", "https://", "//")):
+            candidate = urljoin(base_url, candidate)
+        elif candidate.startswith("//"):
+            candidate = f"https:{candidate}"
+        if not candidate.startswith(("http://", "https://")):
+            continue
+        detected = _detect_ats_scrapers_from_url_only(candidate, registry=registry)
+        if detected is not None:
+            return DetectedSource(
+                provider_kind=detected.provider_kind,
+                provider_key=detected.provider_key,
+                config=detected.config,
+                suggested_name=detected.suggested_name,
+                confidence="html_embed",
+            )
+
     return None
 
 
@@ -384,9 +615,10 @@ async def detect_source_from_url(
     http_client: OutboundHttpClient,
     *,
     resolve_host: bool = True,
+    registry: ProviderRegistry | None = None,
 ) -> DetectedSource | None:
     """Detect ATS directly from URL patterns or by fetching the career page safely."""
-    direct = detect_from_url_only(url)
+    direct = detect_from_url_only(url, registry=registry)
     if direct is not None:
         return direct
 
@@ -400,7 +632,8 @@ async def detect_source_from_url(
         return None
 
     # Check final redirected URL first (e.g. acme.com/careers -> boards.greenhouse.io/acme)
-    final_direct = detect_from_url_only(str(response.url))
+    final_url = str(response.url)
+    final_direct = detect_from_url_only(final_url, registry=registry)
     if final_direct is not None:
         return DetectedSource(
             provider_kind=final_direct.provider_kind,
@@ -410,4 +643,4 @@ async def detect_source_from_url(
             confidence="html_embed",
         )
 
-    return detect_from_html(response.text)
+    return detect_from_html(response.text, base_url=final_url, registry=registry)

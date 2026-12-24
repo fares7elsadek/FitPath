@@ -1,5 +1,5 @@
 import { ArrowUpRight, Clock, ListPlus, Play, Plus, Radar, Trash2 } from "lucide-react";
-import { useState, type FormEvent, type MouseEvent } from "react";
+import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -7,6 +7,7 @@ import {
   useBulkUpdateScheduleMutation,
   useDeleteSourceMutation,
   useSourcesQuery,
+  useSupportedProvidersQuery,
   useTriggerScanMutation,
   useUpdateSourceMutation,
 } from "@/api/queries/sources";
@@ -45,11 +46,6 @@ import { formatAbsoluteTime, formatInterval, formatRelativeTime } from "@/lib/fo
 import { ATS_PROVIDER_OPTIONS, SCAN_INTERVAL_PRESETS } from "@/lib/providers";
 import { useIsCompactViewport } from "@/lib/use-media-query";
 
-const PROVIDER_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "all", label: "All providers" },
-  ...ATS_PROVIDER_OPTIONS,
-];
-
 const ENABLED_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "All statuses" },
   { value: "true", label: "Enabled only" },
@@ -69,6 +65,16 @@ export function SourcesPage() {
     enabledParam === "true" ? true : enabledParam === "false" ? false : undefined;
   const providerFilter =
     providerParam !== "all" ? (providerParam as ProviderKind) : undefined;
+
+  const providersQuery = useSupportedProvidersQuery();
+  const providerFilterOptions = useMemo(() => {
+    const items = providersQuery.data?.items;
+    const options =
+      items && items.length > 0
+        ? items.map((item) => ({ value: item.provider_kind, label: item.display_name }))
+        : ATS_PROVIDER_OPTIONS;
+    return [{ value: "all", label: "All providers" }, ...options];
+  }, [providersQuery.data]);
 
   const sourcesQuery = useSourcesQuery({
     page,
@@ -210,7 +216,7 @@ export function SourcesPage() {
           onChange={(e) => updateFilter("provider_kind", e.target.value)}
           wrapperClassName="w-full sm:w-auto"
         >
-          {PROVIDER_FILTER_OPTIONS.map((opt) => (
+          {providerFilterOptions.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -264,7 +270,7 @@ export function SourcesPage() {
                 description={
                   providerParam !== "all" || enabledParam !== "all"
                     ? "No sources match the current filters."
-                    : "Paste a supported ATS careers URL (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, or Personio) to start automatic job discovery."
+                    : "Paste a careers page or ATS board URL (Greenhouse, Lever, Ashby, Workday, BambooHR, Breezy HR, iCIMS, Rippling, and more) to start automatic job discovery."
                 }
                 action={
                   <Button asChild size="sm">

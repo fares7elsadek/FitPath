@@ -133,3 +133,25 @@ class BulkUpdateScheduleRequest(BaseModel):
 class BulkUpdateScheduleResponse(BaseModel):
     updated_count: int
     scan_interval_minutes: int
+
+
+class ProviderConfigFieldResponse(BaseModel):
+    name: str
+    label: str
+    required: bool = True
+    placeholder: str = ""
+    help_text: str = ""
+    field_type: Literal["text", "url", "integer", "boolean"] = "text"
+
+
+class SupportedProviderResponse(BaseModel):
+    provider_kind: ProviderKind
+    display_name: str
+    implementation: Literal["native", "ats_scrapers"]
+    tier: int
+    input_mode: Literal["slug", "url", "slug_or_url"]
+    config_fields: list[ProviderConfigFieldResponse] = Field(default_factory=list)
+
+
+class SupportedProvidersResponse(BaseModel):
+    items: list[SupportedProviderResponse]

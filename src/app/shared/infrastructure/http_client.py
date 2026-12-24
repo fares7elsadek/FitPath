@@ -81,6 +81,7 @@ class OutboundHttpClient:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        content: bytes | str | None = None,
         validate_ssrf: bool = False,
         resolve_host: bool = True,
         follow_redirects: bool = True,
@@ -88,6 +89,7 @@ class OutboundHttpClient:
         """Perform an HTTP request with rate limiting, retries, and optional SSRF checking."""
         current_url = url
         current_params = params
+        current_content = content
 
         for _hop in range(_MAX_REDIRECTS + 1):
             if validate_ssrf:
@@ -102,6 +104,7 @@ class OutboundHttpClient:
                 current_url,
                 params=current_params,
                 headers=headers,
+                content=current_content,
             )
 
             if (
@@ -111,6 +114,9 @@ class OutboundHttpClient:
             ):
                 current_url = urljoin(current_url, response.headers["location"])
                 current_params = None
+                if response.status_code == 303:
+                    method = "GET"
+                    current_content = None
                 continue
 
             return response
@@ -144,6 +150,7 @@ class OutboundHttpClient:
         *,
         params: dict[str, Any] | None,
         headers: dict[str, str] | None,
+        content: bytes | str | None = None,
     ) -> httpx.Response:
         limiter = self._limiter_for(url)
         last_exc: Exception | None = None
@@ -156,6 +163,7 @@ class OutboundHttpClient:
                         url,
                         params=params,
                         headers=headers,
+                        content=content,
                     )
                 except httpx.TransportError as exc:
                     last_exc = exc
