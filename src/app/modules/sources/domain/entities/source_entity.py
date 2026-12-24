@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProviderKind(StrEnum):
+    # Native FitPath providers
     GREENHOUSE = "greenhouse"
     LEVER = "lever"
     ASHBY = "ashby"
@@ -16,6 +17,54 @@ class ProviderKind(StrEnum):
     SMARTRECRUITERS = "smartrecruiters"
     PERSONIO = "personio"
     MANUAL = "manual"
+
+    # ats-scrapers Tier 1 mainstream per-company ATS providers
+    WORKDAY = "workday"
+    BAMBOOHR = "bamboohr"
+    BREEZY = "breezy"
+    ICIMS = "icims"
+    RIPPLING = "rippling"
+    GEM = "gem"
+    PINPOINT = "pinpoint"
+    JOBVITE = "jobvite"
+    JAZZHR = "jazzhr"
+    PAYLOCITY = "paylocity"
+    PAYCOM = "paycom"
+    UKG = "ukg"
+    DAYFORCE = "dayforce"
+    TALEO = "taleo"
+    TALEO_ENTERPRISE = "taleo_enterprise"
+    CLEARCOMPANY = "clearcompany"
+    SOFTGARDEN = "softgarden"
+    JOIN_COM = "join_com"
+    MANATAL = "manatal"
+    HIREOLOGY = "hireology"
+    ZOHO_RECRUIT = "zoho_recruit"
+    ADP = "adp"
+    CORNERSTONE = "cornerstone"
+    SUCCESSFACTORS = "successfactors"
+    RECRUITERBOX = "recruiterbox"
+    EIGHTFOLD = "eightfold"
+
+    # ats-scrapers Tier 2 regional & long-tail per-company ATS providers
+    APPLICANTPRO = "applicantpro"
+    BEISEN = "beisen"
+    BEISEN_LEGACY = "beisen_legacy"
+    CATSONE = "catsone"
+    DARWINBOX = "darwinbox"
+    FEISHU_HIRE = "feishu_hire"
+    GREETING = "greeting"
+    GUPY = "gupy"
+    HERP = "herp"
+    HRMOS = "hrmos"
+    KEKA = "keka"
+    NINEHIRE = "ninehire"
+    PAGEUP = "pageup"
+    PEOPLEADMIN = "peopleadmin"
+    TALENTIO = "talentio"
+    TALENTSOFT = "talentsoft"
+    VARBI = "varbi"
+    WINTALENT = "wintalent"
 
 
 class ScanStatus(StrEnum):

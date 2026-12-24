@@ -329,3 +329,45 @@ async def test_bulk_create_sources_and_bulk_schedule_update(
         json={"scan_interval_minutes": 5},
     )
     assert bad_sched.status_code == 422
+
+
+async def test_supported_providers_endpoint_and_ats_scrapers_registration(
+    sources_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobSourceRepository, FakeScanQueue
+    ],
+) -> None:
+    client, headers, _, _ = sources_client
+
+    providers_res = await client.get("/api/v1/sources/providers", headers=headers)
+    assert providers_res.status_code == 200
+    items = providers_res.json()["items"]
+    by_kind = {item["provider_kind"]: item for item in items}
+
+    assert by_kind["greenhouse"]["implementation"] == "native"
+    assert by_kind["workday"]["implementation"] == "ats_scrapers"
+    assert by_kind["workday"]["input_mode"] == "url"
+    assert any(f["name"] == "target" for f in by_kind["workday"]["config_fields"])
+    assert "oracle" not in by_kind
+    assert "workable_marketplace" not in by_kind
+
+    # Detect and create Workday + BambooHR + Cornerstone sources via URL
+    for url, expected_kind in [
+        ("https://acme.wd5.myworkdayjobs.com/External", "workday"),
+        ("https://acme.bamboohr.com/careers", "bamboohr"),
+        ("https://henkel.csod.com/ux/ats/careersite/4/home?c=henkel", "cornerstone"),
+    ]:
+        det = await client.post("/api/v1/sources/detect", headers=headers, json={"url": url})
+        assert det.status_code == 200
+        assert det.json()["provider_kind"] == expected_kind
+
+        created = await client.post("/api/v1/sources", headers=headers, json={"careers_url": url})
+        assert created.status_code == 201
+        assert created.json()["provider_kind"] == expected_kind
+
+    # Invalid manual config for Workday (slug instead of full URL) -> 422
+    bad_wd = await client.post(
+        "/api/v1/sources",
+        headers=headers,
+        json={"provider_kind": "workday", "config": {"target": "not-a-url"}},
+    )
+    assert bad_wd.status_code == 422

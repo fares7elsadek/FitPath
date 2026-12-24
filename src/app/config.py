@@ -87,6 +87,13 @@ class Settings(BaseSettings):
     scanner_anomaly_drop_ratio: float = 0.30
     worker_concurrency: int = 4
 
+    # ats-scrapers library integration
+    ats_scrapers_enabled: bool = True
+    ats_scrapers_max_tier: int = 1
+    ats_scrapers_scan_timeout_seconds: float = 180.0
+    ats_scrapers_include_descriptions: bool = True
+    ats_scrapers_allow_httpcloak: bool = True
+
     # Job ingestion, deduplication & filtering
     job_closure_missed_scans: int = 2
     job_dedupe_fuzzy_title_threshold: float = 92.0

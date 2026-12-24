@@ -94,7 +94,9 @@ class JobIngestionSink:
                 if not content_changed and not was_closed:
                     unchanged_ids.append(existing.id)
                     if existing.canonical_job_id is None:
-                        job_id = await self._link_or_create_canonical_job(existing, source, now)
+                        posting.id = existing.id
+                        posting.first_seen_at = existing.first_seen_at
+                        job_id = await self._link_or_create_canonical_job(posting, source, now)
                         jobs_to_sync.add(job_id)
                         changed_job_ids.add(job_id)
                 else:
@@ -238,6 +240,10 @@ class JobIngestionSink:
             url_normalized=posting.url_normalized,
             requisition_id=posting.requisition_id,
             title_normalized=posting.title_normalized,
+            seniority=posting.seniority,
+            employment_type=posting.employment_type,
+            fuzzy_title_threshold=self.settings.job_dedupe_fuzzy_title_threshold,
+            filter_by_seniority=True,
         )
         blocked_ids = await self.job_repo.get_blocked_job_ids(posting.id)
         match = find_duplicate_match(

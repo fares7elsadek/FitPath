@@ -3,6 +3,7 @@ import pytest
 import respx
 
 from app.modules.sources.domain.entities.source_entity import ProviderKind
+import app.modules.sources.infrastructure.providers  # noqa: F401
 from app.modules.sources.infrastructure.providers.detect import (
     detect_from_html,
     detect_from_url_only,
@@ -245,3 +246,184 @@ async def test_detect_source_from_url_fetches_embed_html() -> None:
         assert detected.confidence == "html_embed"
     finally:
         await client.aclose()
+
+
+@pytest.mark.parametrize(
+    ("url", "expected_kind", "expected_target"),
+    [
+        (
+            "https://acme.wd5.myworkdayjobs.com/External",
+            ProviderKind.WORKDAY,
+            "https://acme.wd5.myworkdayjobs.com/External",
+        ),
+        (
+            "https://acme.bamboohr.com/careers",
+            ProviderKind.BAMBOOHR,
+            "acme",
+        ),
+        (
+            "https://acme.breezy.hr/",
+            ProviderKind.BREEZY,
+            "acme",
+        ),
+        (
+            "https://careers-acme.icims.com/jobs/intro",
+            ProviderKind.ICIMS,
+            "acme",
+        ),
+        (
+            "https://ats.rippling.com/acme/jobs",
+            ProviderKind.RIPPLING,
+            "acme",
+        ),
+        (
+            "https://jobs.gem.com/acme",
+            ProviderKind.GEM,
+            "acme",
+        ),
+        (
+            "https://acme.pinpointhq.com/",
+            ProviderKind.PINPOINT,
+            "acme",
+        ),
+        (
+            "https://jobs.jobvite.com/acme/jobs",
+            ProviderKind.JOBVITE,
+            "acme",
+        ),
+        (
+            "https://acme.applytojob.com/apply",
+            ProviderKind.JAZZHR,
+            "acme",
+        ),
+        (
+            "https://recruiting.paylocity.com/recruiting/jobs/All/11111111-2222-3333-4444-555555555555",
+            ProviderKind.PAYLOCITY,
+            "11111111-2222-3333-4444-555555555555",
+        ),
+        (
+            "https://recruiting.ultipro.com/ACM1001/JobBoard/11111111-2222-3333-4444-555555555555",
+            ProviderKind.UKG,
+            "https://recruiting.ultipro.com/ACM1001/JobBoard/11111111-2222-3333-4444-555555555555",
+        ),
+        (
+            "https://jobs.dayforcehcm.com/en-US/acme/CANDIDATEPORTAL",
+            ProviderKind.DAYFORCE,
+            "acme/CANDIDATEPORTAL",
+        ),
+        (
+            "https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults?org=ACME&cws=37",
+            ProviderKind.TALEO,
+            "https://phg.tbe.taleo.net/phg01/ats/careers/v2/searchResults?org=ACME&cws=37",
+        ),
+        (
+            "https://acme.taleo.net/careersection/ex/jobsearch.ftl",
+            ProviderKind.TALEO_ENTERPRISE,
+            "acme.taleo.net/ex",
+        ),
+        (
+            "https://apply.clearcompany.com/acme",
+            ProviderKind.CLEARCOMPANY,
+            "acme",
+        ),
+        (
+            "https://acme.career.softgarden.de/",
+            ProviderKind.SOFTGARDEN,
+            "acme",
+        ),
+        (
+            "https://join.com/companies/acme",
+            ProviderKind.JOIN_COM,
+            "acme",
+        ),
+        (
+            "https://www.careers-page.com/acme",
+            ProviderKind.MANATAL,
+            "acme",
+        ),
+        (
+            "https://careers.hireology.com/acme",
+            ProviderKind.HIREOLOGY,
+            "acme",
+        ),
+        (
+            "https://acme.zohorecruit.com/jobs/Careers",
+            ProviderKind.ZOHO_RECRUIT,
+            "https://acme.zohorecruit.com/jobs/Careers",
+        ),
+        (
+            "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=111&ccId=222&lang=en_US",
+            ProviderKind.ADP,
+            "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=111&ccId=222&lang=en_US",
+        ),
+        (
+            "https://henkel.csod.com/ux/ats/careersite/4/home?c=henkel",
+            ProviderKind.CORNERSTONE,
+            "henkel",
+        ),
+        (
+            "https://career5.successfactors.eu/career?company=AcmeCorp",
+            ProviderKind.SUCCESSFACTORS,
+            "https://career5.successfactors.eu/career?company=AcmeCorp",
+        ),
+        (
+            "https://acme.hire.trakstar.com/",
+            ProviderKind.RECRUITERBOX,
+            "acme",
+        ),
+        (
+            "https://nvidia.eightfold.ai/careers?domain=nvidia.com",
+            ProviderKind.EIGHTFOLD,
+            "nvidia",
+        ),
+    ],
+)
+def test_detect_from_url_only_ats_scrapers_tier1(
+    url: str,
+    expected_kind: ProviderKind,
+    expected_target: str,
+) -> None:
+    detected = detect_from_url_only(url)
+    assert detected is not None
+    assert detected.provider_kind == expected_kind
+    assert detected.config["target"] == expected_target
+    assert detected.confidence == "direct_url"
+
+
+def test_detect_from_url_only_extracts_extra_options_and_ignores_excluded() -> None:
+    csod = detect_from_url_only("https://henkel.csod.com/ux/ats/careersite/4/home?c=henkel")
+    assert csod is not None
+    assert csod.config["options"] == {"site_id": 4}
+
+    ef = detect_from_url_only("https://nvidia.eightfold.ai/careers?domain=nvidia.com")
+    assert ef is not None
+    assert ef.config["options"] == {"domain": "nvidia.com"}
+
+    # Excluded providers (experimental oracle, browser-only avature, job boards, Tier 2 when max_tier=1)
+    assert detect_from_url_only("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1") is None
+    assert detect_from_url_only("https://acme.avature.net/careers") is None
+    assert detect_from_url_only("https://www.wantedly.com/companies/acme") is None
+    assert detect_from_url_only("https://acme.gupy.io/") is None
+
+
+def test_detect_from_html_finds_embedded_ats_scrapers_and_preserves_native_precedence() -> None:
+    wd_html = (
+        '<html><body><a href="https://acme.wd5.myworkdayjobs.com/External">View Jobs</a>'
+        "</body></html>"
+    )
+    wd = detect_from_html(wd_html)
+    assert wd is not None
+    assert wd.provider_kind == ProviderKind.WORKDAY
+    assert wd.confidence == "html_embed"
+    assert wd.suggested_name == "Acme"
+
+    # When both a native ATS and an ats-scrapers link appear, native takes precedence
+    both_html = (
+        '<html><body>'
+        '<a href="https://acme.bamboohr.com/careers">Bamboo</a>'
+        '<a href="https://boards.greenhouse.io/acme">Greenhouse</a>'
+        "</body></html>"
+    )
+    both = detect_from_html(both_html)
+    assert both is not None
+    assert both.provider_kind == ProviderKind.GREENHOUSE

@@ -703,4 +703,95 @@ describe("Sources flows", () => {
       });
     });
   });
+
+  it("configures an extended ats-scrapers provider manually with dynamic fields", async () => {
+    const user = userEvent.setup();
+    const createdPayloads: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.get("/api/v1/companies", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 0 }),
+      ),
+      http.post("/api/v1/sources", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        createdPayloads.push(body);
+        return HttpResponse.json(
+          {
+            id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            company_id: null,
+            provider_kind: body.provider_kind,
+            provider_key: "nvidia:domain=nvidia.com",
+            display_name: "Nvidia (eightfold)",
+            careers_url: null,
+            config: body.config,
+            enabled: true,
+            scan_interval_minutes: 360,
+            next_scan_at: null,
+            last_scan_started_at: null,
+            last_success_at: null,
+            last_error_at: null,
+            last_error: null,
+            consecutive_failures: 0,
+            last_posting_count: null,
+            created_at: "2026-12-22T00:00:00Z",
+            updated_at: "2026-12-22T00:00:00Z",
+          },
+          { status: 201 },
+        );
+      }),
+      http.post("/api/v1/sources/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/scan", () =>
+        HttpResponse.json({
+          source_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          enqueued: true,
+          message: "Scan task enqueued.",
+        }),
+      ),
+      http.get("/api/v1/sources/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", () =>
+        HttpResponse.json({
+          id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          company_id: null,
+          provider_kind: "eightfold",
+          provider_key: "nvidia:domain=nvidia.com",
+          display_name: "Nvidia (eightfold)",
+          careers_url: null,
+          config: { target: "nvidia", options: { domain: "nvidia.com" }, include_descriptions: true },
+          enabled: true,
+          scan_interval_minutes: 360,
+          next_scan_at: null,
+          last_scan_started_at: null,
+          last_success_at: null,
+          last_error_at: null,
+          last_error: null,
+          consecutive_failures: 0,
+          last_posting_count: null,
+          created_at: "2026-12-22T00:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get("/api/v1/sources/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/runs", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 15, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources/new?mode=manual"] });
+
+    const providerSelect = await screen.findByLabelText("ATS Provider");
+    await user.selectOptions(providerSelect, "eightfold");
+
+    await user.type(await screen.findByLabelText("Company / Board slug"), "nvidia");
+    await user.type(screen.getByLabelText("Company domain (optional)"), "nvidia.com");
+    await user.click(screen.getByRole("button", { name: "Create source" }));
+
+    await waitFor(() => {
+      expect(createdPayloads).toHaveLength(1);
+      expect(createdPayloads[0]).toMatchObject({
+        provider_kind: "eightfold",
+        config: {
+          target: "nvidia",
+          options: { domain: "nvidia.com" },
+          include_descriptions: true,
+        },
+      });
+    });
+  });
 });

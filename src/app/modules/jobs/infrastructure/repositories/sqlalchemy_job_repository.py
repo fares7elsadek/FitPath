@@ -1,10 +1,13 @@
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, text, update
+from rapidfuzz import fuzz
+from sqlalchemy import case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.modules.applications.infrastructure.models.application_model import (
     ApplicationModel,
@@ -28,7 +31,7 @@ from app.modules.jobs.domain.repository.job_repository import (
     JobStatsData,
     LinkedPostingRow,
 )
-from app.modules.jobs.domain.services.dedupe import DedupeCandidate, select_primary_posting
+from app.modules.jobs.domain.services.dedupe import DedupeCandidate
 from app.modules.jobs.infrastructure.models.job_model import (
     JobModel,
     JobPostingModel,
@@ -67,7 +70,9 @@ class SqlAlchemyJobRepository:
         )
 
     @staticmethod
-    def _to_posting_entity(m: JobPostingModel) -> JobPosting:
+    def _to_posting_entity(
+        m: JobPostingModel, *, include_raw_payload: bool = True
+    ) -> JobPosting:
         return JobPosting(
             id=m.id,
             source_id=m.source_id,
@@ -101,7 +106,7 @@ class SqlAlchemyJobRepository:
             content_changed_at=m.content_changed_at,
             closed_at=m.closed_at,
             missed_scans=m.missed_scans,
-            raw_payload=dict(m.raw_payload or {}),
+            raw_payload=dict(m.raw_payload or {}) if include_raw_payload else {},
             created_at=m.created_at,
             updated_at=m.updated_at,
         )
@@ -115,14 +120,47 @@ class SqlAlchemyJobRepository:
     async def get_postings_by_source(
         self, source_id: UUID, external_ids: list[str]
     ) -> dict[str, JobPosting]:
+        """Load lightweight posting state needed by JobIngestionSink diffing.
+
+        Avoids transferring large description_html, description_text, and raw_payload
+        columns for every unchanged posting on every scan.
+        """
         if not external_ids:
             return {}
-        stmt = select(JobPostingModel).where(
+        stmt = select(
+            JobPostingModel.id,
+            JobPostingModel.source_id,
+            JobPostingModel.external_id,
+            JobPostingModel.canonical_job_id,
+            JobPostingModel.status,
+            JobPostingModel.content_hash,
+            JobPostingModel.first_seen_at,
+            JobPostingModel.created_at,
+            JobPostingModel.content_changed_at,
+        ).where(
             JobPostingModel.source_id == source_id,
             JobPostingModel.external_id.in_(external_ids),
         )
-        rows = (await self.session.execute(stmt)).scalars().all()
-        return {m.external_id: self._to_posting_entity(m) for m in rows}
+        rows = (await self.session.execute(stmt)).all()
+        return {
+            row.external_id: JobPosting(
+                id=row.id,
+                source_id=row.source_id,
+                external_id=row.external_id,
+                canonical_job_id=row.canonical_job_id,
+                title="",
+                title_normalized="",
+                posting_url="",
+                apply_url="",
+                url_normalized="",
+                content_hash=row.content_hash,
+                status=JobStatus(row.status),
+                first_seen_at=row.first_seen_at,
+                created_at=row.created_at,
+                content_changed_at=row.content_changed_at,
+            )
+            for row in rows
+        }
 
     async def create_posting(self, posting: JobPosting) -> JobPosting:
         model = JobPostingModel(
@@ -167,41 +205,46 @@ class SqlAlchemyJobRepository:
         return self._to_posting_entity(model)
 
     async def update_posting(self, posting: JobPosting) -> JobPosting:
-        model = await self.session.get(JobPostingModel, posting.id)
-        if model is None:
+        stmt = (
+            update(JobPostingModel)
+            .where(JobPostingModel.id == posting.id)
+            .values(
+                canonical_job_id=posting.canonical_job_id,
+                company_id=posting.company_id,
+                title=posting.title,
+                title_normalized=posting.title_normalized,
+                seniority=posting.seniority,
+                locations_raw=posting.locations_raw,
+                locations_parsed=posting.locations_parsed,
+                work_mode=posting.work_mode,
+                work_mode_source=posting.work_mode_source,
+                employment_type=posting.employment_type,
+                department=posting.department,
+                requisition_id=posting.requisition_id,
+                description_html=posting.description_html,
+                description_text=posting.description_text,
+                salary_min=posting.salary_min,
+                salary_max=posting.salary_max,
+                salary_currency=posting.salary_currency,
+                salary_interval=posting.salary_interval,
+                posting_url=posting.posting_url,
+                apply_url=posting.apply_url,
+                url_normalized=posting.url_normalized,
+                published_at=posting.published_at,
+                content_hash=posting.content_hash,
+                status=posting.status.value,
+                last_seen_at=posting.last_seen_at,
+                content_changed_at=posting.content_changed_at,
+                closed_at=posting.closed_at,
+                missed_scans=posting.missed_scans,
+                raw_payload=posting.raw_payload,
+                updated_at=posting.updated_at,
+            )
+        )
+        result = cast(CursorResult[Any], await self.session.execute(stmt))
+        if (result.rowcount or 0) == 0:
             return await self.create_posting(posting)
-        model.canonical_job_id = posting.canonical_job_id
-        model.company_id = posting.company_id
-        model.title = posting.title
-        model.title_normalized = posting.title_normalized
-        model.seniority = posting.seniority
-        model.locations_raw = posting.locations_raw
-        model.locations_parsed = posting.locations_parsed
-        model.work_mode = posting.work_mode
-        model.work_mode_source = posting.work_mode_source
-        model.employment_type = posting.employment_type
-        model.department = posting.department
-        model.requisition_id = posting.requisition_id
-        model.description_html = posting.description_html
-        model.description_text = posting.description_text
-        model.salary_min = posting.salary_min
-        model.salary_max = posting.salary_max
-        model.salary_currency = posting.salary_currency
-        model.salary_interval = posting.salary_interval
-        model.posting_url = posting.posting_url
-        model.apply_url = posting.apply_url
-        model.url_normalized = posting.url_normalized
-        model.published_at = posting.published_at
-        model.content_hash = posting.content_hash
-        model.status = posting.status.value
-        model.last_seen_at = posting.last_seen_at
-        model.content_changed_at = posting.content_changed_at
-        model.closed_at = posting.closed_at
-        model.missed_scans = posting.missed_scans
-        model.raw_payload = posting.raw_payload
-        model.updated_at = posting.updated_at
-        await self.session.flush()
-        return self._to_posting_entity(model)
+        return posting
 
     async def touch_postings_last_seen(
         self, posting_ids: list[UUID], now: datetime
@@ -222,28 +265,41 @@ class SqlAlchemyJobRepository:
         closure_missed_scans: int,
         now: datetime,
     ) -> tuple[int, list[UUID]]:
-        stmt = select(JobPostingModel).where(
-            JobPostingModel.source_id == source_id,
-            JobPostingModel.status == JobStatus.OPEN.value,
+        next_missed = func.coalesce(JobPostingModel.missed_scans, 0) + 1
+        should_close = next_missed >= closure_missed_scans
+
+        stmt = (
+            update(JobPostingModel)
+            .where(
+                JobPostingModel.source_id == source_id,
+                JobPostingModel.status == JobStatus.OPEN.value,
+            )
+            .values(
+                missed_scans=next_missed,
+                status=case(
+                    (should_close, JobStatus.CLOSED.value),
+                    else_=JobPostingModel.status,
+                ),
+                closed_at=case(
+                    (should_close, now),
+                    else_=JobPostingModel.closed_at,
+                ),
+                updated_at=now,
+            )
+            .returning(JobPostingModel.status, JobPostingModel.canonical_job_id)
         )
         if seen_external_ids:
             stmt = stmt.where(JobPostingModel.external_id.not_in(seen_external_ids))
 
-        missing_rows = (await self.session.execute(stmt)).scalars().all()
+        rows = (await self.session.execute(stmt)).all()
         closed_count = 0
         affected_job_ids: set[UUID] = set()
-
-        for row in missing_rows:
-            row.missed_scans = (row.missed_scans or 0) + 1
-            row.updated_at = now
-            if row.missed_scans >= closure_missed_scans:
-                row.status = JobStatus.CLOSED.value
-                row.closed_at = now
+        for row_status, canonical_job_id in rows:
+            if row_status == JobStatus.CLOSED.value:
                 closed_count += 1
-                if row.canonical_job_id is not None:
-                    affected_job_ids.add(row.canonical_job_id)
+                if canonical_job_id is not None:
+                    affected_job_ids.add(canonical_job_id)
 
-        await self.session.flush()
         return closed_count, list(affected_job_ids)
 
     async def load_dedupe_candidates(
@@ -254,61 +310,178 @@ class SqlAlchemyJobRepository:
         url_normalized: str,
         requisition_id: str | None,
         title_normalized: str,
+        seniority: str | None = None,
+        employment_type: str | None = None,
+        fuzzy_title_threshold: float = 92.0,
+        filter_by_seniority: bool = False,
     ) -> list[DedupeCandidate]:
-        # Scope candidate lookup to the same company (or same source if company_id is NULL)
+        # Guard pushdown matching dedupe.py Guard 2 (seniority) & Guard 3 (employment_type)
+        job_guards: list[Any] = []
+        if filter_by_seniority:
+            if seniority is None:
+                job_guards.append(JobModel.seniority.is_(None))
+            else:
+                job_guards.append(JobModel.seniority == seniority)
+        if employment_type is not None:
+            job_guards.append(
+                or_(
+                    JobModel.employment_type.is_(None),
+                    JobModel.employment_type == employment_type,
+                )
+            )
+
         scope_cond = (
             JobPostingModel.company_id == company_id
             if company_id is not None
             else JobPostingModel.source_id == source_id
         )
 
-        match_conds: list[Any] = [
-            JobPostingModel.title_normalized == title_normalized,
-        ]
+        # Phase A: Exact matches (L2 URL, L3 requisition_id, L4 exact normalized title)
+        exact_conds: list[Any] = []
         if url_normalized:
-            match_conds.append(JobPostingModel.url_normalized == url_normalized)
+            exact_conds.append(JobPostingModel.url_normalized == url_normalized)
         if requisition_id:
-            match_conds.append(JobPostingModel.requisition_id == requisition_id)
+            exact_conds.append(JobPostingModel.requisition_id == requisition_id)
         if title_normalized:
-            # pg_trgm similarity candidate pre-filter for L5 fuzzy matching
-            match_conds.append(
-                func.similarity(JobPostingModel.title_normalized, title_normalized) >= 0.55
-            )
+            exact_conds.append(JobPostingModel.title_normalized == title_normalized)
 
-        posting_stmt = (
-            select(JobPostingModel.canonical_job_id)
-            .where(
-                scope_cond,
-                JobPostingModel.canonical_job_id.is_not(None),
-                or_(*match_conds),
+        candidate_job_ids: list[UUID] = []
+        seen_job_ids: set[UUID] = set()
+
+        if exact_conds:
+            exact_stmt = (
+                select(JobPostingModel.canonical_job_id)
+                .join(JobModel, JobModel.id == JobPostingModel.canonical_job_id)
+                .where(
+                    scope_cond,
+                    JobPostingModel.canonical_job_id.is_not(None),
+                    or_(*exact_conds),
+                    *job_guards,
+                )
+                .distinct()
+                .limit(10)
             )
-            .distinct()
-            .limit(40)
-        )
-        candidate_job_ids = [
-            jid for jid in (await self.session.execute(posting_stmt)).scalars().all() if jid
-        ]
+            for jid in (await self.session.execute(exact_stmt)).scalars().all():
+                if jid is not None and jid not in seen_job_ids:
+                    seen_job_ids.add(jid)
+                    candidate_job_ids.append(jid)
+
+        # Phase B: L5 fuzzy title candidates (OPEN canonical jobs only, ordered by similarity)
+        # Capped at top 5 closest matches to prevent large companies with many similarly-titled
+        # roles from returning dozens of rows per posting.
+        if title_normalized and len(candidate_job_ids) < 10:
+            sim_expr = func.similarity(JobModel.title_normalized, title_normalized)
+            fuzzy_limit = min(5, 10 - len(candidate_job_ids))
+            if company_id is not None:
+                fuzzy_stmt = (
+                    select(JobModel.id)
+                    .where(
+                        JobModel.company_id == company_id,
+                        JobModel.status == JobStatus.OPEN.value,
+                        JobModel.title_normalized != title_normalized,
+                        sim_expr >= 0.55,
+                        *job_guards,
+                    )
+                    .order_by(sim_expr.desc())
+                    .limit(fuzzy_limit)
+                )
+            else:
+                fuzzy_stmt = (
+                    select(JobModel.id)
+                    .join(JobPostingModel, JobPostingModel.canonical_job_id == JobModel.id)
+                    .where(
+                        JobPostingModel.source_id == source_id,
+                        JobModel.status == JobStatus.OPEN.value,
+                        JobModel.title_normalized != title_normalized,
+                        sim_expr >= 0.55,
+                        *job_guards,
+                    )
+                    .group_by(JobModel.id)
+                    .order_by(sim_expr.desc())
+                    .limit(fuzzy_limit)
+                )
+            if seen_job_ids:
+                fuzzy_stmt = fuzzy_stmt.where(JobModel.id.not_in(seen_job_ids))
+            for jid in (await self.session.execute(fuzzy_stmt)).scalars().all():
+                if jid not in seen_job_ids:
+                    seen_job_ids.add(jid)
+                    candidate_job_ids.append(jid)
+
         if not candidate_job_ids:
             return []
 
         jobs = (
             await self.session.execute(
-                select(JobModel).where(JobModel.id.in_(candidate_job_ids))
+                select(
+                    JobModel.id,
+                    JobModel.status,
+                    JobModel.title_normalized,
+                    JobModel.seniority,
+                    JobModel.employment_type,
+                    JobModel.location_keys,
+                    JobModel.primary_posting_id,
+                ).where(JobModel.id.in_(candidate_job_ids))
             )
-        ).scalars().all()
+        ).all()
 
+        # Project ONLY the 7 lightweight metadata columns (no description_html, raw_payload,
+        # or description_text).
         linked_rows = (
             await self.session.execute(
-                select(JobPostingModel).where(
-                    JobPostingModel.canonical_job_id.in_(candidate_job_ids)
-                )
+                select(
+                    JobPostingModel.id,
+                    JobPostingModel.canonical_job_id,
+                    JobPostingModel.source_id,
+                    JobPostingModel.external_id,
+                    JobPostingModel.requisition_id,
+                    JobPostingModel.url_normalized,
+                    JobPostingModel.locations_parsed,
+                ).where(JobPostingModel.canonical_job_id.in_(candidate_job_ids))
             )
-        ).scalars().all()
+        ).all()
 
-        postings_by_job: dict[UUID, list[JobPostingModel]] = {}
+        postings_by_job: dict[UUID, list[Any]] = {}
         for p in linked_rows:
             if p.canonical_job_id is not None:
                 postings_by_job.setdefault(p.canonical_job_id, []).append(p)
+
+        # Lazily fetch LEFT(description_text, 4000) ONLY for primary postings of OPEN
+        # fuzzy candidates that actually pass the title similarity threshold for L5.
+        fuzzy_desc_posting_ids: list[UUID] = []
+        primary_id_by_job: dict[UUID, UUID] = {}
+        for job in jobs:
+            job_postings = postings_by_job.get(job.id, [])
+            resolved_primary_id: UUID | None = job.primary_posting_id
+            if resolved_primary_id is None and job_postings:
+                resolved_primary_id = job_postings[0].id
+            if resolved_primary_id is not None:
+                primary_id_by_job[job.id] = resolved_primary_id
+
+            if (
+                job.status == JobStatus.OPEN.value
+                and resolved_primary_id is not None
+                and title_normalized
+                and job.title_normalized != title_normalized
+                and float(fuzz.token_set_ratio(title_normalized, job.title_normalized))
+                >= fuzzy_title_threshold
+            ):
+                fuzzy_desc_posting_ids.append(resolved_primary_id)
+
+        desc_by_posting_id: dict[UUID, str] = {}
+        if fuzzy_desc_posting_ids:
+            desc_rows = (
+                await self.session.execute(
+                    select(
+                        JobPostingModel.id,
+                        func.left(JobPostingModel.description_text, 4000).label(
+                            "description_preview"
+                        ),
+                    ).where(JobPostingModel.id.in_(fuzzy_desc_posting_ids))
+                )
+            ).all()
+            desc_by_posting_id = {
+                row.id: str(row.description_preview or "") for row in desc_rows
+            }
 
         candidates: list[DedupeCandidate] = []
         for job in jobs:
@@ -316,7 +489,6 @@ class SqlAlchemyJobRepository:
             req_ids = frozenset(p.requisition_id for p in job_postings if p.requisition_id)
             urls = frozenset(p.url_normalized for p in job_postings if p.url_normalized)
             linked_meta: list[tuple[UUID, str, frozenset[str]]] = []
-            primary_desc = ""
             for p in job_postings:
                 p_keys = frozenset(
                     str(item.get("location_key"))
@@ -324,8 +496,9 @@ class SqlAlchemyJobRepository:
                     if item.get("location_key")
                 )
                 linked_meta.append((p.source_id, p.external_id, p_keys))
-                if job.primary_posting_id == p.id or not primary_desc:
-                    primary_desc = p.description_text or primary_desc
+
+            primary_pid = primary_id_by_job.get(job.id)
+            primary_desc = desc_by_posting_id.get(primary_pid, "") if primary_pid else ""
 
             candidates.append(
                 DedupeCandidate(
@@ -404,12 +577,30 @@ class SqlAlchemyJobRepository:
         if job_model is None:
             return None
 
-        posting_models = (
+        # Project only metadata + LENGTH(description_text) — never transfer description_html,
+        # description_text, or raw_payload over the wire during canonical job sync.
+        posting_rows = (
             await self.session.execute(
-                select(JobPostingModel).where(JobPostingModel.canonical_job_id == job_id)
+                select(
+                    JobPostingModel.id,
+                    JobPostingModel.status,
+                    JobPostingModel.title,
+                    JobPostingModel.title_normalized,
+                    JobPostingModel.seniority,
+                    JobPostingModel.work_mode,
+                    JobPostingModel.employment_type,
+                    JobPostingModel.locations_parsed,
+                    JobPostingModel.salary_min,
+                    JobPostingModel.salary_max,
+                    JobPostingModel.first_seen_at,
+                    JobPostingModel.last_seen_at,
+                    func.coalesce(func.length(JobPostingModel.description_text), 0).label(
+                        "desc_len"
+                    ),
+                ).where(JobPostingModel.canonical_job_id == job_id)
             )
-        ).scalars().all()
-        if not posting_models:
+        ).all()
+        if not posting_rows:
             job_model.posting_count = 0
             job_model.status = JobStatus.CLOSED.value
             job_model.closed_at = job_model.closed_at or now
@@ -417,13 +608,20 @@ class SqlAlchemyJobRepository:
             await self.session.flush()
             return self._to_job_entity(job_model)
 
-        entities = [self._to_posting_entity(m) for m in posting_models]
-        primary = select_primary_posting(entities)
+        primary = min(
+            posting_rows,
+            key=lambda p: (
+                0 if p.status == JobStatus.OPEN.value else 1,
+                -int(p.desc_len or 0),
+                0 if p.salary_min is not None or p.salary_max is not None else 1,
+                p.first_seen_at,
+            ),
+        )
 
         all_loc_keys: set[str] = set()
         all_countries: set[str] = set()
-        for p in entities:
-            for loc in p.locations_parsed:
+        for p in posting_rows:
+            for loc in p.locations_parsed or []:
                 lk = loc.get("location_key")
                 if isinstance(lk, str) and lk:
                     all_loc_keys.add(lk)
@@ -431,7 +629,7 @@ class SqlAlchemyJobRepository:
                 if isinstance(cc, str) and cc:
                     all_countries.add(cc)
 
-        any_open = any(p.status == JobStatus.OPEN for p in entities)
+        any_open = any(p.status == JobStatus.OPEN.value for p in posting_rows)
         job_model.primary_posting_id = primary.id
         job_model.title = primary.title
         job_model.title_normalized = primary.title_normalized
@@ -440,9 +638,9 @@ class SqlAlchemyJobRepository:
         job_model.employment_type = primary.employment_type
         job_model.location_keys = sorted(all_loc_keys)
         job_model.countries = sorted(all_countries)
-        job_model.posting_count = len(entities)
-        job_model.first_seen_at = min(p.first_seen_at for p in entities)
-        job_model.last_seen_at = max(p.last_seen_at for p in entities)
+        job_model.posting_count = len(posting_rows)
+        job_model.first_seen_at = min(p.first_seen_at for p in posting_rows)
+        job_model.last_seen_at = max(p.last_seen_at for p in posting_rows)
         if any_open:
             job_model.status = JobStatus.OPEN.value
             job_model.closed_at = None
@@ -756,6 +954,7 @@ class SqlAlchemyJobRepository:
         rows = (
             await self.session.execute(
                 select(JobModel, JobPostingModel, CompanyModel.name)
+                .options(defer(JobPostingModel.raw_payload))
                 .join(JobPostingModel, JobModel.primary_posting_id == JobPostingModel.id)
                 .outerjoin(CompanyModel, JobModel.company_id == CompanyModel.id)
                 .where(JobModel.id.in_(job_ids))
@@ -764,7 +963,7 @@ class SqlAlchemyJobRepository:
         return [
             JobEvaluationInput(
                 job=self._to_job_entity(j),
-                primary_posting=self._to_posting_entity(p),
+                primary_posting=self._to_posting_entity(p, include_raw_payload=False),
                 company_name=c_name,
                 linked_location_keys=list(j.location_keys or []),
             )

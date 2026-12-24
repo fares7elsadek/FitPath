@@ -134,6 +134,10 @@ class JobRepository(Protocol):
         url_normalized: str,
         requisition_id: str | None,
         title_normalized: str,
+        seniority: str | None = None,
+        employment_type: str | None = None,
+        fuzzy_title_threshold: float = 92.0,
+        filter_by_seniority: bool = False,
     ) -> list[DedupeCandidate]: ...
 
     async def get_blocked_job_ids(self, posting_id: UUID) -> set[UUID]: ...

@@ -12,6 +12,7 @@ import type {
   PageJobSource,
   PageScanRun,
   ProviderKind,
+  SupportedProvidersResponse,
   TriggerScanResponse,
   UpdateSourceRequest,
 } from "@/api/types";
@@ -32,6 +33,7 @@ export interface RunsPageParams {
 
 export const sourceKeys = {
   all: ["sources"] as const,
+  providers: () => [...sourceKeys.all, "providers"] as const,
   lists: () => [...sourceKeys.all, "list"] as const,
   list: (filters: SourceListFilters) => [...sourceKeys.lists(), filters] as const,
   details: () => [...sourceKeys.all, "detail"] as const,
@@ -39,6 +41,18 @@ export const sourceKeys = {
   runsAll: (id: string) => [...sourceKeys.all, "runs", id] as const,
   runs: (id: string, params: RunsPageParams) => [...sourceKeys.runsAll(id), params] as const,
 };
+
+export function useSupportedProvidersQuery() {
+  return useQuery({
+    queryKey: sourceKeys.providers(),
+    queryFn: async (): Promise<SupportedProvidersResponse> => {
+      const res = await api.GET("/api/v1/sources/providers");
+      return unwrapOrThrow(res);
+    },
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
 
 export function useSourcesQuery(
   filters: SourceListFilters = {},

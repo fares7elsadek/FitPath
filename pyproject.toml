@@ -29,6 +29,9 @@ dependencies = [
     "pycountry>=26.2.16",
     "pyyaml>=6.0.4",
     "rendercv[full]>=2.8",
+    "ats-scrapers>=0.4.0",
+    "beautifulsoup4>=4.12",
+    "httpcloak>=1.6",
 ]
 
 [project.scripts]

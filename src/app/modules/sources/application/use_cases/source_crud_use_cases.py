@@ -20,6 +20,10 @@ from app.modules.sources.domain.providers.registry import (
 from app.modules.sources.domain.repository.scan_run_repository import ScanRunRepository
 from app.modules.sources.domain.repository.source_repository import JobSourceRepository
 from app.modules.sources.domain.services.queue import ScanQueue
+from app.modules.sources.infrastructure.providers.ats_scrapers.catalog import (
+    ProviderMetadata,
+    list_provider_metadata,
+)
 from app.modules.sources.infrastructure.providers.detect import (
     DetectedSource,
     detect_source_from_url,
@@ -85,12 +89,15 @@ class SourceService:
         self.registry = registry or default_provider_registry
         self.clock: Clock = clock or SystemClock()
 
+    def list_supported_providers(self) -> list[ProviderMetadata]:
+        return list_provider_metadata(self.registry.supported_kinds())
+
     async def detect_source(self, url: str) -> DetectedSource:
-        detected = await detect_source_from_url(url, self.http_client)
+        detected = await detect_source_from_url(url, self.http_client, registry=self.registry)
         if detected is None:
             raise ValidationException(
-                "Could not detect a supported ATS (Greenhouse, Lever, Ashby, Workable, "
-                "Recruitee, Teamtailor, SmartRecruiters, Personio) from this URL."
+                "Could not detect a supported ATS from this URL. "
+                "Try switching to Manual ATS configuration."
             )
         return detected
 
@@ -323,7 +330,9 @@ class SourceService:
         async def _detect_one(target_url: str) -> tuple[DetectedSource | None, str | None]:
             async with semaphore:
                 try:
-                    detected = await detect_source_from_url(target_url, self.http_client)
+                    detected = await detect_source_from_url(
+                        target_url, self.http_client, registry=self.registry
+                    )
                 except ValidationException as exc:
                     return None, exc.message
                 except Exception as exc:
@@ -332,8 +341,7 @@ class SourceService:
                 if detected is None:
                     return (
                         None,
-                        "Could not detect a supported ATS (Greenhouse, Lever, Ashby, Workable, "
-                        "Recruitee, Teamtailor, SmartRecruiters, Personio) from this URL.",
+                        "Could not detect a supported ATS from this URL.",
                     )
                 return detected, None
 

@@ -12,6 +12,9 @@ export type UpdateCompanyRequest = components["schemas"]["UpdateCompanyRequest"]
 export type PageCompany = components["schemas"]["Page_CompanyResponse_"];
 
 export type ProviderKind = components["schemas"]["ProviderKind"];
+export type ProviderConfigField = components["schemas"]["ProviderConfigFieldResponse"];
+export type SupportedProvider = components["schemas"]["SupportedProviderResponse"];
+export type SupportedProvidersResponse = components["schemas"]["SupportedProvidersResponse"];
 export type ScanStatus = components["schemas"]["ScanStatus"];
 export type JobSource = components["schemas"]["JobSourceResponse"];
 export type ScanRun = components["schemas"]["ScanRunResponse"];
