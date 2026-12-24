@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrapOrThrow } from "@/api/client";
 import type {
   BulkOverrideResponse,
+  DeleteRejectedJobsResponse,
   FilterDecision,
   JobDetail,
   JobStats,
@@ -144,6 +145,21 @@ export function useDeleteJobOverrideMutation() {
       void qc.invalidateQueries({ queryKey: jobKeys.detail(jobId) });
       void qc.invalidateQueries({ queryKey: jobKeys.lists() });
       void qc.invalidateQueries({ queryKey: jobKeys.stats() });
+    },
+  });
+}
+
+export function useDeleteRejectedJobsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (vars?: { status?: JobStatus }): Promise<DeleteRejectedJobsResponse> => {
+      const res = await api.DELETE("/api/v1/jobs/rejected", {
+        params: vars?.status ? { query: { status: vars.status } } : undefined,
+      });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: jobKeys.all });
     },
   });
 }

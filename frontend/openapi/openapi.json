@@ -1413,6 +1413,60 @@
         ]
       }
     },
+    "/api/v1/jobs/rejected": {
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Delete Rejected Jobs",
+        "operationId": "delete_rejected_jobs_api_v1_jobs_rejected_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRejectedJobsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -4481,6 +4535,24 @@
           "username"
         ],
         "title": "CurrentUserResponse"
+      },
+      "DeleteRejectedJobsResponse": {
+        "properties": {
+          "deleted_jobs": {
+            "type": "integer",
+            "title": "Deleted Jobs"
+          },
+          "deleted_postings": {
+            "type": "integer",
+            "title": "Deleted Postings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_jobs",
+          "deleted_postings"
+        ],
+        "title": "DeleteRejectedJobsResponse"
       },
       "DetectSourceRequest": {
         "properties": {

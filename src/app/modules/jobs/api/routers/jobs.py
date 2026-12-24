@@ -12,6 +12,7 @@ from app.modules.filtering.api.schemas.filter_schemas import (
 from app.modules.jobs.api.schemas.job_schemas import (
     BulkOverrideResponse,
     BulkSetOverrideRequest,
+    DeleteRejectedJobsResponse,
     JobDetailResponse,
     JobStatsResponse,
     JobSummaryResponse,
@@ -153,6 +154,23 @@ async def bulk_set_job_override(
     return BulkOverrideResponse(
         updated_count=updated_count,
         decision=request.decision,
+    )
+
+
+@jobs_router.delete(
+    "/rejected",
+    response_model=DeleteRejectedJobsResponse,
+)
+async def delete_rejected_jobs(
+    service: Annotated[JobService, Depends(get_job_service)],
+    job_status: Annotated[JobStatus | None, Query(alias="status")] = None,
+) -> DeleteRejectedJobsResponse:
+    deleted_jobs, deleted_postings = await service.delete_rejected_jobs(
+        status=job_status
+    )
+    return DeleteRejectedJobsResponse(
+        deleted_jobs=deleted_jobs,
+        deleted_postings=deleted_postings,
     )
 
 

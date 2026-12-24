@@ -333,6 +333,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/rejected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Rejected Jobs */
+        delete: operations["delete_rejected_jobs_api_v1_jobs_rejected_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1265,6 +1282,13 @@ export interface components {
             email: string;
             /** Username */
             username: string;
+        };
+        /** DeleteRejectedJobsResponse */
+        DeleteRejectedJobsResponse: {
+            /** Deleted Jobs */
+            deleted_jobs: number;
+            /** Deleted Postings */
+            deleted_postings: number;
         };
         /** DetectSourceRequest */
         DetectSourceRequest: {
@@ -3027,6 +3051,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkOverrideResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_rejected_jobs_api_v1_jobs_rejected_delete: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["JobStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteRejectedJobsResponse"];
                 };
             };
             /** @description Validation Error */

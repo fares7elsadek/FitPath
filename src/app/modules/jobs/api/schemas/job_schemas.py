@@ -140,6 +140,11 @@ class BulkOverrideResponse(BaseModel):
     decision: FilterDecision
 
 
+class DeleteRejectedJobsResponse(BaseModel):
+    deleted_jobs: int
+    deleted_postings: int
+
+
 class UnmergeResponse(BaseModel):
     original_job_id: UUID
     new_job_id: UUID

@@ -7,6 +7,7 @@ import {
   Send,
   SlidersHorizontal,
   ThumbsDown,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
@@ -17,12 +18,14 @@ import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
 import {
   useBulkSetJobOverrideMutation,
   useDeleteJobOverrideMutation,
+  useDeleteRejectedJobsMutation,
   useJobsQuery,
   useJobStatsQuery,
   useSetJobOverrideMutation,
 } from "@/api/queries/jobs";
 import type { FilterDecision, JobStatus, JobSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -138,6 +141,7 @@ export function JobsPage() {
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rejectingJobId, setRejectingJobId] = useState<string | null>(null);
+  const [deleteRejectedOpen, setDeleteRejectedOpen] = useState(false);
 
   useEffect(() => {
     setSearchInput(urlQuery);
@@ -169,6 +173,7 @@ export function JobsPage() {
   const setOverride = useSetJobOverrideMutation();
   const deleteOverride = useDeleteJobOverrideMutation();
   const bulkSetOverride = useBulkSetJobOverrideMutation();
+  const deleteRejected = useDeleteRejectedJobsMutation();
 
   const jobsQuery = useJobsQuery({
     page,
@@ -259,6 +264,22 @@ export function JobsPage() {
     }
   }
 
+  async function handleDeleteAllRejected() {
+    try {
+      const res = await deleteRejected.mutateAsync(undefined);
+      setDeleteRejectedOpen(false);
+      if (res.deleted_jobs === 0 && res.deleted_postings === 0) {
+        toast.info("No deletable rejected jobs found.");
+      } else {
+        toast.success(
+          `Deleted ${res.deleted_jobs} rejected job${res.deleted_jobs === 1 ? "" : "s"} and ${res.deleted_postings} posting${res.deleted_postings === 1 ? "" : "s"}.`,
+        );
+      }
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
   function handleRowClick(event: MouseEvent<HTMLTableRowElement>, jobId: string) {
     const target = event.target as HTMLElement | null;
     if (target?.closest("a, button, input, select, label")) {
@@ -312,12 +333,27 @@ export function JobsPage() {
         title="Discovered Jobs"
         description="Deduplicated canonical job postings filtered against your personal criteria. Jobs you apply to move automatically to Application Tracker."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link to="/filters">
-              <SlidersHorizontal className="h-4 w-4" />
-              Filter settings
-            </Link>
-          </Button>
+          <>
+            {tab === "rejected" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={deleteRejected.isPending}
+                onClick={() => setDeleteRejectedOpen(true)}
+                className="border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete all rejected
+              </Button>
+            ) : null}
+            <Button asChild variant="outline" size="sm">
+              <Link to="/filters">
+                <SlidersHorizontal className="h-4 w-4" />
+                Filter settings
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -818,6 +854,17 @@ export function JobsPage() {
           )}
         </Card>
       )}
+
+      <ConfirmDialog
+        open={deleteRejectedOpen}
+        onOpenChange={setDeleteRejectedOpen}
+        title="Delete all rejected jobs?"
+        description="This permanently removes all open and closed rejected jobs along with their raw postings and filter history to reclaim database storage. Jobs linked to tracked applications are preserved. Still-open roles from enabled sources may be rediscovered on the next scan."
+        confirmLabel="Delete all rejected"
+        destructive
+        isPending={deleteRejected.isPending}
+        onConfirm={() => void handleDeleteAllRejected()}
+      />
     </div>
   );
 }

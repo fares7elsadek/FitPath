@@ -329,4 +329,94 @@ describe("Jobs & Filters flows", () => {
       });
     });
   });
+
+  it("deletes all rejected jobs from the Rejected tab after confirmation", async () => {
+    const user = userEvent.setup();
+    let deleteCalled = false;
+
+    server.use(
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 2,
+          total_closed: 1,
+          by_decision: { relevant: 1, needs_review: 0, rejected: 1, pending: 0 },
+          top_rejection_rules: [],
+          new_today: 2,
+          new_last_7_days: 2,
+        }),
+      ),
+      http.get("/api/v1/jobs", ({ request }) => {
+        const url = new URL(request.url);
+        const decision = url.searchParams.get("decision");
+        if (decision === "rejected" && !deleteCalled) {
+          return HttpResponse.json({
+            items: [
+              {
+                id: JOB_ID,
+                company_id: "88888888-8888-8888-8888-888888888888",
+                company_name: "NavVis",
+                company_logo_url: null,
+                title: "Account Executive",
+                seniority: null,
+                work_mode: "onsite",
+                employment_type: "full_time",
+                location_keys: ["city:berlin|DE"],
+                countries: ["DE"],
+                locations_raw: [{ raw: "Berlin, Germany", is_remote: false }],
+                status: "open",
+                posting_count: 1,
+                is_repost: false,
+                filter_decision: "rejected",
+                has_override: false,
+                override_decision: null,
+                override_note: null,
+                apply_url: "https://example.com/jobs/1",
+                posting_url: "https://example.com/jobs/1",
+                salary_min: null,
+                salary_max: null,
+                salary_currency: null,
+                salary_interval: null,
+                rule_results: [],
+                extracted_facts: {},
+                first_seen_at: "2026-12-22T10:00:00Z",
+                last_seen_at: "2026-12-22T10:00:00Z",
+              },
+            ],
+            total: 1,
+            page: 1,
+            size: 20,
+            pages: 1,
+          });
+        }
+        return HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 });
+      }),
+      http.delete("/api/v1/jobs/rejected", () => {
+        deleteCalled = true;
+        return HttpResponse.json({ deleted_jobs: 2, deleted_postings: 3 });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/jobs"] });
+
+    // Button is hidden on Relevant tab
+    await screen.findByRole("heading", { name: "Discovered Jobs" });
+    expect(screen.queryByRole("button", { name: /Delete all rejected/i })).not.toBeInTheDocument();
+
+    // Switch to Rejected tab
+    await user.click(screen.getByRole("tab", { name: /Rejected/i }));
+    expect(await screen.findByText("Account Executive")).toBeInTheDocument();
+
+    // Open confirmation dialog and confirm
+    await user.click(screen.getByRole("button", { name: /Delete all rejected/i }));
+    expect(await screen.findByText("Delete all rejected jobs?")).toBeInTheDocument();
+    const confirmButtons = screen.getAllByRole("button", { name: "Delete all rejected" });
+    await user.click(confirmButtons[confirmButtons.length - 1]!);
+
+    await waitFor(() => {
+      expect(deleteCalled).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Account Executive")).not.toBeInTheDocument();
+    });
+  });
 });

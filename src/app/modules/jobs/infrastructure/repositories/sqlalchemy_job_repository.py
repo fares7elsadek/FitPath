@@ -3,7 +3,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from rapidfuzz import fuzz
-from sqlalchemy import case, func, or_, select, text, update
+from sqlalchemy import case, delete, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1070,3 +1070,52 @@ class SqlAlchemyJobRepository:
         await self.link_posting_to_job(posting.id, created.id)
         await self.sync_canonical_job(job_id, now)
         return created
+
+    async def delete_rejected_jobs(
+        self, *, status: JobStatus | None = None
+    ) -> tuple[int, int]:
+        has_application = exists(
+            select(1).where(ApplicationModel.job_id == JobModel.id)
+        )
+        conds: list[Any] = [
+            JobModel.filter_decision == FilterDecision.REJECTED.value,
+            ~has_application,
+        ]
+        if status is not None:
+            conds.append(JobModel.status == status.value)
+
+        target_ids = list(
+            (await self.session.execute(select(JobModel.id).where(*conds)))
+            .scalars()
+            .all()
+        )
+        if not target_ids:
+            return 0, 0
+
+        deleted_postings = 0
+        deleted_jobs = 0
+        chunk_size = 1000
+        for i in range(0, len(target_ids), chunk_size):
+            chunk = target_ids[i : i + chunk_size]
+            # Delete linked postings first so description_html, description_text,
+            # and raw_payload storage is reclaimed (canonical_job_id FK is SET NULL).
+            postings_res = cast(
+                CursorResult[Any],
+                await self.session.execute(
+                    delete(JobPostingModel).where(
+                        JobPostingModel.canonical_job_id.in_(chunk)
+                    )
+                ),
+            )
+            deleted_postings += int(postings_res.rowcount or 0)
+
+            # Cascades job_filter_evaluations, job_decision_overrides, job_unmerge_pairs.
+            jobs_res = cast(
+                CursorResult[Any],
+                await self.session.execute(
+                    delete(JobModel).where(JobModel.id.in_(chunk))
+                ),
+            )
+            deleted_jobs += int(jobs_res.rowcount or 0)
+
+        return deleted_jobs, deleted_postings

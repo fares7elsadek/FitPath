@@ -3,7 +3,11 @@ from uuid import UUID
 from app.modules.filtering.domain.entities.filter_entity import JobDecisionOverride
 from app.modules.filtering.domain.repository.filter_repository import FilterRepository
 from app.modules.filtering.domain.services.queue import FilteringQueue
-from app.modules.jobs.domain.entities.job_entity import FilterDecision, Job
+from app.modules.jobs.domain.entities.job_entity import (
+    FilterDecision,
+    Job,
+    JobStatus,
+)
 from app.modules.jobs.domain.repository.job_repository import (
     JobDetailRow,
     JobListFilters,
@@ -151,3 +155,13 @@ class JobService:
         if self.filtering_queue is not None:
             await self.filtering_queue.enqueue_evaluate_jobs([job_id, created.id])
         return created
+
+    async def delete_rejected_jobs(
+        self, *, status: JobStatus | None = None
+    ) -> tuple[int, int]:
+        deleted_jobs, deleted_postings = await self.job_repo.delete_rejected_jobs(
+            status=status
+        )
+        if deleted_jobs > 0 or deleted_postings > 0:
+            await self.uow.commit()
+        return deleted_jobs, deleted_postings
