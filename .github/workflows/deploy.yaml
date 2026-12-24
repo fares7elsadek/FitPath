@@ -135,8 +135,8 @@ jobs:
           context: .
           file: Dockerfile
           push: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=registry,ref=ghcr.io/${{ steps.owner.outputs.name }}/fitpath:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ steps.owner.outputs.name }}/fitpath:buildcache,mode=max,ignore-error=true
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/fitpath:${{ github.sha }}
             ghcr.io/${{ steps.owner.outputs.name }}/fitpath:latest
