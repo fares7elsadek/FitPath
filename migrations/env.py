@@ -3,8 +3,8 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
-from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.engine import URL, Connection
+from sqlalchemy.ext.asyncio import async_engine_from_config, create_async_engine
 from sqlalchemy.schema import SchemaItem
 
 from app.config import Settings, get_settings
@@ -13,11 +13,15 @@ import app.shared.infrastructure.models  # noqa: F401
 
 config = context.config
 
-if not config.get_main_option("sqlalchemy.url") or config.get_main_option(
-    "sqlalchemy.url"
-) == "driver://user:pass@localhost/dbname":
-    settings: Settings = get_settings()
-    config.set_main_option("sqlalchemy.url", settings.asyncpg_database_url())
+_DEFAULT_ALEMBIC_URL = "driver://user:pass@localhost/dbname"
+
+
+def _configured_url() -> str | None:
+    raw = config.get_main_option("sqlalchemy.url")
+    if not raw or raw == _DEFAULT_ALEMBIC_URL:
+        return None
+    return raw
+
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -38,7 +42,7 @@ def include_object(
 
 
 def run_migrations_offline() -> None:
-    url = config.get_main_option("sqlalchemy.url")
+    url: str | URL = _configured_url() or get_settings().asyncpg_database_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -67,11 +71,20 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    configured = _configured_url()
+    if configured is not None:
+        connectable = async_engine_from_config(
+            config.get_section(config.config_ini_section, {}),
+            prefix="sqlalchemy.",
+            poolclass=pool.NullPool,
+        )
+    else:
+        settings: Settings = get_settings()
+        connectable = create_async_engine(
+            settings.asyncpg_database_url(),
+            poolclass=pool.NullPool,
+            connect_args=settings.asyncpg_connect_args(),
+        )
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

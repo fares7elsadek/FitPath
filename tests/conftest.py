@@ -221,7 +221,12 @@ class FakeRefreshTokenRepository:
 def make_test_settings(**overrides: Any) -> Settings:
     defaults: dict[str, Any] = {
         "app_env": "test",
-        "database_url": "postgresql+asyncpg://admin:password@localhost:5433/fitpath_test",
+        "db_user": "admin",
+        "db_password": "password",
+        "db_host": "localhost",
+        "db_port": 5433,
+        "db_name": "fitpath_test",
+        "db_ssl": None,
         "test_database_url": "postgresql+asyncpg://admin:password@localhost:5433/fitpath_test",
         "db_echo": False,
         "jwt_secret": TEST_JWT_SECRET,

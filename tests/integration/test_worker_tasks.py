@@ -5,6 +5,7 @@ from uuid import uuid4
 from procrastinate.testing import InMemoryConnector
 import pytest
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.modules.sources.infrastructure.queue import ProcrastinateScanQueue
@@ -35,8 +36,18 @@ async def test_procrastinate_psycopg_connector_enqueues_and_locks_in_postgres(
     pg_engine: AsyncEngine,
 ) -> None:
     """Verify Procrastinate + PsycopgConnector works against real PostgreSQL."""
-    db_url = get_test_database_url()
-    settings = make_test_settings(database_url=db_url)
+    db_url = make_url(get_test_database_url())
+    ssl_mode = db_url.query.get("sslmode") or db_url.query.get("ssl")
+    if isinstance(ssl_mode, tuple):
+        ssl_mode = ssl_mode[0] if ssl_mode else None
+    settings = make_test_settings(
+        db_user=db_url.username or "admin",
+        db_password=db_url.password or "password",
+        db_host=db_url.host or "localhost",
+        db_port=db_url.port or 5433,
+        db_name=db_url.database or "fitpath_test",
+        db_ssl=ssl_mode,
+    )
     sid = uuid4()
 
     async def _run() -> tuple[bool, bool]:

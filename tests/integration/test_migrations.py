@@ -31,7 +31,7 @@ async def test_migrations_upgrade_downgrade_roundtrip_and_no_drift(
     def _run_roundtrip(sync_conn: object) -> list[object]:
         cfg.attributes["connection"] = sync_conn
         # Downgrade only our application branch (Procrastinate's branch is irreversible)
-        command.downgrade(cfg, "7a2b5c4d3e07@base")
+        command.downgrade(cfg, "8b3c6d5e4f08@base")
         command.upgrade(cfg, "heads")
 
         mc = MigrationContext.configure(
@@ -42,7 +42,7 @@ async def test_migrations_upgrade_downgrade_roundtrip_and_no_drift(
                 "include_object": _include_object,
             },
         )
-        return compare_metadata(mc, Base.metadata)
+        return list(compare_metadata(mc, Base.metadata))
 
     async with pg_engine.connect() as conn:
         diffs = await conn.run_sync(_run_roundtrip)
