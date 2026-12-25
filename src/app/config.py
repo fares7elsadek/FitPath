@@ -3,8 +3,10 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import psycopg.conninfo
 from pydantic import EmailStr, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -47,7 +49,12 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["dev", "test", "prod"] = "dev"
-    database_url: PostgresDsn
+    db_user: str
+    db_password: str
+    db_host: str
+    db_port: int = 5432
+    db_name: str
+    db_ssl: str | None = "require"
     test_database_url: PostgresDsn | None = None
     db_echo: bool = False
     jwt_secret: SecretStr
@@ -113,20 +120,44 @@ class Settings(BaseSettings):
             return self.refresh_cookie_secure
         return self.app_env == "prod"
 
-    def asyncpg_database_url(self) -> str:
-        """Return an asyncpg-compatible SQLAlchemy URL (translates sslmode/channel_binding)."""
-        return normalize_asyncpg_url(self.database_url.unicode_string())
+    @property
+    def database_url(self) -> URL:
+        """Build an asyncpg SQLAlchemy URL from discrete DB_* settings."""
+        query: dict[str, str] = {}
+        if self.db_ssl:
+            query["ssl"] = self.db_ssl
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_password,
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+            query=query,
+        )
+
+    def asyncpg_database_url(self) -> URL:
+        """Return an asyncpg-compatible SQLAlchemy URL."""
+        return self.database_url
 
     def asyncpg_connect_args(self) -> dict[str, Any]:
         """Return connect_args for create_async_engine."""
-        return asyncpg_connect_args(self.database_url.unicode_string())
+        if "-pooler." in self.db_host:
+            return {"statement_cache_size": 0}
+        return {}
 
     def psycopg_database_url(self) -> str:
-        """Return a libpq/psycopg-compatible PostgreSQL DSN (without +asyncpg)."""
-        raw = self.database_url.unicode_string()
-        if raw.startswith("postgresql+asyncpg://"):
-            return "postgresql://" + raw.removeprefix("postgresql+asyncpg://")
-        return raw
+        """Return a libpq/psycopg-compatible PostgreSQL conninfo string."""
+        params: dict[str, Any] = {
+            "host": self.db_host,
+            "port": self.db_port,
+            "dbname": self.db_name,
+            "user": self.db_user,
+            "password": self.db_password,
+        }
+        if self.db_ssl:
+            params["sslmode"] = self.db_ssl
+        return psycopg.conninfo.make_conninfo(**params)
 
 
 @lru_cache
