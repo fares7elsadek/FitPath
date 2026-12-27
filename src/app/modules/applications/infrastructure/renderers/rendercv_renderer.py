@@ -1,5 +1,4 @@
 import asyncio
-from datetime import UTC, datetime
 import json
 import logging
 from pathlib import Path
@@ -14,7 +13,6 @@ import typst
 from app.modules.applications.domain.entities.application_entity import DocumentType
 from app.modules.applications.domain.services.document_renderer import DocumentRenderError
 from app.modules.applications.domain.services.yaml_validator import (
-    CoverLetterPayload,
     validate_document_yaml,
 )
 
@@ -63,9 +61,10 @@ class RenderCvDocumentRenderer:
 
         async with self._semaphore:
             if validated.renderer_mode == "typst_cover_letter":
-                assert validated.cover_letter is not None
                 return await asyncio.wait_for(
-                    asyncio.to_thread(self._compile_cover_letter_sync, validated.cover_letter),
+                    asyncio.to_thread(
+                        self._compile_cover_letter_sync, validated.cover_letter_blocks
+                    ),
                     timeout=self._timeout_seconds,
                 )
             return await self._compile_rendercv_async(validated.cleaned_yaml)
@@ -126,14 +125,13 @@ class RenderCvDocumentRenderer:
                 raise DocumentRenderError("RenderCV produced an invalid PDF output.")
             return pdf_bytes
 
-    def _compile_cover_letter_sync(self, payload: CoverLetterPayload) -> bytes:
+    def _compile_cover_letter_sync(self, blocks: tuple[tuple[str, ...], ...]) -> bytes:
         template_source = _COVER_LETTER_TEMPLATE.read_text(encoding="utf-8")
-        data_dict = payload.model_dump()
-        if not data_dict.get("date"):
-            data_dict["date"] = datetime.now(UTC).strftime("%B %d, %Y")
-        data_dict["paragraphs"] = [p.strip() for p in payload.paragraphs if p.strip()]
-        if not data_dict["paragraphs"]:
+        cleaned_blocks = [list(block) for block in blocks if block]
+        if not cleaned_blocks:
             raise DocumentRenderError("Cover letter must include at least one non-empty paragraph.")
+
+        data_dict = {"blocks": cleaned_blocks}
 
         with tempfile.TemporaryDirectory(prefix="fitpath-letter-") as tmp_dir:
             tmp_path = Path(tmp_dir)

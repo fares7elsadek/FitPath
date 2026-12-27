@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  FileText,
   Plus,
   Save,
   Send,
@@ -169,8 +170,9 @@ export function ApplicationDetailPage() {
 
   async function handleSaveYaml(docType: DocumentType) {
     const content = docType === "cv" ? cvYaml : clYaml;
+    const docLabel = docType === "cv" ? "CV YAML" : "Cover Letter text";
     if (!content.trim()) {
-      toast.error(`Paste your ${docType === "cv" ? "CV" : "Cover Letter"} YAML first.`);
+      toast.error(`Paste your ${docLabel} first.`);
       return;
     }
     if (docType === "cv") setCvError(null);
@@ -182,19 +184,20 @@ export function ApplicationDetailPage() {
         docType,
         yamlContent: content,
       });
-      toast.success(`Saved ${docType === "cv" ? "CV" : "Cover Letter"} YAML (v${saved.version})`);
+      toast.success(`Saved ${docLabel} (v${saved.version})`);
     } catch (err) {
       const msg = toUiError(err).message;
       if (docType === "cv") setCvError(msg);
       else setClError(msg);
-      toast.error("YAML validation failed");
+      toast.error(docType === "cv" ? "YAML validation failed" : "Cover letter validation failed");
     }
   }
 
   async function handleGeneratePdf(docType: DocumentType) {
     const content = docType === "cv" ? cvYaml : clYaml;
+    const docLabel = docType === "cv" ? "CV YAML" : "Cover Letter text";
     if (!content.trim()) {
-      toast.error(`Paste your ${docType === "cv" ? "CV" : "Cover Letter"} YAML first.`);
+      toast.error(`Paste your ${docLabel} first.`);
       return;
     }
     if (docType === "cv") setCvError(null);
@@ -395,7 +398,7 @@ export function ApplicationDetailPage() {
         value={currentTab}
         onChange={setActiveTab}
         items={[
-          { id: "prepare", label: "1. Prompt, YAMLs & PDFs" },
+          { id: "prepare", label: "1. Prompt, Documents & PDFs" },
           {
             id: "tracking",
             label: "2. Tracking & Interviews",
@@ -418,8 +421,8 @@ export function ApplicationDetailPage() {
                   <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs">
                     [job_description]
                   </code>{" "}
-                  already filled in. Paste this into ChatGPT or Claude to generate your CV &amp;
-                  Cover Letter YAMLs.
+                  already filled in. Paste this into ChatGPT or Claude to generate your CV YAML
+                  &amp; Cover Letter text.
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -510,13 +513,13 @@ export function ApplicationDetailPage() {
               </CardContent>
             </Card>
 
-            {/* Cover Letter YAML */}
+            {/* Cover Letter Text */}
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileCode2 className="h-4 w-4 text-status-info" />
-                    Cover Letter YAML
+                    <FileText className="h-4 w-4 text-status-info" />
+                    Cover Letter Text
                   </CardTitle>
                   {app.cover_letter_document?.last_generated_at ? (
                     <Badge variant="info" className="gap-1 text-[10px]">
@@ -527,14 +530,13 @@ export function ApplicationDetailPage() {
                   ) : null}
                 </div>
                 <CardDescription>
-                  Supports both <code className="font-mono text-xs">cover_letter:</code> YAML
-                  (built-in Typst letter) and RenderCV <code className="font-mono text-xs">cv:</code>{" "}
-                  YAML.
+                  Paste your plain-text cover letter (including header, body, and closing). FitPath
+                  formats it into a standard A4 PDF on click.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Textarea
-                  aria-label="Cover Letter YAML"
+                  aria-label="Cover Letter Text"
                   rows={14}
                   value={clYaml}
                   onChange={(e) => {
@@ -542,9 +544,9 @@ export function ApplicationDetailPage() {
                     if (clError) setClError(null);
                   }}
                   placeholder={
-                    "cover_letter:\n  sender_name: Your Name\n  company_name: Company\n  paragraphs:\n    - ..."
+                    "Your Name\nyour.email@example.com · City, Country\n\nDear Hiring Team,\n\nI am writing to express my interest in the role...\n\nBest regards,\nYour Name"
                   }
-                  className="font-mono text-xs leading-relaxed"
+                  className="text-sm leading-relaxed"
                 />
                 {clError ? (
                   <div
@@ -562,7 +564,7 @@ export function ApplicationDetailPage() {
                     onClick={() => void handleSaveYaml("cover_letter")}
                   >
                     <Save className="h-3.5 w-3.5" />
-                    Save Cover Letter YAML
+                    Save Cover Letter
                   </Button>
                   <Button
                     size="sm"

@@ -482,12 +482,12 @@ class ApplicationService:
                 updated_at=now,
             )
         )
-        label = "CV" if doc_type == DocumentType.CV else "Cover Letter"
+        label = "CV YAML" if doc_type == DocumentType.CV else "Cover Letter text"
         await self.app_repo.add_event(
             ApplicationEvent(
                 application_id=application_id,
                 event_type=ApplicationEventType.YAML_SAVED,
-                message=f"Saved {label} YAML (v{saved.version}).",
+                message=f"Saved {label} (v{saved.version}).",
                 created_at=now,
             )
         )
@@ -521,9 +521,9 @@ class ApplicationService:
                 yaml_text = existing.yaml_content
 
         if not yaml_text or not yaml_text.strip():
-            label = "CV" if doc_type == DocumentType.CV else "Cover Letter"
+            label = "CV YAML" if doc_type == DocumentType.CV else "Cover Letter text"
             raise ValidationException(
-                f"No {label} YAML provided or saved for this application."
+                f"No {label} provided or saved for this application."
             )
 
         # Validate & compile ephemerally BEFORE mutating DB so invalid YAML never saves bad state
@@ -550,9 +550,20 @@ class ApplicationService:
             )
         await self.app_repo.mark_document_generated(application_id, doc_type, now)
 
+        fallback_cv_name = ""
+        if not settings.candidate_name.strip():
+            if doc_type == DocumentType.CV:
+                fallback_cv_name = _extract_yaml_candidate_name(validated.cleaned_yaml)
+            else:
+                cv_doc = await self.app_repo.get_document(application_id, DocumentType.CV)
+                if cv_doc is not None:
+                    fallback_cv_name = _extract_yaml_candidate_name(cv_doc.yaml_content)
+                elif settings.base_cv_yaml:
+                    fallback_cv_name = _extract_yaml_candidate_name(settings.base_cv_yaml)
+
         resolved_candidate_name = (
             settings.candidate_name.strip()
-            or _extract_yaml_candidate_name(validated.cleaned_yaml)
+            or fallback_cv_name
             or default_candidate_name.strip()
         )
         filename = build_pdf_filename(
