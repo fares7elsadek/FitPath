@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Briefcase,
   ClipboardList,
-  Compass,
   Loader2,
   Lock,
   Moon,
@@ -15,6 +14,8 @@ import { useForm } from "react-hook-form";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 
+import { FitPathMark, FitPathWordmark } from "@/components/brand/FitPathLogo";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { useTheme } from "@/components/common/ThemeProvider";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,19 +40,21 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 const HIGHLIGHTS = [
   {
     icon: Radar,
-    title: "Automated ATS discovery",
+    title: "Autonomous ATS discovery",
     description:
-      "Monitors Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, and Personio boards on your schedule.",
+      "Continuously monitors 30+ ATS boards including Greenhouse, Lever, Ashby, Workday, BambooHR, and Personio.",
   },
   {
     icon: Briefcase,
-    title: "Deterministic job filtering",
-    description: "Deduplicates postings and explains every match or rejection rule.",
+    title: "Deterministic rules + Fitpathy AI",
+    description:
+      "Deduplicates postings, runs transparent rule checks, and evaluates role fit with your AI agent.",
   },
   {
     icon: ClipboardList,
     title: "RenderCV & application studio",
-    description: "Tailor CV and cover letter PDFs and track every interview stage.",
+    description:
+      "Generate tailored CV and cover letter PDFs independently and track every interview round.",
   },
 ];
 
@@ -118,24 +121,20 @@ export function LoginPage() {
 
       {/* Editorial left brand column (desktop) */}
       <aside className="hidden lg:col-span-5 lg:flex lg:flex-col lg:justify-between border-r border-border/80 bg-card px-10 py-10">
-        <div className="flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Compass className="h-5 w-5" />
-          </span>
-          <span>FitPath</span>
-        </div>
+        <FitPathWordmark size="lg" subtitle="AI Career Agent" />
 
         <div className="space-y-8">
-          <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-              Smart Hiring Assistant
-            </p>
-            <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-foreground">
-              A focused workspace for every step of your job search.
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-agent-border/80 bg-agent-bg/70 px-3 py-1 text-xs font-semibold text-agent">
+              <FitpathyAvatar size="xs" state="active" />
+              <span>Powered by Fitpathy AI</span>
+            </div>
+            <h2 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-foreground">
+              Your autonomous command center for smarter job discovery.
             </h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Discover open roles directly from company ATS boards, filter out noise automatically,
-              and prepare tailored applications without spreadsheet chaos.
+              Scan company ATS boards directly, filter out noise deterministically, let Fitpathy AI
+              surface high-fit roles, and craft tailored applications in one focused workspace.
             </p>
           </div>
 
@@ -143,8 +142,11 @@ export function LoginPage() {
             {HIGHLIGHTS.map((item) => {
               const Icon = item.icon;
               return (
-                <li key={item.title} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                <li
+                  key={item.title}
+                  className="flex items-start gap-3.5 rounded-xl border border-border/75 bg-surface-subtle/40 p-3.5"
+                >
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/14 text-primary">
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="space-y-0.5">
@@ -167,17 +169,19 @@ export function LoginPage() {
       {/* Sign-in form column */}
       <div className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6 lg:col-span-7">
         <div className="w-full max-w-sm space-y-6">
-          <div className="flex flex-col items-center space-y-2 text-center lg:items-start lg:text-left">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs lg:hidden">
-              <Compass className="h-5 w-5" />
+          <div className="flex flex-col items-center space-y-2.5 text-center lg:items-start lg:text-left">
+            <div className="lg:hidden">
+              <FitPathMark size="lg" />
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-tight">FitPath</h1>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight">
+              Fit<span className="text-primary">Path</span>
+            </h1>
             <p className="text-sm text-muted-foreground">
-              Sign in to your personal hiring assistant
+              Sign in to your AI-powered job-search assistant
             </p>
           </div>
 
-          <Card className="shadow-sm">
+          <Card className="shadow-md">
             <CardHeader>
               <CardTitle>Sign in</CardTitle>
               <CardDescription>
@@ -188,7 +192,7 @@ export function LoginPage() {
               {reason === "session_expired" && !formError ? (
                 <div
                   role="status"
-                  className="mb-4 flex items-start gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>Your session expired. Please sign in again.</span>
@@ -198,7 +202,7 @@ export function LoginPage() {
               {formError ? (
                 <div
                   role="alert"
-                  className="mb-4 flex items-start gap-2.5 rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger"
                 >
                   {lockoutSeconds !== null ? (
                     <Lock className="mt-0.5 h-4 w-4 shrink-0" />

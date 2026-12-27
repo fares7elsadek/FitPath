@@ -5,16 +5,16 @@ import {
   ExternalLink,
   GitBranch,
   HelpCircle,
+  Loader2,
   MapPin,
   MinusCircle,
   RotateCcw,
   Send,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -26,6 +26,7 @@ import {
   useUnmergePostingMutation,
 } from "@/api/queries/jobs";
 import type { FilterDecision, ProviderKind, RuleResult } from "@/api/types";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -87,6 +88,15 @@ export function JobDetailPage() {
   const unmergePosting = useUnmergePostingMutation();
 
   const [overrideNote, setOverrideNote] = useState("");
+  const [pendingDecision, setPendingDecision] = useState<FilterDecision | null>(null);
+  const [unmergingPostingId, setUnmergingPostingId] = useState<string | null>(null);
+
+  // Reset local form inputs when switching between jobs
+  useEffect(() => {
+    setOverrideNote("");
+    setPendingDecision(null);
+    setUnmergingPostingId(null);
+  }, [jobId]);
 
   if (detailQuery.isLoading) {
     return (
@@ -115,6 +125,7 @@ export function JobDetailPage() {
   const job = detailQuery.data;
 
   async function handleOverride(decision: FilterDecision) {
+    setPendingDecision(decision);
     try {
       await setOverride.mutateAsync({
         jobId: job.id,
@@ -125,6 +136,8 @@ export function JobDetailPage() {
       toast.success(`Marked job as ${decision}`);
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setPendingDecision(null);
     }
   }
 
@@ -147,12 +160,15 @@ export function JobDetailPage() {
   }
 
   async function handleUnmerge(postingId: string) {
+    setUnmergingPostingId(postingId);
     try {
       const res = await unmergePosting.mutateAsync({ jobId: job.id, postingId });
       toast.success("Posting split into a separate canonical job");
       navigate(`/jobs/${res.new_job_id}`);
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setUnmergingPostingId(null);
     }
   }
 
@@ -222,8 +238,12 @@ export function JobDetailPage() {
                 disabled={startApplication.isPending}
                 onClick={() => void handleStartApply()}
               >
-                <Send className="h-3.5 w-3.5" />
-                Prepare &amp; Apply
+                {startApplication.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+                {startApplication.isPending ? "Opening…" : "Prepare & Apply"}
               </Button>
             )}
             {job.apply_url ? (
@@ -282,15 +302,21 @@ export function JobDetailPage() {
       {/* Main grid: Fitpathy AI, Rule breakdown & Description (left) + Overrides, Facts & Postings (right) */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2 min-w-0">
-          {/* Fitpathy AI Evaluation */}
+          {/* Fitpathy AI Agent Verdict Card */}
           {job.ai_evaluation ? (
-            <Card className="border-primary/30 bg-primary/[0.02]">
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-primary" />
-                    {job.ai_evaluation.agent_name} AI Evaluation
-                  </CardTitle>
+            <Card className="border-agent-border/80 bg-card overflow-hidden">
+              <CardHeader className="border-b border-border/60 bg-agent-bg/30">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <FitpathyAvatar size="md" state="active" />
+                    <div>
+                      <CardTitle>{job.ai_evaluation.agent_name} AI Evaluation</CardTitle>
+                      <CardDescription>
+                        Second-stage AI verification against your filter profile and candidate
+                        background.
+                      </CardDescription>
+                    </div>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant={
@@ -303,18 +329,15 @@ export function JobDetailPage() {
                         ? `Approved by ${job.ai_evaluation.agent_name}`
                         : `Rejected by ${job.ai_evaluation.agent_name}`}
                     </Badge>
-                    <span className="font-display text-lg font-bold tabular-nums text-foreground">
+                    <span className="font-mono text-xl font-bold tabular-nums text-foreground">
                       {job.ai_evaluation.match_percentage}%
                     </span>
                   </div>
                 </div>
-                <CardDescription>
-                  Second-stage AI verification against your filter profile and candidate background.
-                </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-4 pt-4 sm:pt-5">
                 <div
-                  className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                  className="h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle"
                   role="progressbar"
                   aria-valuenow={job.ai_evaluation.match_percentage}
                   aria-valuemin={0}
@@ -327,7 +350,7 @@ export function JobDetailPage() {
                       job.ai_evaluation.match_percentage >= 80
                         ? "bg-status-success"
                         : job.ai_evaluation.match_percentage >= 60
-                          ? "bg-primary"
+                          ? "bg-agent"
                           : "bg-status-danger",
                     )}
                     style={{ width: `${job.ai_evaluation.match_percentage}%` }}
@@ -342,11 +365,11 @@ export function JobDetailPage() {
                 job.ai_evaluation.concerns.length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {job.ai_evaluation.strengths.length > 0 ? (
-                      <div className="rounded-lg border border-status-success-border/60 bg-status-success-bg/30 p-3 space-y-1.5">
+                      <div className="rounded-xl border border-status-success-border/60 bg-status-success-bg/30 p-3.5 space-y-1.5">
                         <p className="text-xs font-semibold uppercase tracking-wider text-status-success">
                           Strengths
                         </p>
-                        <ul className="space-y-1 text-xs text-foreground/90">
+                        <ul className="space-y-1.5 text-xs text-foreground/90">
                           {job.ai_evaluation.strengths.map((item, idx) => (
                             <li key={idx} className="flex items-start gap-1.5 break-words">
                               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-success" />
@@ -358,11 +381,11 @@ export function JobDetailPage() {
                     ) : null}
 
                     {job.ai_evaluation.concerns.length > 0 ? (
-                      <div className="rounded-lg border border-status-warning-border/60 bg-status-warning-bg/30 p-3 space-y-1.5">
+                      <div className="rounded-xl border border-status-warning-border/60 bg-status-warning-bg/30 p-3.5 space-y-1.5">
                         <p className="text-xs font-semibold uppercase tracking-wider text-status-warning">
                           Concerns &amp; Gaps
                         </p>
-                        <ul className="space-y-1 text-xs text-foreground/90">
+                        <ul className="space-y-1.5 text-xs text-foreground/90">
                           {job.ai_evaluation.concerns.map((item, idx) => (
                             <li key={idx} className="flex items-start gap-1.5 break-words">
                               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-warning" />
@@ -412,14 +435,14 @@ export function JobDetailPage() {
                   <div
                     key={r.rule}
                     className={cn(
-                      "rounded-lg border p-3.5 space-y-1.5",
+                      "rounded-xl border p-3.5 space-y-1.5",
                       ruleContainerTone(r.outcome),
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <RuleIcon outcome={r.outcome} />
-                        <span className="text-sm font-medium capitalize">
+                        <span className="text-sm font-semibold capitalize">
                           {r.rule.replace(/_/g, " ")}
                         </span>
                       </div>
@@ -471,8 +494,8 @@ export function JobDetailPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               {job.override_decision ? (
-                <div className="rounded-lg border border-border bg-surface-subtle/70 p-3 text-xs space-y-1">
-                  <p className="font-medium">
+                <div className="rounded-xl border border-border bg-surface-subtle/70 p-3 text-xs space-y-1">
+                  <p className="font-semibold">
                     Active override: <span className="uppercase">{job.override_decision}</span>
                   </p>
                   {job.override_note ? (
@@ -493,7 +516,11 @@ export function JobDetailPage() {
                   disabled={setOverride.isPending}
                   onClick={() => void handleOverride("relevant")}
                 >
-                  <ThumbsUp className="h-3.5 w-3.5" />
+                  {pendingDecision === "relevant" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ThumbsUp className="h-3.5 w-3.5" />
+                  )}
                   Mark Relevant
                 </Button>
                 <Button
@@ -502,7 +529,11 @@ export function JobDetailPage() {
                   disabled={setOverride.isPending}
                   onClick={() => void handleOverride("rejected")}
                 >
-                  <ThumbsDown className="h-3.5 w-3.5" />
+                  {pendingDecision === "rejected" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ThumbsDown className="h-3.5 w-3.5" />
+                  )}
                   Mark Rejected
                 </Button>
                 {job.override_decision ? (
@@ -525,14 +556,14 @@ export function JobDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Extracted Facts</CardTitle>
-              <CardDescription>Structured signals reusable by future AI scoring.</CardDescription>
+              <CardDescription>Structured signals extracted from the posting.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3.5 text-xs">
               <div>
                 <p className="mb-1 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
                   Experience
                 </p>
-                <p className="text-sm font-medium text-foreground">
+                <p className="text-sm font-semibold text-foreground">
                   {minYears !== null ? `${minYears}+ years required` : "Not specified"}
                 </p>
               </div>
@@ -618,53 +649,60 @@ export function JobDetailPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {job.postings.map((p) => (
-                <div
-                  key={p.id}
-                  className="rounded-lg border border-border/80 bg-surface-subtle/40 p-3 text-xs space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      {p.source_provider_kind ? (
-                        <ProviderBadge kind={p.source_provider_kind as ProviderKind} />
-                      ) : null}
-                      <Link
-                        to={`/sources/${p.source_id}`}
-                        className="truncate font-medium hover:text-primary hover:underline"
-                      >
-                        {p.source_display_name ?? "Source"}
-                      </Link>
+              {job.postings.map((p) => {
+                const isUnmerging = unmergingPostingId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-border/80 bg-surface-subtle/40 p-3 text-xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {p.source_provider_kind ? (
+                          <ProviderBadge kind={p.source_provider_kind as ProviderKind} />
+                        ) : null}
+                        <Link
+                          to={`/sources/${p.source_id}`}
+                          className="truncate font-medium hover:text-primary hover:underline"
+                        >
+                          {p.source_display_name ?? "Source"}
+                        </Link>
+                      </div>
+                      <Badge variant={p.status === "open" ? "success" : "muted"}>{p.status}</Badge>
                     </div>
-                    <Badge variant={p.status === "open" ? "success" : "muted"}>{p.status}</Badge>
-                  </div>
-                  <p className="break-all font-mono text-[11px] text-muted-foreground">
-                    ID: {p.external_id}
-                    {p.requisition_id ? ` · Req: ${p.requisition_id}` : ""}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <a
-                      href={p.posting_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      Open original
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    {job.postings.length > 1 ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={unmergePosting.isPending}
-                        onClick={() => void handleUnmerge(p.id)}
+                    <p className="break-all font-mono text-[11px] text-muted-foreground">
+                      ID: {p.external_id}
+                      {p.requisition_id ? ` · Req: ${p.requisition_id}` : ""}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <a
+                        href={p.posting_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                       >
-                        <GitBranch className="h-3 w-3" />
-                        Unmerge
-                      </Button>
-                    ) : null}
+                        Open original
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {job.postings.length > 1 ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={isUnmerging}
+                          onClick={() => void handleUnmerge(p.id)}
+                        >
+                          {isUnmerging ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <GitBranch className="h-3 w-3" />
+                          )}
+                          {isUnmerging ? "Splitting…" : "Unmerge"}
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </CardContent>
           </Card>
         </div>

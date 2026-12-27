@@ -49,6 +49,7 @@ export function useUpdateFilterProfileMutation() {
     onSuccess: (updated) => {
       qc.setQueryData(filterKeys.profile(), updated);
       void qc.invalidateQueries({ queryKey: jobKeys.all });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
     },
   });
 }
@@ -71,13 +72,20 @@ export function useTriggerReevaluateMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: jobKeys.all });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
     },
   });
 }
 
-export function useAIStatusQuery(options?: { refetchInterval?: number | false }) {
+export function useAIStatusQuery(options?: {
+  refetchInterval?: number | false;
+  enabled?: boolean;
+}) {
   return useQuery({
     queryKey: filterKeys.aiStatus(),
+    enabled: options?.enabled ?? true,
+    staleTime: 15_000,
+    retry: false,
     queryFn: async (): Promise<AIStatus> => {
       const res = await api.GET("/api/v1/filters/ai-status");
       return unwrapOrThrow(res);

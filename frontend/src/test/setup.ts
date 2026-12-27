@@ -51,9 +51,24 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = ResizeObserverStub;
 }
 
+if (typeof window !== "undefined") {
+  window.scrollTo = () => {};
+}
+
 export const server = setupServer(
   http.post("/api/v1/auth/refresh", () =>
     HttpResponse.json({ error: "Missing refresh token." }, { status: 401 }),
+  ),
+  http.get("/api/v1/filters/ai-status", () =>
+    HttpResponse.json({
+      enabled: false,
+      agent_name: "Fitpathy",
+      model_id: null,
+      batch_size: 10,
+      pending_jobs: 0,
+      batches_used_today: 0,
+      daily_batch_limit: 400,
+    }),
   ),
   http.get("/api/v1/sources/providers", () =>
     HttpResponse.json({

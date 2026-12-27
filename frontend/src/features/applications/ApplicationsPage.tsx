@@ -97,6 +97,7 @@ export function ApplicationsPage() {
   const [columnLimits, setColumnLimits] = useState<Record<string, number>>({});
   const [mobileStage, setMobileStage] = useState<string | null>(null);
   const [mobileStagePage, setMobileStagePage] = useState(1);
+  const [updatingAppIds, setUpdatingAppIds] = useState<Set<string>>(() => new Set());
 
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -127,6 +128,26 @@ export function ApplicationsPage() {
   const updateApp = useUpdateApplicationMutation();
   const createManual = useCreateManualApplicationMutation();
   const extractJobUrl = useExtractJobUrlMutation();
+
+  // Keep search input synchronized with URL on back/forward navigation
+  useEffect(() => {
+    setSearchText(queryParam);
+  }, [queryParam]);
+
+  // Debounce URL `q` updates so Table mode never fires an API call on every keystroke
+  // and search persists cleanly when toggling between Board and Table views.
+  useEffect(() => {
+    const trimmed = searchText.trim();
+    if (trimmed === queryParam) return;
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(searchParams);
+      if (trimmed) next.set("q", trimmed);
+      else next.delete("q");
+      next.set("page", "1");
+      setSearchParams(next, { replace: true });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchText, queryParam, searchParams, setSearchParams]);
 
   // Reset mobile stage page when search, stage, or closed filter changes
   useEffect(() => {
@@ -193,6 +214,7 @@ export function ApplicationsPage() {
 
   async function handleQuickStatusChange(app: ApplicationSummary, nextStatus: ApplicationStatus) {
     if (nextStatus === app.status) return;
+    setUpdatingAppIds((prev) => new Set(prev).add(app.id));
     try {
       await updateApp.mutateAsync({
         applicationId: app.id,
@@ -201,6 +223,12 @@ export function ApplicationsPage() {
       toast.success(`Moved ${app.job_title} to ${getStatusMeta(nextStatus).label}`);
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setUpdatingAppIds((prev) => {
+        const next = new Set(prev);
+        next.delete(app.id);
+        return next;
+      });
     }
   }
 
@@ -357,18 +385,19 @@ export function ApplicationsPage() {
       Boolean(app.next_follow_up_at) ||
       showStageBadge;
     const timestamp = app.applied_at ?? app.status_changed_at;
+    const isRowUpdating = updatingAppIds.has(app.id);
 
     return (
       <article
         key={app.id}
-        className="group rounded-xl border border-border/80 bg-card p-3 shadow-2xs space-y-2.5 transition-all hover:border-primary/40 hover:shadow-xs"
+        className="fp-surface-interactive group rounded-xl border border-border/80 bg-card p-3 shadow-2xs space-y-2.5"
       >
         <div className="flex items-start gap-2.5">
           <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
           <div className="min-w-0 flex-1">
             <Link
               to={`/applications/${app.id}`}
-              className="line-clamp-2 font-display text-[13px] font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
+              className="line-clamp-2 font-display text-[13px] font-bold leading-snug text-foreground hover:text-primary hover:underline break-words"
             >
               {app.job_title}
             </Link>
@@ -426,7 +455,7 @@ export function ApplicationsPage() {
             compact
             aria-label={`Move ${app.job_title} status`}
             value={app.status}
-            disabled={updateApp.isPending}
+            disabled={isRowUpdating}
             onChange={(e) =>
               void handleQuickStatusChange(app, e.target.value as ApplicationStatus)
             }
@@ -497,7 +526,9 @@ export function ApplicationsPage() {
               <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {kpi.label}
               </span>
-              <span className={cn("mt-0.5 font-display text-lg font-bold tabular-nums", kpi.tone)}>
+              <span
+                className={cn("mt-0.5 font-display text-lg font-extrabold tabular-nums", kpi.tone)}
+              >
                 {boardQuery.isLoading ? "…" : kpi.val}
               </span>
             </div>
@@ -545,10 +576,7 @@ export function ApplicationsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchText}
-              onChange={(e) => {
-                setSearchText(e.target.value);
-                if (view === "table") setParam("q", e.target.value.trim() || null);
-              }}
+              onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search role or company…"
               aria-label="Search applications"
               className="pl-9 pr-9"
@@ -557,10 +585,7 @@ export function ApplicationsPage() {
               <button
                 type="button"
                 aria-label="Clear search"
-                onClick={() => {
-                  setSearchText("");
-                  if (view === "table") setParam("q", null);
-                }}
+                onClick={() => setSearchText("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
@@ -609,13 +634,13 @@ export function ApplicationsPage() {
         <div
           role="group"
           aria-label="Application view mode"
-          className="inline-flex self-start rounded-lg border border-border bg-card p-1 sm:self-auto"
+          className="inline-flex self-start rounded-xl border border-border bg-card p-1 sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setParam("view", "board")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer",
               view === "board"
                 ? "bg-primary text-primary-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -628,7 +653,7 @@ export function ApplicationsPage() {
             type="button"
             onClick={() => setParam("view", "table")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer",
               view === "table"
                 ? "bg-primary text-primary-foreground shadow-2xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -681,13 +706,12 @@ export function ApplicationsPage() {
             />
           </Card>
         ) : isMobile ? (
-          /* Mobile Responsive Board (< 768px): Sticky Stage Switcher + Bounded Paginated Stage Deck */
+          /* Mobile Responsive Board (< 768px): Safe-area-aware Sticky Stage Switcher + Bounded Paginated Deck */
           <div className="space-y-3">
-            {/* Sticky horizontal stage pills */}
             <div
               role="tablist"
               aria-label="Application stages"
-              className="sticky top-14 z-20 -mx-4 border-y border-border/75 bg-background/95 px-4 py-2 backdrop-blur-md"
+              className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20 -mx-4 border-y border-border/75 bg-background/95 px-4 py-2 backdrop-blur-md"
             >
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
                 <button
@@ -705,7 +729,7 @@ export function ApplicationsPage() {
                   All
                   <span
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
+                      "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
                       resolvedMobileStage === "all"
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : "bg-surface-subtle text-muted-foreground",
@@ -741,7 +765,7 @@ export function ApplicationsPage() {
                       {col.label}
                       <span
                         className={cn(
-                          "rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
+                          "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
                           active
                             ? "bg-primary-foreground/20 text-primary-foreground"
                             : "bg-surface-subtle text-muted-foreground",
@@ -769,7 +793,7 @@ export function ApplicationsPage() {
                     />
                   ) : null}
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-sm font-semibold text-foreground">
+                    <h2 className="truncate font-display text-sm font-bold text-foreground">
                       {resolvedMobileStage === "all"
                         ? "All Applications"
                         : getStatusMeta(resolvedMobileStage).label}
@@ -786,7 +810,8 @@ export function ApplicationsPage() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  {resolvedMobileStage !== "all" && mobileStageItems.length > MOBILE_STAGE_PAGE_SIZE ? (
+                  {resolvedMobileStage !== "all" &&
+                  mobileStageItems.length > MOBILE_STAGE_PAGE_SIZE ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -853,17 +878,21 @@ export function ApplicationsPage() {
                   total={mobileStageItems.length}
                   onPageChange={(nextPage) => {
                     setMobileStagePage(nextPage);
-                    window.scrollTo?.({ top: 0, behavior: "smooth" });
+                    try {
+                      window.scrollTo?.({ top: 0, behavior: "smooth" });
+                    } catch {
+                      // ignore in non-browser test environments
+                    }
                   }}
                 />
               ) : null}
             </Card>
           </div>
         ) : (
-          /* Desktop Bounded Scrollable Kanban Board (>= 768px): Zero infinite page stretch */
+          /* Desktop Natural-Flow Horizontal Kanban Board (>= 768px) — Smooth scrolling without trapping page wheel */
           <div className="space-y-3">
             {/* Stage Quick-Jump Bar + Horizontal Scroll Controls */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3 py-2">
               <div
                 aria-label="Jump to board stage"
                 className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
@@ -879,7 +908,7 @@ export function ApplicationsPage() {
                       className={cn(
                         "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer",
                         count > 0
-                          ? "border-border/85 bg-surface-subtle/60 text-foreground hover:border-primary/45 hover:bg-accent/50"
+                          ? "border-border/85 bg-surface-subtle/60 text-foreground hover:border-primary/45 hover:bg-surface-elevated"
                           : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-subtle/50",
                         isCollapsed && "opacity-65",
                       )}
@@ -889,7 +918,7 @@ export function ApplicationsPage() {
                         className={cn("h-2 w-2 rounded-full", col.dotClass)}
                       />
                       <span>{col.label}</span>
-                      <span className="tabular-nums text-[11px] text-muted-foreground">
+                      <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
                         {count}
                       </span>
                     </button>
@@ -919,10 +948,10 @@ export function ApplicationsPage() {
               </div>
             </div>
 
-            {/* Viewport-contained horizontal board frame with independent column vertical scrolling */}
+            {/* Horizontal board rail — columns grow naturally up to a clean batch window without nested scroll trapping */}
             <div
               ref={boardScrollRef}
-              className="board-scroll flex h-[clamp(440px,calc(100dvh-22rem),680px)] snap-x snap-proximity gap-3.5 overflow-x-auto overflow-y-hidden pb-3"
+              className="board-scroll flex items-start snap-x snap-proximity gap-3.5 overflow-x-auto pb-4"
             >
               {visibleDesktopColumns.map((col) => {
                 const cards = groupedByStatus[col.value] ?? [];
@@ -938,7 +967,7 @@ export function ApplicationsPage() {
                       ref={(el) => {
                         columnRefs.current[col.value] = el;
                       }}
-                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
+                      className="flex min-h-[260px] w-12 shrink-0 snap-start flex-col items-center rounded-2xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
                     >
                       <button
                         type="button"
@@ -952,7 +981,10 @@ export function ApplicationsPage() {
                           aria-hidden="true"
                           className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
                         />
-                        <Badge variant="muted" className="px-1.5 py-0 text-[10px] tabular-nums">
+                        <Badge
+                          variant="muted"
+                          className="px-1.5 py-0 font-mono text-[10px] tabular-nums"
+                        >
                           {cards.length}
                         </Badge>
                         <span className="mt-1 font-display text-xs font-semibold tracking-wide text-muted-foreground [writing-mode:vertical-rl]">
@@ -970,19 +1002,22 @@ export function ApplicationsPage() {
                       columnRefs.current[col.value] = el as HTMLDivElement | null;
                     }}
                     aria-label={`${col.label} stage`}
-                    className="flex h-full w-78 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border/85 bg-surface-subtle/45"
+                    className="flex w-78 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/85 bg-surface-subtle/40"
                   >
-                    {/* Pinned Column Header */}
-                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/75 px-3 py-2.5">
+                    {/* Column Header */}
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/85 px-3.5 py-2.5">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           aria-hidden="true"
                           className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
                         />
-                        <span className="truncate font-display text-sm font-semibold">
+                        <span className="truncate font-display text-sm font-bold">
                           {col.label}
                         </span>
-                        <Badge variant="muted" className="px-2 py-0 text-[11px] tabular-nums">
+                        <Badge
+                          variant="muted"
+                          className="px-2 py-0 font-mono text-[11px] tabular-nums"
+                        >
                           {cards.length}
                         </Badge>
                       </div>
@@ -1012,10 +1047,10 @@ export function ApplicationsPage() {
                       </div>
                     </div>
 
-                    {/* Independent Vertical Scroll Area */}
-                    <div className="board-scroll flex-1 space-y-2 overflow-y-auto overscroll-contain p-2.5">
+                    {/* Bounded natural-flow card stack */}
+                    <div className="space-y-2.5 p-2.5">
                       {visibleCards.length === 0 ? (
-                        <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-border/70 text-xs text-muted-foreground">
+                        <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-border/70 text-xs text-muted-foreground">
                           Empty
                         </div>
                       ) : (
@@ -1023,10 +1058,11 @@ export function ApplicationsPage() {
                           {visibleCards.map((app) => renderApplicationCard(app))}
 
                           {remaining > 0 || limit > DESKTOP_COLUMN_BATCH ? (
-                            <div className="space-y-2 rounded-lg border border-border/75 bg-card/85 p-2.5 text-center">
+                            <div className="space-y-2 rounded-xl border border-border/75 bg-card/85 p-2.5 text-center">
                               <p className="text-[11px] tabular-nums text-muted-foreground">
-                                Showing <strong className="text-foreground">{visibleCards.length}</strong>{" "}
-                                of <strong className="text-foreground">{cards.length}</strong>
+                                Showing{" "}
+                                <strong className="text-foreground">{visibleCards.length}</strong> of{" "}
+                                <strong className="text-foreground">{cards.length}</strong>
                               </p>
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 {remaining > 0 ? (
@@ -1119,87 +1155,91 @@ export function ApplicationsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(listQuery.data?.items ?? []).map((app) => (
-                    <TableRow
-                      key={app.id}
-                      className="cursor-pointer"
-                      onClick={(event) => handleRowClick(event, app.id)}
-                    >
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <CompanyLogo
-                            name={app.company_name}
-                            logoUrl={app.company_logo_url}
-                            size="md"
-                          />
-                          <div className="min-w-0">
+                  {(listQuery.data?.items ?? []).map((app) => {
+                    const isRowUpdating = updatingAppIds.has(app.id);
+                    return (
+                      <TableRow
+                        key={app.id}
+                        className="cursor-pointer"
+                        onClick={(event) => handleRowClick(event, app.id)}
+                      >
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <CompanyLogo
+                              name={app.company_name}
+                              logoUrl={app.company_logo_url}
+                              size="md"
+                            />
+                            <div className="min-w-0">
+                              <Link
+                                to={`/applications/${app.id}`}
+                                className="font-semibold hover:text-primary hover:underline"
+                              >
+                                {app.job_title}
+                              </Link>
+                              <p className="text-xs text-muted-foreground">
+                                {app.company_name}
+                                {app.location_summary ? ` · ${app.location_summary}` : ""}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            compact
+                            aria-label={`Status for ${app.job_title}`}
+                            value={app.status}
+                            disabled={isRowUpdating}
+                            onChange={(e) =>
+                              void handleQuickStatusChange(
+                                app,
+                                e.target.value as ApplicationStatus,
+                              )
+                            }
+                          >
+                            {APPLICATION_STATUS_LIST.map((s) => (
+                              <option key={s.value} value={s.value}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant={app.has_cv_yaml ? "success" : "muted"}>
+                              {app.has_cv_yaml ? "CV ready" : "No CV"}
+                            </Badge>
+                            <Badge variant={app.has_cover_letter_yaml ? "info" : "muted"}>
+                              {app.has_cover_letter_yaml ? "CL ready" : "No CL"}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell
+                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          title={formatAbsoluteTime(app.applied_at)}
+                        >
+                          {app.applied_at ? formatRelativeTime(app.applied_at) : "—"}
+                        </TableCell>
+                        <TableCell
+                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          title={formatAbsoluteTime(app.next_follow_up_at)}
+                        >
+                          {app.next_follow_up_at ? formatRelativeTime(app.next_follow_up_at) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button asChild variant="outline" size="sm">
                             <Link
                               to={`/applications/${app.id}`}
-                              className="font-medium hover:text-primary hover:underline"
+                              aria-label={`Open ${app.job_title}`}
                             >
-                              {app.job_title}
+                              Open
+                              <ArrowUpRight className="h-3.5 w-3.5" />
                             </Link>
-                            <p className="text-xs text-muted-foreground">
-                              {app.company_name}
-                              {app.location_summary ? ` · ${app.location_summary}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          compact
-                          aria-label={`Status for ${app.job_title}`}
-                          value={app.status}
-                          onChange={(e) =>
-                            void handleQuickStatusChange(
-                              app,
-                              e.target.value as ApplicationStatus,
-                            )
-                          }
-                        >
-                          {APPLICATION_STATUS_LIST.map((s) => (
-                            <option key={s.value} value={s.value}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          <Badge variant={app.has_cv_yaml ? "success" : "muted"}>
-                            {app.has_cv_yaml ? "CV ready" : "No CV"}
-                          </Badge>
-                          <Badge variant={app.has_cover_letter_yaml ? "info" : "muted"}>
-                            {app.has_cover_letter_yaml ? "CL ready" : "No CL"}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell
-                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
-                        title={formatAbsoluteTime(app.applied_at)}
-                      >
-                        {app.applied_at ? formatRelativeTime(app.applied_at) : "—"}
-                      </TableCell>
-                      <TableCell
-                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
-                        title={formatAbsoluteTime(app.next_follow_up_at)}
-                      >
-                        {app.next_follow_up_at ? formatRelativeTime(app.next_follow_up_at) : "—"}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button asChild variant="outline" size="sm">
-                          <Link
-                            to={`/applications/${app.id}`}
-                            aria-label={`Open ${app.job_title}`}
-                          >
-                            Open
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </Link>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
               <PaginationBar
@@ -1230,7 +1270,6 @@ export function ApplicationsPage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateManual(e)} className="space-y-4">
-            {/* Step 1: Paste URL & Fetch */}
             <div className="space-y-1.5">
               <Label htmlFor="manual-url">Job URL</Label>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -1261,7 +1300,7 @@ export function ApplicationsPage() {
               <div
                 role="status"
                 className={cn(
-                  "flex items-start gap-2 rounded-lg border p-3 text-xs",
+                  "flex items-start gap-2 rounded-xl border p-3 text-xs",
                   extractStatus.kind === "success"
                     ? "border-status-success-border bg-status-success-bg text-status-success"
                     : "border-status-warning-border bg-status-warning-bg text-status-warning",

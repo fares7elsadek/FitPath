@@ -2,11 +2,11 @@ import {
   ArrowUpRight,
   Briefcase,
   Layers,
+  Loader2,
   MapPin,
   Search,
   Send,
   SlidersHorizontal,
-  Sparkles,
   ThumbsDown,
   Trash2,
   X,
@@ -26,6 +26,7 @@ import {
   useSetJobOverrideMutation,
 } from "@/api/queries/jobs";
 import type { FilterDecision, JobAIEvaluation, JobStatus, JobSummary } from "@/api/types";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -92,7 +93,7 @@ export function MatchScorePill({
   return (
     <Badge
       variant={variant}
-      className="tabular-nums text-[11px]"
+      className="font-mono tabular-nums text-[11px]"
       aria-label={`${agentName} match score ${percentage}%`}
     >
       {percentage}% match
@@ -113,7 +114,7 @@ export function DecisionBadge({
     const agent = aiEvaluation?.agent_name || "Fitpathy";
     return (
       <Badge variant="fitpathy">
-        <Sparkles className="h-3 w-3" />
+        <FitpathyAvatar size="xs" state="active" />
         Approved by {agent}
         {hasOverride ? " (Manual)" : ""}
       </Badge>
@@ -124,7 +125,7 @@ export function DecisionBadge({
     const agent = aiEvaluation.agent_name || "Fitpathy";
     return (
       <Badge variant="danger">
-        <Sparkles className="h-3 w-3" />
+        <FitpathyAvatar size="xs" state="idle" />
         Rejected by {agent} · {aiEvaluation.match_percentage}%
       </Badge>
     );
@@ -200,6 +201,7 @@ export function JobsPage() {
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [rejectingJobId, setRejectingJobId] = useState<string | null>(null);
+  const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
   const [deleteRejectedOpen, setDeleteRejectedOpen] = useState(false);
 
   useEffect(() => {
@@ -213,7 +215,7 @@ export function JobsPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (searchInput !== urlQuery) {
+      if (searchInput.trim() !== urlQuery) {
         const next = new URLSearchParams(searchParams);
         if (searchInput.trim()) {
           next.set("q", searchInput.trim());
@@ -228,7 +230,7 @@ export function JobsPage() {
   }, [searchInput, urlQuery, searchParams, setSearchParams]);
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
-  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 60_000 });
+  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 30_000 });
   const triggerAI = useTriggerAIEvaluateMutation();
   const startApplication = useStartApplicationFromJobMutation();
   const setOverride = useSetJobOverrideMutation();
@@ -275,11 +277,14 @@ export function JobsPage() {
   }
 
   async function handleStartApply(jobId: string) {
+    setApplyingJobId(jobId);
     try {
       const res = await startApplication.mutateAsync(jobId);
       navigate(`/applications/${res.application_id}`);
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setApplyingJobId(null);
     }
   }
 
@@ -317,9 +322,7 @@ export function JobsPage() {
         decision: "rejected",
       });
       setSelectedIds([]);
-      toast.success(
-        `Rejected ${res.updated_count} job${res.updated_count === 1 ? "" : "s"}`,
-      );
+      toast.success(`Rejected ${res.updated_count} job${res.updated_count === 1 ? "" : "s"}`);
     } catch (err) {
       toast.error(toUiError(err).message);
     }
@@ -376,7 +379,11 @@ export function JobsPage() {
   const stats = statsQuery.data;
   const aiStatus = aiStatusQuery.data;
   const hasActiveFilters = Boolean(
-    urlQuery || workModeParam || statusParam !== "open" || rejectedByParam || sortParam !== "newest",
+    urlQuery ||
+      workModeParam ||
+      statusParam !== "open" ||
+      rejectedByParam ||
+      sortParam !== "newest",
   );
 
   async function handleRunFitpathy() {
@@ -402,19 +409,23 @@ export function JobsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Discovered Jobs"
-        description="Deduplicated canonical job postings filtered against your personal criteria. Jobs you apply to move automatically to Application Tracker."
+        description="Deduplicated canonical job postings filtered against your criteria and verified by Fitpathy AI."
         actions={
           <>
             {aiStatus?.enabled ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="agent"
                 size="sm"
                 disabled={triggerAI.isPending || aiStatus.pending_jobs === 0}
                 onClick={() => void handleRunFitpathy()}
                 title={`Evaluate pending Needs Review & Relevant jobs with ${aiStatus.agent_name} (${aiStatus.batches_used_today}/${aiStatus.daily_batch_limit} batches today)`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                {triggerAI.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FitpathyAvatar size="xs" state={aiStatus.pending_jobs > 0 ? "active" : "idle"} />
+                )}
                 {triggerAI.isPending
                   ? `Running ${aiStatus.agent_name}…`
                   : aiStatus.pending_jobs > 0
@@ -611,7 +622,7 @@ export function JobsPage() {
               />
             </div>
           ) : isCompact ? (
-            /* Mobile & Tablet Card List (< 1024px) — Zero horizontal overflow */
+            /* Mobile & Tablet Card Feed (< 1024px) — Zero horizontal overflow */
             <>
               {showBulkSelect ? (
                 <div className="flex items-center justify-between border-b border-border/80 bg-surface-subtle/40 px-4 py-2.5 text-xs">
@@ -625,7 +636,7 @@ export function JobsPage() {
                     />
                     Select all on page
                   </label>
-                  <span className="tabular-nums text-muted-foreground">
+                  <span className="font-mono tabular-nums text-muted-foreground">
                     {rejectableJobs.length} shown
                   </span>
                 </div>
@@ -636,6 +647,7 @@ export function JobsPage() {
                   const canReject = job.filter_decision !== "rejected";
                   const isSelected = selectedIds.includes(job.id);
                   const isRejecting = rejectingJobId === job.id;
+                  const isApplying = applyingJobId === job.id;
                   return (
                     <article key={job.id} className="space-y-3 p-4">
                       <div className="flex items-start gap-3">
@@ -656,7 +668,7 @@ export function JobsPage() {
                         <div className="min-w-0 flex-1 space-y-1">
                           <Link
                             to={`/jobs/${job.id}`}
-                            className="block font-display text-sm font-semibold leading-snug text-foreground hover:text-primary hover:underline break-words"
+                            className="block font-display text-sm font-bold leading-snug text-foreground hover:text-primary hover:underline break-words"
                           >
                             {job.title}
                           </Link>
@@ -714,7 +726,7 @@ export function JobsPage() {
                       </div>
 
                       {signalHint ? (
-                        <p className="rounded-md bg-surface-subtle/80 px-2.5 py-1.5 text-xs text-muted-foreground break-words">
+                        <p className="rounded-lg border border-border/60 bg-surface-subtle/60 px-2.5 py-2 text-xs leading-relaxed text-muted-foreground break-words">
                           {signalHint}
                         </p>
                       ) : null}
@@ -731,11 +743,15 @@ export function JobsPage() {
                             variant="default"
                             size="sm"
                             className="flex-1"
-                            disabled={startApplication.isPending}
+                            disabled={isApplying}
                             onClick={() => void handleStartApply(job.id)}
                           >
-                            <Send className="h-3.5 w-3.5" />
-                            Apply
+                            {isApplying ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            {isApplying ? "Opening…" : "Apply"}
                           </Button>
                         )}
                         {canReject ? (
@@ -747,7 +763,11 @@ export function JobsPage() {
                             onClick={() => void handleQuickReject(job)}
                             className="border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
                           >
-                            <ThumbsDown className="h-3.5 w-3.5" />
+                            {isRejecting ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <ThumbsDown className="h-3.5 w-3.5" />
+                            )}
                             Reject
                           </Button>
                         ) : null}
@@ -771,7 +791,7 @@ export function JobsPage() {
               />
             </>
           ) : (
-            /* Desktop Fixed-Layout Table (>= 1024px) — Actions & Reject ALWAYS visible without horizontal scroll */
+            /* Desktop Fixed-Layout Table (>= 1024px) — Actions ALWAYS visible without horizontal scroll */
             <>
               <Table className="table-fixed">
                 <TableHeader>
@@ -800,6 +820,7 @@ export function JobsPage() {
                     const canReject = job.filter_decision !== "rejected";
                     const isSelected = selectedIds.includes(job.id);
                     const isRejecting = rejectingJobId === job.id;
+                    const isApplying = applyingJobId === job.id;
                     const locSummary = formatLocationSummary(job);
                     return (
                       <TableRow
@@ -832,7 +853,7 @@ export function JobsPage() {
                                 <Link
                                   to={`/jobs/${job.id}`}
                                   title={job.title}
-                                  className="line-clamp-2 font-medium leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline break-words"
+                                  className="line-clamp-2 font-semibold leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline break-words"
                                 >
                                   {job.title}
                                 </Link>
@@ -924,10 +945,14 @@ export function JobsPage() {
                                 variant="default"
                                 size="sm"
                                 className="px-2.5"
-                                disabled={startApplication.isPending}
+                                disabled={isApplying}
                                 onClick={() => void handleStartApply(job.id)}
                               >
-                                <Send className="h-3.5 w-3.5" />
+                                {isApplying ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Send className="h-3.5 w-3.5" />
+                                )}
                                 Apply
                               </Button>
                             )}
@@ -941,7 +966,11 @@ export function JobsPage() {
                                 onClick={() => void handleQuickReject(job)}
                                 className="px-2 xl:px-2.5 border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
                               >
-                                <ThumbsDown className="h-3.5 w-3.5" />
+                                {isRejecting ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ThumbsDown className="h-3.5 w-3.5" />
+                                )}
                                 <span className="hidden xl:inline">Reject</span>
                               </Button>
                             ) : null}

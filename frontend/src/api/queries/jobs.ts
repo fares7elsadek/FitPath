@@ -99,6 +99,24 @@ export function useSetJobOverrideMutation() {
       });
       return unwrapOrThrow(res);
     },
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: jobKeys.detail(vars.jobId) });
+      const prevDetail = qc.getQueryData<JobDetail>(jobKeys.detail(vars.jobId));
+      if (prevDetail) {
+        qc.setQueryData<JobDetail>(jobKeys.detail(vars.jobId), {
+          ...prevDetail,
+          filter_decision: vars.decision,
+          override_decision: vars.decision,
+          override_note: vars.note ?? null,
+        });
+      }
+      return { prevDetail };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.prevDetail) {
+        qc.setQueryData(jobKeys.detail(vars.jobId), ctx.prevDetail);
+      }
+    },
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: jobKeys.detail(vars.jobId) });
       void qc.invalidateQueries({ queryKey: jobKeys.lists() });

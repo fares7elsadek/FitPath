@@ -1,4 +1,4 @@
-import { Eye, RefreshCw, Save, Sparkles } from "lucide-react";
+import { Eye, Loader2, RefreshCw, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,7 +12,13 @@ import {
   useTriggerReevaluateMutation,
   useUpdateFilterProfileMutation,
 } from "@/api/queries/filters";
-import type { FilterPreview, FilterProfilePayload, UnknownVisaPolicy } from "@/api/types";
+import type {
+  FilterPreview,
+  FilterProfile,
+  FilterProfilePayload,
+  UnknownVisaPolicy,
+} from "@/api/types";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -48,10 +54,10 @@ function ChipToggle({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "min-h-10 sm:min-h-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+        "min-h-10 sm:min-h-0 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         selected
           ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-          : "border-border/85 bg-card text-muted-foreground hover:border-border hover:bg-surface-subtle hover:text-foreground",
+          : "border-border/85 bg-card text-muted-foreground hover:border-primary/35 hover:bg-surface-subtle hover:text-foreground",
       )}
     >
       {label}
@@ -61,6 +67,26 @@ function ChipToggle({
 
 function toggleItem(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+}
+
+function profileToDraft(p: FilterProfile): FilterProfilePayload {
+  return {
+    home_country_code: p.home_country_code ?? "EG",
+    target_role_families: p.target_role_families ?? [],
+    include_title_keywords: p.include_title_keywords ?? [],
+    exclude_title_keywords: p.exclude_title_keywords ?? [],
+    excluded_seniority: p.excluded_seniority ?? [],
+    years_of_experience: p.years_of_experience ?? 1,
+    experience_tolerance_years: p.experience_tolerance_years ?? 1,
+    known_skills: p.known_skills ?? [],
+    known_languages: p.known_languages ?? [],
+    accepted_work_modes: p.accepted_work_modes ?? [],
+    relocation_regions: p.relocation_regions ?? [],
+    excluded_employment_types: p.excluded_employment_types ?? [],
+    unknown_visa_policy: p.unknown_visa_policy ?? "needs_review",
+    respect_remote_scope: p.respect_remote_scope ?? true,
+    candidate_summary: p.candidate_summary ?? "",
+  };
 }
 
 export function FilterSettingsPage() {
@@ -76,31 +102,21 @@ export function FilterSettingsPage() {
   const [includeKwText, setIncludeKwText] = useState("");
   const [excludeKwText, setExcludeKwText] = useState("");
   const [preview, setPreview] = useState<FilterPreview | null>(null);
+  const [previewStale, setPreviewStale] = useState(false);
 
   useEffect(() => {
     if (profileQuery.data && draft === null) {
       const p = profileQuery.data;
-      setDraft({
-        home_country_code: p.home_country_code ?? "EG",
-        target_role_families: p.target_role_families ?? [],
-        include_title_keywords: p.include_title_keywords ?? [],
-        exclude_title_keywords: p.exclude_title_keywords ?? [],
-        excluded_seniority: p.excluded_seniority ?? [],
-        years_of_experience: p.years_of_experience ?? 1,
-        experience_tolerance_years: p.experience_tolerance_years ?? 1,
-        known_skills: p.known_skills ?? [],
-        known_languages: p.known_languages ?? [],
-        accepted_work_modes: p.accepted_work_modes ?? [],
-        relocation_regions: p.relocation_regions ?? [],
-        excluded_employment_types: p.excluded_employment_types ?? [],
-        unknown_visa_policy: p.unknown_visa_policy ?? "needs_review",
-        respect_remote_scope: p.respect_remote_scope ?? true,
-        candidate_summary: p.candidate_summary ?? "",
-      });
+      setDraft(profileToDraft(p));
       setIncludeKwText((p.include_title_keywords ?? []).join(", "));
       setExcludeKwText((p.exclude_title_keywords ?? []).join(", "));
     }
   }, [profileQuery.data, draft]);
+
+  function updateDraft(next: FilterProfilePayload) {
+    setDraft(next);
+    if (preview) setPreviewStale(true);
+  }
 
   function buildPayload(): FilterProfilePayload {
     const base = draft!;
@@ -123,6 +139,7 @@ export function FilterSettingsPage() {
     try {
       const res = await previewMutation.mutateAsync(buildPayload());
       setPreview(res);
+      setPreviewStale(false);
     } catch (err) {
       toast.error(toUiError(err).message);
     }
@@ -132,6 +149,9 @@ export function FilterSettingsPage() {
     if (!draft) return;
     try {
       const saved = await updateProfile.mutateAsync(buildPayload());
+      setDraft(profileToDraft(saved));
+      setIncludeKwText((saved.include_title_keywords ?? []).join(", "));
+      setExcludeKwText((saved.exclude_title_keywords ?? []).join(", "));
       toast.success(
         `Saved filter profile (v${saved.version}) and queued re-evaluation for open jobs`,
       );
@@ -188,7 +208,7 @@ export function FilterSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Job Filter Settings"
-        description="Configure your personal criteria so irrelevant postings are filtered out before AI scoring."
+        description="Calibrate your deterministic screening rules and Fitpathy AI candidate context."
         actions={
           <>
             <Button
@@ -197,7 +217,9 @@ export function FilterSettingsPage() {
               disabled={reevaluateMutation.isPending}
               onClick={() => void handleReevaluateNow()}
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw
+                className={`h-4 w-4 ${reevaluateMutation.isPending ? "animate-spin" : ""}`}
+              />
               Re-evaluate all
             </Button>
             <Button
@@ -206,11 +228,19 @@ export function FilterSettingsPage() {
               disabled={previewMutation.isPending}
               onClick={() => void handlePreview()}
             >
-              <Eye className="h-4 w-4" />
+              {previewMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
               {previewMutation.isPending ? "Previewing…" : "Preview impact"}
             </Button>
             <Button size="sm" disabled={updateProfile.isPending} onClick={() => void handleSave()}>
-              <Save className="h-4 w-4" />
+              {updateProfile.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
               {updateProfile.isPending ? "Saving…" : "Save & re-evaluate"}
             </Button>
           </>
@@ -218,26 +248,33 @@ export function FilterSettingsPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Dry-Run Preview Panel (top on mobile for instant feedback, sticky right on desktop) */}
+        {/* Dry-Run Preview Panel */}
         <div className="space-y-4 lg:order-last">
-          <Card className="lg:sticky lg:top-20 border-primary/25">
+          <Card className="lg:sticky lg:top-20 border-agent-border/75">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                Live Dry-Run Preview
-              </CardTitle>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2">
+                  <FitpathyAvatar size="sm" state={previewMutation.isPending ? "thinking" : "active"} />
+                  Live Dry-Run Preview
+                </CardTitle>
+                {previewStale ? <Badge variant="warning">Draft changed</Badge> : null}
+              </div>
               <CardDescription>
-                Test your draft settings against open jobs without saving.
+                Simulate your draft settings against open jobs without saving.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Button
                 className="w-full"
-                variant="outline"
+                variant="agent"
                 disabled={previewMutation.isPending}
                 onClick={() => void handlePreview()}
               >
-                <Eye className="h-4 w-4" />
+                {previewMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
                 {previewMutation.isPending ? "Running preview…" : "Run preview"}
               </Button>
 
@@ -245,26 +282,26 @@ export function FilterSettingsPage() {
                 <div className="space-y-4">
                   <p className="text-xs text-muted-foreground">
                     Evaluated{" "}
-                    <span className="font-semibold tabular-nums text-foreground">
+                    <span className="font-mono font-semibold tabular-nums text-foreground">
                       {preview.evaluated_count}
                     </span>{" "}
                     open jobs:
                   </p>
                   <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
-                      <p className="font-display text-lg font-bold tabular-nums text-status-success">
+                    <div className="rounded-xl border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-extrabold tabular-nums text-status-success">
                         {preview.counts.relevant ?? 0}
                       </p>
                       <p className="text-[11px] text-muted-foreground">Relevant</p>
                     </div>
-                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
-                      <p className="font-display text-lg font-bold tabular-nums text-status-warning">
+                    <div className="rounded-xl border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-extrabold tabular-nums text-status-warning">
                         {preview.counts.needs_review ?? 0}
                       </p>
                       <p className="text-[11px] text-muted-foreground">Review</p>
                     </div>
-                    <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-2.5">
-                      <p className="font-display text-lg font-bold tabular-nums text-status-danger">
+                    <div className="rounded-xl border border-border/80 bg-surface-subtle/50 p-2.5">
+                      <p className="font-display text-lg font-extrabold tabular-nums text-status-danger">
                         {preview.counts.rejected ?? 0}
                       </p>
                       <p className="text-[11px] text-muted-foreground">Rejected</p>
@@ -280,7 +317,7 @@ export function FilterSettingsPage() {
                         {preview.top_rejection_rules.map((r) => (
                           <li key={r.rule} className="flex items-center justify-between gap-2">
                             <span className="capitalize">{r.rule.replace(/_/g, " ")}</span>
-                            <Badge variant="muted" className="tabular-nums">
+                            <Badge variant="muted" className="font-mono tabular-nums">
                               {r.count}
                             </Badge>
                           </li>
@@ -317,7 +354,7 @@ export function FilterSettingsPage() {
               )}
 
               {profileQuery.data ? (
-                <p className="border-t border-border/80 pt-3 text-[11px] tabular-nums text-muted-foreground">
+                <p className="border-t border-border/80 pt-3 font-mono text-[11px] tabular-nums text-muted-foreground">
                   Saved profile version: v{profileQuery.data.version}
                 </p>
               ) : null}
@@ -343,7 +380,7 @@ export function FilterSettingsPage() {
                   <Select
                     id="home-country"
                     value={draft.home_country_code}
-                    onChange={(e) => setDraft({ ...draft, home_country_code: e.target.value })}
+                    onChange={(e) => updateDraft({ ...draft, home_country_code: e.target.value })}
                     wrapperClassName="w-full"
                   >
                     {options.countries.map((c) => (
@@ -360,7 +397,7 @@ export function FilterSettingsPage() {
                     id="unknown-visa"
                     value={draft.unknown_visa_policy}
                     onChange={(e) =>
-                      setDraft({
+                      updateDraft({
                         ...draft,
                         unknown_visa_policy: e.target.value as UnknownVisaPolicy,
                       })
@@ -385,7 +422,7 @@ export function FilterSettingsPage() {
                       label={r.label}
                       selected={(draft.relocation_regions ?? []).includes(r.code)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           relocation_regions: toggleItem(draft.relocation_regions ?? [], r.code),
                         })
@@ -404,7 +441,7 @@ export function FilterSettingsPage() {
                       label={m.label}
                       selected={(draft.accepted_work_modes ?? []).includes(m.id)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           accepted_work_modes: toggleItem(draft.accepted_work_modes ?? [], m.id),
                         })
@@ -427,7 +464,7 @@ export function FilterSettingsPage() {
                   aria-label="Reject country-locked remote roles"
                   checked={Boolean(draft.respect_remote_scope)}
                   onCheckedChange={(checked) =>
-                    setDraft({ ...draft, respect_remote_scope: checked })
+                    updateDraft({ ...draft, respect_remote_scope: checked })
                   }
                 />
               </div>
@@ -453,7 +490,7 @@ export function FilterSettingsPage() {
                       label={rf.label}
                       selected={(draft.target_role_families ?? []).includes(rf.id)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           target_role_families: toggleItem(
                             draft.target_role_families ?? [],
@@ -476,7 +513,7 @@ export function FilterSettingsPage() {
                     max={50}
                     value={draft.years_of_experience ?? 1}
                     onChange={(e) =>
-                      setDraft({
+                      updateDraft({
                         ...draft,
                         years_of_experience: Math.max(0, Number(e.target.value) || 0),
                       })
@@ -492,7 +529,7 @@ export function FilterSettingsPage() {
                     max={10}
                     value={draft.experience_tolerance_years ?? 1}
                     onChange={(e) =>
-                      setDraft({
+                      updateDraft({
                         ...draft,
                         experience_tolerance_years: Math.max(0, Number(e.target.value) || 0),
                       })
@@ -500,9 +537,9 @@ export function FilterSettingsPage() {
                   />
                 </div>
               </div>
-              <p className="rounded-lg bg-surface-subtle/60 px-3 py-2 text-xs text-muted-foreground">
+              <p className="rounded-xl bg-surface-subtle/60 px-3.5 py-2 text-xs text-muted-foreground">
                 Current ceiling: accepts roles asking for up to{" "}
-                <span className="font-semibold tabular-nums text-foreground">
+                <span className="font-mono font-semibold tabular-nums text-foreground">
                   {maxYearsAccepted}+ years
                 </span>
                 ; rejects {maxYearsAccepted + 1}+ years.
@@ -517,7 +554,7 @@ export function FilterSettingsPage() {
                       label={s.label}
                       selected={(draft.excluded_seniority ?? []).includes(s.id)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           excluded_seniority: toggleItem(draft.excluded_seniority ?? [], s.id),
                         })
@@ -536,7 +573,7 @@ export function FilterSettingsPage() {
                       label={et.label}
                       selected={(draft.excluded_employment_types ?? []).includes(et.id)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           excluded_employment_types: toggleItem(
                             draft.excluded_employment_types ?? [],
@@ -555,7 +592,10 @@ export function FilterSettingsPage() {
                   <Input
                     id="include-kw"
                     value={includeKwText}
-                    onChange={(e) => setIncludeKwText(e.target.value)}
+                    onChange={(e) => {
+                      setIncludeKwText(e.target.value);
+                      if (preview) setPreviewStale(true);
+                    }}
                     placeholder="e.g. distributed, api, payments"
                   />
                 </div>
@@ -564,7 +604,10 @@ export function FilterSettingsPage() {
                   <Input
                     id="exclude-kw"
                     value={excludeKwText}
-                    onChange={(e) => setExcludeKwText(e.target.value)}
+                    onChange={(e) => {
+                      setExcludeKwText(e.target.value);
+                      if (preview) setPreviewStale(true);
+                    }}
                     placeholder="e.g. embedded, firmware, sales"
                   />
                 </div>
@@ -593,7 +636,7 @@ export function FilterSettingsPage() {
                         label={s.label}
                         selected={(draft.known_skills ?? []).includes(s.id)}
                         onClick={() =>
-                          setDraft({
+                          updateDraft({
                             ...draft,
                             known_skills: toggleItem(draft.known_skills ?? [], s.id),
                           })
@@ -614,7 +657,7 @@ export function FilterSettingsPage() {
                         label={s.label}
                         selected={(draft.known_skills ?? []).includes(s.id)}
                         onClick={() =>
-                          setDraft({
+                          updateDraft({
                             ...draft,
                             known_skills: toggleItem(draft.known_skills ?? [], s.id),
                           })
@@ -633,7 +676,7 @@ export function FilterSettingsPage() {
                       label={lang.label}
                       selected={(draft.known_languages ?? []).includes(lang.id)}
                       onClick={() =>
-                        setDraft({
+                        updateDraft({
                           ...draft,
                           known_languages: toggleItem(draft.known_languages ?? [], lang.id),
                         })
@@ -646,30 +689,40 @@ export function FilterSettingsPage() {
           </Card>
 
           {/* Fitpathy AI Candidate Bio / Mini CV Context */}
-          <Card className="border-primary/25">
+          <Card className="border-agent-border/75">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <CardTitle className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  Fitpathy AI — Candidate Background &amp; Mini CV
-                </CardTitle>
-                <CardDescription>
-                  Add extra context about your experience, projects, domain strengths, or dealbreakers.
-                  Fitpathy combines this with your filter rules and your saved Base CV YAML (from{" "}
-                  <Link
-                    to="/applications/settings"
-                    className="font-medium text-primary hover:underline"
-                  >
-                    Application Settings
-                  </Link>
-                  ) to evaluate <code className="font-mono text-xs">needs_review</code> and{" "}
-                  <code className="font-mono text-xs">relevant</code> jobs in quota-safe batches.
-                </CardDescription>
+              <div className="flex items-start gap-3">
+                <FitpathyAvatar
+                  size="md"
+                  state={
+                    aiStatusQuery.data?.enabled
+                      ? triggerAIMutation.isPending
+                        ? "thinking"
+                        : "active"
+                      : "offline"
+                  }
+                />
+                <div className="space-y-1">
+                  <CardTitle>Fitpathy AI — Candidate Background &amp; Mini CV</CardTitle>
+                  <CardDescription>
+                    Add extra context about your experience, projects, domain strengths, or
+                    dealbreakers. Fitpathy combines this with your filter rules and your saved Base
+                    CV YAML (from{" "}
+                    <Link
+                      to="/applications/settings"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Application Settings
+                    </Link>
+                    ) to evaluate <code className="font-mono text-xs">needs_review</code> and{" "}
+                    <code className="font-mono text-xs">relevant</code> jobs in quota-safe batches.
+                  </CardDescription>
+                </div>
               </div>
               {aiStatusQuery.data?.enabled ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="agent"
                   size="sm"
                   className="shrink-0"
                   disabled={
@@ -677,7 +730,11 @@ export function FilterSettingsPage() {
                   }
                   onClick={() => void handleRunFitpathyNow()}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  {triggerAIMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FitpathyAvatar size="xs" state="active" />
+                  )}
                   {triggerAIMutation.isPending
                     ? "Running…"
                     : `Run ${aiStatusQuery.data.agent_name} (${aiStatusQuery.data.pending_jobs})`}
@@ -696,7 +753,7 @@ export function FilterSettingsPage() {
                     <span className="font-mono">{aiStatusQuery.data.model_id}</span>
                   ) : null}
                   <span>· Batch size: {aiStatusQuery.data.batch_size}</span>
-                  <span className="tabular-nums">
+                  <span className="font-mono tabular-nums">
                     · Quota used today: {aiStatusQuery.data.batches_used_today}/
                     {aiStatusQuery.data.daily_batch_limit} batches
                   </span>
@@ -709,7 +766,7 @@ export function FilterSettingsPage() {
                   rows={6}
                   value={draft.candidate_summary ?? ""}
                   onChange={(e) =>
-                    setDraft({
+                    updateDraft({
                       ...draft,
                       candidate_summary: e.target.value,
                     })

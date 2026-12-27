@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getAccessToken } from "@/api/auth-storage";
 import { refreshAccessTokenOnce } from "@/api/client";
 import { toUiError } from "@/lib/errors";
-import { formatDurationMs, formatInterval } from "@/lib/format";
+import { formatDurationMs, formatInterval, isoToLocalDatetimeInput } from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
 import { server } from "@/test/setup";
 
@@ -88,6 +88,11 @@ describe("formatters", () => {
     expect(formatInterval(1440)).toBe("1 day");
     expect(formatDurationMs("2026-12-21T10:00:00.000Z", "2026-12-21T10:00:00.825Z")).toBe("825ms");
     expect(formatDurationMs("2026-12-21T10:00:00.000Z", "2026-12-21T10:00:03.500Z")).toBe("3.5s");
+    expect(isoToLocalDatetimeInput(null)).toBe("");
+    expect(isoToLocalDatetimeInput("not-a-date")).toBe("");
+    const localFormatted = isoToLocalDatetimeInput("2026-12-21T10:30:00.000Z");
+    expect(localFormatted).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(new Date(localFormatted).toISOString()).toBe("2026-12-21T10:30:00.000Z");
   });
 });
 

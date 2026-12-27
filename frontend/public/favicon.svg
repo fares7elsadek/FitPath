@@ -1,15 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <style>
-    .bg { fill: #0f766e; }
-    .fg { stroke: #f0fdfa; }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #14b8a6; }
-      .fg { stroke: #042f2e; }
-    }
-  </style>
-  <rect class="bg" x="1" y="1" width="30" height="30" rx="8" />
-  <g class="fg" transform="translate(6 6) scale(0.833333)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="fp-bg" x1="4" y1="2" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#5B3DF5" />
+    </linearGradient>
+    <linearGradient id="fp-node" x1="21" y1="7" x2="29" y2="15" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6" />
+      <stop offset="100%" stop-color="#E879F9" />
+    </linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" fill="url(#fp-bg)" />
+  <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1" />
+  <path
+    d="M11 26.5V12.5C11 10.8431 12.3431 9.5 14 9.5H20.5"
+    stroke="#FFFFFF"
+    stroke-width="2.9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M11 18.5H19.5C21.1569 18.5 22.5 17.1569 22.5 15.5V13.5"
+    stroke="#FFFFFF"
+    stroke-opacity="0.88"
+    stroke-width="2.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="25.25" cy="10.75" r="3.25" fill="url(#fp-node)" stroke="#FFFFFF" stroke-width="1.5" />
 </svg>

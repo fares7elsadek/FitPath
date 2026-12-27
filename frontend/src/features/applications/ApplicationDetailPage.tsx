@@ -8,13 +8,14 @@ import {
   ExternalLink,
   FileCode2,
   FileText,
+  Loader2,
   Plus,
   Save,
   Send,
   Settings2,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -32,11 +33,12 @@ import {
   useUpdateInterviewMutation,
 } from "@/api/queries/applications";
 import type {
+  ApplicationInterview,
   ApplicationStatus,
-  DocumentType,
   InterviewKind,
   InterviewOutcome,
 } from "@/api/types";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -59,9 +61,34 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
 import { APPLICATION_STATUS_LIST } from "@/features/applications/status-meta";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import {
+  copyTextToClipboard,
+  formatAbsoluteTime,
+  formatRelativeTime,
+  isoToLocalDatetimeInput,
+} from "@/lib/format";
 
 type WorkspaceTab = "prepare" | "tracking" | "description";
+
+interface TrackingFormState {
+  recruiter_name: string;
+  recruiter_email: string;
+  recruiter_url: string;
+  salary_expected: string;
+  salary_offered: string;
+  next_follow_up_at: string;
+  notes: string;
+}
+
+const EMPTY_TRACKING_FORM: TrackingFormState = {
+  recruiter_name: "",
+  recruiter_email: "",
+  recruiter_url: "",
+  salary_expected: "",
+  salary_offered: "",
+  next_follow_up_at: "",
+  notes: "",
+};
 
 export function ApplicationDetailPage() {
   const { applicationId } = useParams<{ applicationId: string }>();
@@ -72,12 +99,23 @@ export function ApplicationDetailPage() {
 
   const updateApp = useUpdateApplicationMutation();
   const deleteApp = useDeleteApplicationMutation();
-  const saveYaml = useSaveDocumentYamlMutation();
-  const generatePdf = useGenerateDocumentPdfMutation();
+
+  // Strictly isolated mutation instances per document so CV and Cover Letter
+  // actions can NEVER interfere, disable each other, or trigger duplicate downloads.
+  const saveCvYaml = useSaveDocumentYamlMutation();
+  const saveCoverLetter = useSaveDocumentYamlMutation();
+  const generateCvPdf = useGenerateDocumentPdfMutation();
+  const generateCoverLetterPdf = useGenerateDocumentPdfMutation();
+
   const createInterview = useCreateInterviewMutation();
   const updateInterview = useUpdateInterviewMutation();
   const deleteInterview = useDeleteInterviewMutation();
   const addNote = useAddNoteMutation();
+
+  // In-flight guards to prevent double-click duplicate requests per document
+  const cvBusyRef = useRef(false);
+  const clBusyRef = useRef(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -86,17 +124,10 @@ export function ApplicationDetailPage() {
   const [clYaml, setClYaml] = useState("");
   const [cvError, setCvError] = useState<string | null>(null);
   const [clError, setClError] = useState<string | null>(null);
-  const [yamlInitialized, setYamlInitialized] = useState(false);
+  const [initializedAppId, setInitializedAppId] = useState<string | null>(null);
 
-  const [trackingForm, setTrackingForm] = useState({
-    recruiter_name: "",
-    recruiter_email: "",
-    recruiter_url: "",
-    salary_expected: "",
-    salary_offered: "",
-    next_follow_up_at: "",
-    notes: "",
-  });
+  const [trackingForm, setTrackingForm] = useState<TrackingFormState>(EMPTY_TRACKING_FORM);
+  const [trackingDirty, setTrackingDirty] = useState(false);
 
   const [newInterview, setNewInterview] = useState({
     round_name: "",
@@ -106,36 +137,68 @@ export function ApplicationDetailPage() {
     meeting_url: "",
     notes: "",
   });
+  const [updatingInterviewId, setUpdatingInterviewId] = useState<string | null>(null);
+  const [deleteInterviewTarget, setDeleteInterviewTarget] = useState<ApplicationInterview | null>(
+    null,
+  );
   const [noteInput, setNoteInput] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmMarkApplied, setConfirmMarkApplied] = useState(false);
 
+  // Cleanly reset local editor state whenever navigating to a different application
+  useEffect(() => {
+    setActiveTab(null);
+    setCvYaml("");
+    setClYaml("");
+    setCvError(null);
+    setClError(null);
+    setInitializedAppId(null);
+    setTrackingForm(EMPTY_TRACKING_FORM);
+    setTrackingDirty(false);
+    setNoteInput("");
+    setDeleteInterviewTarget(null);
+    setConfirmDelete(false);
+    setConfirmMarkApplied(false);
+    cvBusyRef.current = false;
+    clBusyRef.current = false;
+  }, [applicationId]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Hydrate editors & tracking form once per application (never clobber unsaved edits on refetch)
   useEffect(() => {
     const app = detailQuery.data;
     if (!app) return;
-    if (activeTab === null) {
+
+    if (initializedAppId !== app.id) {
       setActiveTab(app.status === "preparing" ? "prepare" : "tracking");
-    }
-    if (!yamlInitialized) {
       setCvYaml(app.cv_document?.yaml_content ?? "");
       setClYaml(app.cover_letter_document?.yaml_content ?? "");
-      setYamlInitialized(true);
+      setTrackingForm({
+        recruiter_name: app.recruiter_name ?? "",
+        recruiter_email: app.recruiter_email ?? "",
+        recruiter_url: app.recruiter_url ?? "",
+        salary_expected: app.salary_expected ?? "",
+        salary_offered: app.salary_offered ?? "",
+        next_follow_up_at: isoToLocalDatetimeInput(app.next_follow_up_at),
+        notes: app.notes ?? "",
+      });
+      setTrackingDirty(false);
+      setInitializedAppId(app.id);
     }
-    setTrackingForm({
-      recruiter_name: app.recruiter_name ?? "",
-      recruiter_email: app.recruiter_email ?? "",
-      recruiter_url: app.recruiter_url ?? "",
-      salary_expected: app.salary_expected ?? "",
-      salary_offered: app.salary_offered ?? "",
-      next_follow_up_at: app.next_follow_up_at ? app.next_follow_up_at.slice(0, 16) : "",
-      notes: app.notes ?? "",
-    });
-  }, [detailQuery.data, activeTab, yamlInitialized]);
+  }, [detailQuery.data, initializedAppId]);
 
   if (detailQuery.isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-12 w-72" />
+        <Skeleton className="h-10 w-96" />
         <Skeleton className="h-80 w-full" />
       </div>
     );
@@ -158,65 +221,121 @@ export function ApplicationDetailPage() {
 
   const app = detailQuery.data;
   const currentTab: WorkspaceTab = activeTab ?? "prepare";
+  const isCvDirty = initializedAppId === app.id && cvYaml !== (app.cv_document?.yaml_content ?? "");
+  const isClDirty =
+    initializedAppId === app.id && clYaml !== (app.cover_letter_document?.yaml_content ?? "");
 
   async function handleCopyPrompt() {
     const text = promptQuery.data?.rendered_prompt;
     if (!text) return;
-    await navigator.clipboard.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (!copied) {
+      toast.error("Could not access clipboard. Select and copy the prompt manually.");
+      return;
+    }
     setCopiedPrompt(true);
     toast.success("Prompt copied — paste it into your AI assistant");
-    window.setTimeout(() => setCopiedPrompt(false), 2000);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setCopiedPrompt(false), 2000);
   }
 
-  async function handleSaveYaml(docType: DocumentType) {
-    const content = docType === "cv" ? cvYaml : clYaml;
-    const docLabel = docType === "cv" ? "CV YAML" : "Cover Letter text";
-    if (!content.trim()) {
-      toast.error(`Paste your ${docLabel} first.`);
+  async function handleSaveCv() {
+    if (cvBusyRef.current) return;
+    if (!cvYaml.trim()) {
+      toast.error("Paste your CV YAML first.");
       return;
     }
-    if (docType === "cv") setCvError(null);
-    else setClError(null);
-
+    setCvError(null);
+    cvBusyRef.current = true;
     try {
-      const saved = await saveYaml.mutateAsync({
+      const saved = await saveCvYaml.mutateAsync({
         applicationId: app.id,
-        docType,
-        yamlContent: content,
+        docType: "cv",
+        yamlContent: cvYaml,
       });
-      toast.success(`Saved ${docLabel} (v${saved.version})`);
+      setCvYaml(saved.yaml_content);
+      toast.success(`Saved CV YAML (v${saved.version})`);
     } catch (err) {
-      const msg = toUiError(err).message;
-      if (docType === "cv") setCvError(msg);
-      else setClError(msg);
-      toast.error(docType === "cv" ? "YAML validation failed" : "Cover letter validation failed");
+      setCvError(toUiError(err).message);
+      toast.error("CV YAML validation failed");
+    } finally {
+      cvBusyRef.current = false;
     }
   }
 
-  async function handleGeneratePdf(docType: DocumentType) {
-    const content = docType === "cv" ? cvYaml : clYaml;
-    const docLabel = docType === "cv" ? "CV YAML" : "Cover Letter text";
-    if (!content.trim()) {
-      toast.error(`Paste your ${docLabel} first.`);
+  async function handleSaveCoverLetter() {
+    if (clBusyRef.current) return;
+    if (!clYaml.trim()) {
+      toast.error("Paste your Cover Letter text first.");
       return;
     }
-    if (docType === "cv") setCvError(null);
-    else setClError(null);
-
+    setClError(null);
+    clBusyRef.current = true;
     try {
-      const { blob, filename } = await generatePdf.mutateAsync({
+      const saved = await saveCoverLetter.mutateAsync({
         applicationId: app.id,
-        docType,
-        yamlContent: content,
+        docType: "cover_letter",
+        yamlContent: clYaml,
+      });
+      setClYaml(saved.yaml_content);
+      toast.success(`Saved Cover Letter (v${saved.version})`);
+    } catch (err) {
+      setClError(toUiError(err).message);
+      toast.error("Cover letter validation failed");
+    } finally {
+      clBusyRef.current = false;
+    }
+  }
+
+  async function handleDownloadCvPdf() {
+    if (cvBusyRef.current) return;
+    if (!cvYaml.trim()) {
+      toast.error("Paste your CV YAML first.");
+      return;
+    }
+    setCvError(null);
+    cvBusyRef.current = true;
+    try {
+      const { blob, filename } = await generateCvPdf.mutateAsync({
+        applicationId: app.id,
+        docType: "cv",
+        yamlContent: cvYaml,
         saveYaml: true,
       });
       triggerBlobDownload(blob, filename);
-      toast.success(`Downloaded ${filename}`);
+      toast.success(`Downloaded CV: ${filename}`);
     } catch (err) {
-      const msg = toUiError(err).message;
-      if (docType === "cv") setCvError(msg);
-      else setClError(msg);
-      toast.error("PDF generation failed — check error details below the editor");
+      setCvError(toUiError(err).message);
+      toast.error("CV PDF generation failed — check error details below the editor");
+    } finally {
+      cvBusyRef.current = false;
+    }
+  }
+
+  async function handleDownloadCoverLetterPdf() {
+    if (clBusyRef.current) return;
+    if (!clYaml.trim()) {
+      toast.error("Paste your Cover Letter text first.");
+      return;
+    }
+    setClError(null);
+    clBusyRef.current = true;
+    try {
+      const { blob, filename } = await generateCoverLetterPdf.mutateAsync({
+        applicationId: app.id,
+        docType: "cover_letter",
+        yamlContent: clYaml,
+        saveYaml: true,
+      });
+      triggerBlobDownload(blob, filename);
+      toast.success(`Downloaded Cover Letter: ${filename}`);
+    } catch (err) {
+      setClError(toUiError(err).message);
+      toast.error("Cover Letter PDF generation failed — check error details below the editor");
+    } finally {
+      clBusyRef.current = false;
     }
   }
 
@@ -248,7 +367,7 @@ export function ApplicationDetailPage() {
   async function handleSaveTracking(event: FormEvent) {
     event.preventDefault();
     try {
-      await updateApp.mutateAsync({
+      const updated = await updateApp.mutateAsync({
         applicationId: app.id,
         body: {
           recruiter_name: trackingForm.recruiter_name || null,
@@ -262,6 +381,16 @@ export function ApplicationDetailPage() {
           notes: trackingForm.notes || null,
         },
       });
+      setTrackingForm({
+        recruiter_name: updated.recruiter_name ?? "",
+        recruiter_email: updated.recruiter_email ?? "",
+        recruiter_url: updated.recruiter_url ?? "",
+        salary_expected: updated.salary_expected ?? "",
+        salary_offered: updated.salary_offered ?? "",
+        next_follow_up_at: isoToLocalDatetimeInput(updated.next_follow_up_at),
+        notes: updated.notes ?? "",
+      });
+      setTrackingDirty(false);
       toast.success("Tracking details saved");
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -300,6 +429,37 @@ export function ApplicationDetailPage() {
     }
   }
 
+  async function handleUpdateInterviewOutcome(interview: ApplicationInterview, outcome: InterviewOutcome) {
+    setUpdatingInterviewId(interview.id);
+    try {
+      await updateInterview.mutateAsync({
+        applicationId: app.id,
+        interviewId: interview.id,
+        body: { outcome },
+      });
+      toast.success(`Updated "${interview.round_name}" outcome to ${outcome}`);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    } finally {
+      setUpdatingInterviewId(null);
+    }
+  }
+
+  async function handleConfirmDeleteInterview() {
+    if (!deleteInterviewTarget) return;
+    const target = deleteInterviewTarget;
+    try {
+      await deleteInterview.mutateAsync({
+        applicationId: app.id,
+        interviewId: target.id,
+      });
+      setDeleteInterviewTarget(null);
+      toast.success(`Removed interview round "${target.round_name}"`);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
   async function handleAddNote(event: FormEvent) {
     event.preventDefault();
     if (!noteInput.trim()) return;
@@ -322,6 +482,14 @@ export function ApplicationDetailPage() {
     }
   }
 
+  function updateTrackingField<K extends keyof TrackingFormState>(
+    key: K,
+    value: TrackingFormState[K],
+  ) {
+    setTrackingForm((prev) => ({ ...prev, [key]: value }));
+    setTrackingDirty(true);
+  }
+
   const descriptionLine = [
     app.company_name,
     app.location_summary,
@@ -337,10 +505,7 @@ export function ApplicationDetailPage() {
         backLabel="Applications"
         trailingBreadcrumb={
           app.job_id ? (
-            <Link
-              to={`/jobs/${app.job_id}`}
-              className="font-medium text-primary hover:underline"
-            >
+            <Link to={`/jobs/${app.job_id}`} className="font-medium text-primary hover:underline">
               View canonical job →
             </Link>
           ) : null
@@ -408,22 +573,25 @@ export function ApplicationDetailPage() {
         ]}
       />
 
-      {/* TAB 1: Prepare & PDFs */}
+      {/* TAB 1: Prepare & Independent Ephemeral PDF Studio */}
       {currentTab === "prepare" ? (
         <div className="space-y-6">
           {/* Step 1: Copy AI Prompt */}
-          <Card>
+          <Card className="border-agent-border/60">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <CardTitle>Step 1 — Copy AI Prompt</CardTitle>
-                <CardDescription>
-                  Your prompt template with{" "}
-                  <code className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs">
-                    [job_description]
-                  </code>{" "}
-                  already filled in. Paste this into ChatGPT or Claude to generate your CV YAML
-                  &amp; Cover Letter text.
-                </CardDescription>
+              <div className="flex items-start gap-3">
+                <FitpathyAvatar size="sm" state="active" className="mt-0.5" />
+                <div className="space-y-1">
+                  <CardTitle>Step 1 — Copy AI Prompt</CardTitle>
+                  <CardDescription>
+                    Your prompt template with{" "}
+                    <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-foreground">
+                      [job_description]
+                    </code>{" "}
+                    already filled in. Paste this into ChatGPT or Claude to generate your CV YAML
+                    &amp; Cover Letter text.
+                  </CardDescription>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button asChild variant="outline" size="sm">
@@ -432,7 +600,11 @@ export function ApplicationDetailPage() {
                     Edit template
                   </Link>
                 </Button>
-                <Button size="sm" onClick={() => void handleCopyPrompt()}>
+                <Button
+                  size="sm"
+                  disabled={promptQuery.isLoading || !promptQuery.data?.rendered_prompt}
+                  onClick={() => void handleCopyPrompt()}
+                >
                   {copiedPrompt ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   {copiedPrompt ? "Copied" : "Copy prompt"}
                 </Button>
@@ -441,37 +613,48 @@ export function ApplicationDetailPage() {
             <CardContent>
               {promptQuery.isLoading ? (
                 <Skeleton className="h-32 w-full" />
+              ) : promptQuery.isError ? (
+                <p className="text-sm text-status-danger">
+                  Could not render prompt template. Check your Application Settings.
+                </p>
               ) : (
-                <pre className="max-h-60 overflow-auto rounded-lg border border-border/80 bg-surface-subtle/60 p-3.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
+                <pre className="max-h-60 overflow-auto rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
                   {promptQuery.data?.rendered_prompt ?? ""}
                 </pre>
               )}
             </CardContent>
           </Card>
 
-          {/* Step 2: CV YAML & Cover Letter YAML + Ephemeral PDF Download */}
+          {/* Step 2: Strictly Independent CV YAML & Cover Letter Editors */}
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* CV YAML */}
-            <Card>
+            {/* CV YAML Card */}
+            <Card className="flex flex-col">
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
                     <FileCode2 className="h-4 w-4 text-primary" />
                     CV YAML (RenderCV)
                   </CardTitle>
-                  {app.cv_document?.last_generated_at ? (
-                    <Badge variant="success" className="gap-1 text-[10px]">
-                      <CheckCircle2 className="h-3 w-3" />
-                      PDF downloaded {formatRelativeTime(app.cv_document.last_generated_at)}
-                    </Badge>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isCvDirty ? (
+                      <Badge variant="warning" className="text-[10px]">
+                        Unsaved
+                      </Badge>
+                    ) : null}
+                    {app.cv_document?.last_generated_at ? (
+                      <Badge variant="success" className="gap-1 text-[10px]">
+                        <CheckCircle2 className="h-3 w-3" />
+                        PDF {formatRelativeTime(app.cv_document.last_generated_at)}
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
                 <CardDescription>
-                  Paste the <code className="font-mono text-xs">cv:</code> YAML from your AI
-                  assistant. PDFs are generated ephemerally on click and never stored on the server.
+                  Paste the <code className="font-mono text-xs text-foreground">cv:</code> YAML
+                  from your AI assistant. Compiles only your CV PDF ephemerally on click.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="flex flex-1 flex-col space-y-3">
                 <Textarea
                   aria-label="CV YAML"
                   rows={14}
@@ -481,60 +664,76 @@ export function ApplicationDetailPage() {
                     if (cvError) setCvError(null);
                   }}
                   placeholder={"cv:\n  name: Your Name\n  sections:\n    experience: ..."}
-                  className="font-mono text-xs leading-relaxed"
+                  className="flex-1 font-mono text-xs leading-relaxed"
                 />
                 {cvError ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {cvError}
                   </div>
                 ) : null}
-                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
-                    disabled={saveYaml.isPending}
-                    onClick={() => void handleSaveYaml("cv")}
+                    disabled={saveCvYaml.isPending || generateCvPdf.isPending}
+                    onClick={() => void handleSaveCv()}
                   >
-                    <Save className="h-3.5 w-3.5" />
-                    Save CV YAML
+                    {saveCvYaml.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    {saveCvYaml.isPending ? "Saving CV…" : "Save CV YAML"}
                   </Button>
                   <Button
+                    type="button"
                     size="sm"
-                    disabled={generatePdf.isPending}
-                    onClick={() => void handleGeneratePdf("cv")}
+                    disabled={generateCvPdf.isPending || saveCvYaml.isPending}
+                    onClick={() => void handleDownloadCvPdf()}
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    {generatePdf.isPending ? "Generating…" : "Generate & Download CV PDF"}
+                    {generateCvPdf.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {generateCvPdf.isPending ? "Generating CV…" : "Generate & Download CV PDF"}
                   </Button>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Cover Letter Text */}
-            <Card>
+            {/* Cover Letter Text Card */}
+            <Card className="flex flex-col">
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
                     <FileText className="h-4 w-4 text-status-info" />
                     Cover Letter Text
                   </CardTitle>
-                  {app.cover_letter_document?.last_generated_at ? (
-                    <Badge variant="info" className="gap-1 text-[10px]">
-                      <CheckCircle2 className="h-3 w-3" />
-                      PDF downloaded{" "}
-                      {formatRelativeTime(app.cover_letter_document.last_generated_at)}
-                    </Badge>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isClDirty ? (
+                      <Badge variant="warning" className="text-[10px]">
+                        Unsaved
+                      </Badge>
+                    ) : null}
+                    {app.cover_letter_document?.last_generated_at ? (
+                      <Badge variant="info" className="gap-1 text-[10px]">
+                        <CheckCircle2 className="h-3 w-3" />
+                        PDF {formatRelativeTime(app.cover_letter_document.last_generated_at)}
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
                 <CardDescription>
-                  Paste your plain-text cover letter (including header, body, and closing). FitPath
-                  formats it into a standard A4 PDF on click.
+                  Paste your plain-text cover letter (header, body, closing). Compiles only your
+                  Cover Letter PDF ephemerally on click.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="flex flex-1 flex-col space-y-3">
                 <Textarea
                   aria-label="Cover Letter Text"
                   rows={14}
@@ -546,34 +745,44 @@ export function ApplicationDetailPage() {
                   placeholder={
                     "Your Name\nyour.email@example.com · City, Country\n\nDear Hiring Team,\n\nI am writing to express my interest in the role...\n\nBest regards,\nYour Name"
                   }
-                  className="text-sm leading-relaxed"
+                  className="flex-1 text-sm leading-relaxed"
                 />
                 {clError ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {clError}
                   </div>
                 ) : null}
-                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
-                    disabled={saveYaml.isPending}
-                    onClick={() => void handleSaveYaml("cover_letter")}
+                    disabled={saveCoverLetter.isPending || generateCoverLetterPdf.isPending}
+                    onClick={() => void handleSaveCoverLetter()}
                   >
-                    <Save className="h-3.5 w-3.5" />
-                    Save Cover Letter
+                    {saveCoverLetter.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    {saveCoverLetter.isPending ? "Saving…" : "Save Cover Letter"}
                   </Button>
                   <Button
+                    type="button"
                     size="sm"
-                    disabled={generatePdf.isPending}
-                    onClick={() => void handleGeneratePdf("cover_letter")}
+                    disabled={generateCoverLetterPdf.isPending || saveCoverLetter.isPending}
+                    onClick={() => void handleDownloadCoverLetterPdf()}
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    {generatePdf.isPending
-                      ? "Generating…"
+                    {generateCoverLetterPdf.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {generateCoverLetterPdf.isPending
+                      ? "Generating Letter…"
                       : "Generate & Download Cover Letter PDF"}
                   </Button>
                 </div>
@@ -582,16 +791,16 @@ export function ApplicationDetailPage() {
           </div>
 
           {/* Step 3: Submit & Confirm Applied */}
-          <Card className="border-primary/35 bg-primary/5">
+          <Card className="border-primary/35 bg-primary/[0.06]">
             <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
               <div className="space-y-1">
-                <p className="font-display font-semibold text-foreground">
+                <p className="font-display font-bold text-foreground">
                   Step 3 — Submit on the company portal &amp; confirm
                 </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Upload your downloaded PDFs on the job portal, then click{" "}
-                  <strong className="text-foreground">Mark as Applied</strong> to move this job into
-                  your Applied pipeline.
+                  <strong className="text-foreground">Mark as Applied</strong> to move this role
+                  into your Applied pipeline.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -635,78 +844,77 @@ export function ApplicationDetailPage() {
               <CardContent className="space-y-4">
                 {app.interviews.length > 0 ? (
                   <div className="space-y-2.5">
-                    {app.interviews.map((iv) => (
-                      <div
-                        key={iv.id}
-                        className="rounded-lg border border-border/80 bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-foreground">{iv.round_name}</span>
-                            <Badge variant="outline" className="capitalize text-[10px]">
-                              {iv.kind}
-                            </Badge>
+                    {app.interviews.map((iv) => {
+                      const isRowBusy = updatingInterviewId === iv.id;
+                      return (
+                        <div
+                          key={iv.id}
+                          className="rounded-xl border border-border/80 bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-foreground">{iv.round_name}</span>
+                              <Badge variant="outline" className="capitalize text-[10px]">
+                                {iv.kind}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Select
+                                compact
+                                aria-label={`Outcome for ${iv.round_name}`}
+                                value={iv.outcome}
+                                disabled={isRowBusy}
+                                onChange={(e) =>
+                                  void handleUpdateInterviewOutcome(
+                                    iv,
+                                    e.target.value as InterviewOutcome,
+                                  )
+                                }
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="passed">Passed</option>
+                                <option value="failed">Failed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </Select>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Delete ${iv.round_name}`}
+                                disabled={deleteInterview.isPending}
+                                onClick={() => setDeleteInterviewTarget(iv)}
+                              >
+                                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                              </Button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <Select
-                              compact
-                              aria-label={`Outcome for ${iv.round_name}`}
-                              value={iv.outcome}
-                              onChange={(e) =>
-                                void updateInterview.mutateAsync({
-                                  applicationId: app.id,
-                                  interviewId: iv.id,
-                                  body: { outcome: e.target.value as InterviewOutcome },
-                                })
-                              }
-                            >
-                              <option value="pending">Pending</option>
-                              <option value="passed">Passed</option>
-                              <option value="failed">Failed</option>
-                              <option value="cancelled">Cancelled</option>
-                            </Select>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Delete ${iv.round_name}`}
-                              onClick={() =>
-                                void deleteInterview.mutateAsync({
-                                  applicationId: app.id,
-                                  interviewId: iv.id,
-                                })
-                              }
-                            >
-                              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                            </Button>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            {iv.scheduled_at ? (
+                              <span className="tabular-nums">
+                                Scheduled: {formatAbsoluteTime(iv.scheduled_at)}
+                              </span>
+                            ) : null}
+                            {iv.interviewer_name ? (
+                              <span>Interviewer: {iv.interviewer_name}</span>
+                            ) : null}
+                            {iv.meeting_url ? (
+                              <a
+                                href={iv.meeting_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-medium text-primary hover:underline"
+                              >
+                                Meeting link
+                              </a>
+                            ) : null}
                           </div>
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                          {iv.scheduled_at ? (
-                            <span className="tabular-nums">
-                              Scheduled: {formatAbsoluteTime(iv.scheduled_at)}
-                            </span>
-                          ) : null}
-                          {iv.interviewer_name ? (
-                            <span>Interviewer: {iv.interviewer_name}</span>
-                          ) : null}
-                          {iv.meeting_url ? (
-                            <a
-                              href={iv.meeting_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="font-medium text-primary hover:underline"
-                            >
-                              Meeting link
-                            </a>
+                          {iv.notes ? (
+                            <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                              {iv.notes}
+                            </p>
                           ) : null}
                         </div>
-                        {iv.notes ? (
-                          <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
-                            {iv.notes}
-                          </p>
-                        ) : null}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">No interview rounds recorded yet.</p>
@@ -776,7 +984,7 @@ export function ApplicationDetailPage() {
                   <div className="flex justify-end">
                     <Button type="submit" size="sm" disabled={createInterview.isPending}>
                       <Plus className="h-3.5 w-3.5" />
-                      Add round
+                      {createInterview.isPending ? "Adding…" : "Add round"}
                     </Button>
                   </div>
                 </form>
@@ -785,8 +993,9 @@ export function ApplicationDetailPage() {
 
             {/* Recruiter, Compensation, Follow-up & Notes */}
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle>Details, Contacts &amp; Follow-up</CardTitle>
+                {trackingDirty ? <Badge variant="warning">Unsaved changes</Badge> : null}
               </CardHeader>
               <CardContent>
                 <form onSubmit={(e) => void handleSaveTracking(e)} className="space-y-4">
@@ -796,9 +1005,7 @@ export function ApplicationDetailPage() {
                       <Input
                         id="rec-name"
                         value={trackingForm.recruiter_name}
-                        onChange={(e) =>
-                          setTrackingForm({ ...trackingForm, recruiter_name: e.target.value })
-                        }
+                        onChange={(e) => updateTrackingField("recruiter_name", e.target.value)}
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -807,9 +1014,7 @@ export function ApplicationDetailPage() {
                         id="rec-email"
                         type="email"
                         value={trackingForm.recruiter_email}
-                        onChange={(e) =>
-                          setTrackingForm({ ...trackingForm, recruiter_email: e.target.value })
-                        }
+                        onChange={(e) => updateTrackingField("recruiter_email", e.target.value)}
                       />
                     </div>
                     <div className="space-y-1.5 sm:col-span-2">
@@ -819,9 +1024,7 @@ export function ApplicationDetailPage() {
                         type="url"
                         placeholder="https://linkedin.com/in/..."
                         value={trackingForm.recruiter_url}
-                        onChange={(e) =>
-                          setTrackingForm({ ...trackingForm, recruiter_url: e.target.value })
-                        }
+                        onChange={(e) => updateTrackingField("recruiter_url", e.target.value)}
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -830,9 +1033,7 @@ export function ApplicationDetailPage() {
                         id="sal-exp"
                         placeholder="e.g. €65k–€75k"
                         value={trackingForm.salary_expected}
-                        onChange={(e) =>
-                          setTrackingForm({ ...trackingForm, salary_expected: e.target.value })
-                        }
+                        onChange={(e) => updateTrackingField("salary_expected", e.target.value)}
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -840,9 +1041,7 @@ export function ApplicationDetailPage() {
                       <Input
                         id="sal-off"
                         value={trackingForm.salary_offered}
-                        onChange={(e) =>
-                          setTrackingForm({ ...trackingForm, salary_offered: e.target.value })
-                        }
+                        onChange={(e) => updateTrackingField("salary_offered", e.target.value)}
                       />
                     </div>
                   </div>
@@ -853,9 +1052,7 @@ export function ApplicationDetailPage() {
                       id="follow-up"
                       type="datetime-local"
                       value={trackingForm.next_follow_up_at}
-                      onChange={(e) =>
-                        setTrackingForm({ ...trackingForm, next_follow_up_at: e.target.value })
-                      }
+                      onChange={(e) => updateTrackingField("next_follow_up_at", e.target.value)}
                     />
                   </div>
 
@@ -865,14 +1062,14 @@ export function ApplicationDetailPage() {
                       id="app-notes"
                       rows={4}
                       value={trackingForm.notes}
-                      onChange={(e) => setTrackingForm({ ...trackingForm, notes: e.target.value })}
+                      onChange={(e) => updateTrackingField("notes", e.target.value)}
                     />
                   </div>
 
                   <div className="flex justify-end">
-                    <Button type="submit" size="sm" disabled={updateApp.isPending}>
+                    <Button type="submit" size="sm" disabled={updateApp.isPending || !trackingDirty}>
                       <Save className="h-3.5 w-3.5" />
-                      Save details
+                      {updateApp.isPending ? "Saving…" : "Save details"}
                     </Button>
                   </div>
                 </form>
@@ -956,6 +1153,19 @@ export function ApplicationDetailPage() {
           setConfirmMarkApplied(false);
           void handleStatusChange("applied");
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteInterviewTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteInterviewTarget(null);
+        }}
+        title={`Remove "${deleteInterviewTarget?.round_name ?? "interview"}"?`}
+        description="This permanently removes this interview round from the application."
+        confirmLabel="Remove round"
+        destructive
+        isPending={deleteInterview.isPending}
+        onConfirm={() => void handleConfirmDeleteInterview()}
       />
 
       <ConfirmDialog

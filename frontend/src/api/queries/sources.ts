@@ -154,6 +154,52 @@ export function useUpdateSourceMutation() {
       });
       return unwrapOrThrow(res);
     },
+    onMutate: async (vars) => {
+      if (typeof vars.body.enabled !== "boolean") return {};
+      const nextEnabled = vars.body.enabled;
+      await qc.cancelQueries({ queryKey: sourceKeys.lists() });
+      await qc.cancelQueries({ queryKey: sourceKeys.detail(vars.sourceId) });
+
+      const prevLists = qc.getQueriesData<PageJobSource>({ queryKey: sourceKeys.lists() });
+      const prevDetail = qc.getQueryData<JobSource>(sourceKeys.detail(vars.sourceId));
+
+      for (const [key, page] of prevLists) {
+        if (!page) continue;
+        if (!page.items.some((s) => s.id === vars.sourceId)) continue;
+        qc.setQueryData<PageJobSource>(key, {
+          ...page,
+          items: page.items.map((s) =>
+            s.id === vars.sourceId
+              ? {
+                  ...s,
+                  enabled: nextEnabled,
+                  ...(nextEnabled ? { consecutive_failures: 0 } : {}),
+                }
+              : s,
+          ),
+        });
+      }
+
+      if (prevDetail) {
+        qc.setQueryData<JobSource>(sourceKeys.detail(vars.sourceId), {
+          ...prevDetail,
+          enabled: nextEnabled,
+          ...(nextEnabled ? { consecutive_failures: 0 } : {}),
+        });
+      }
+
+      return { prevLists, prevDetail };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.prevLists) {
+        for (const [key, data] of ctx.prevLists) {
+          qc.setQueryData(key, data);
+        }
+      }
+      if (ctx?.prevDetail) {
+        qc.setQueryData(sourceKeys.detail(vars.sourceId), ctx.prevDetail);
+      }
+    },
     onSuccess: (updated) => {
       qc.setQueryData(sourceKeys.detail(updated.id), updated);
       void qc.invalidateQueries({ queryKey: sourceKeys.lists() });
@@ -191,6 +237,7 @@ export function useTriggerScanMutation() {
     onSuccess: (_res, sourceId) => {
       void qc.invalidateQueries({ queryKey: sourceKeys.detail(sourceId) });
       void qc.invalidateQueries({ queryKey: sourceKeys.runsAll(sourceId) });
+      void qc.invalidateQueries({ queryKey: sourceKeys.lists() });
     },
   });
 }
