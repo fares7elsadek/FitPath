@@ -70,6 +70,7 @@ export function CompanyDetailPage() {
 
   const [aliasInput, setAliasInput] = useState("");
   const [aliasError, setAliasError] = useState<string | null>(null);
+  const [removingAliasId, setRemovingAliasId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const {
@@ -150,11 +151,14 @@ export function CompanyDetailPage() {
   }
 
   async function handleRemoveAlias(aliasId: string, label: string) {
+    setRemovingAliasId(aliasId);
     try {
       await deleteAlias.mutateAsync(aliasId);
       toast.success(`Removed alias "${label}"`);
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setRemovingAliasId(null);
     }
   }
 
@@ -287,8 +291,9 @@ export function CompanyDetailPage() {
                     <button
                       type="button"
                       aria-label={`Remove alias ${alias.alias}`}
+                      disabled={removingAliasId === alias.id}
                       onClick={() => void handleRemoveAlias(alias.id, alias.alias)}
-                      className="ml-1 flex h-6 w-6 sm:h-5 sm:w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer"
+                      className="ml-1 flex h-6 w-6 sm:h-5 sm:w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-50 cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>

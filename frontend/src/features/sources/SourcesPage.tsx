@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock, ListPlus, Play, Plus, Radar, Trash2 } from "lucide-react";
+import { ArrowUpRight, Clock, ListPlus, Loader2, Play, Plus, Radar, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -88,10 +88,13 @@ export function SourcesPage() {
   const deleteSource = useDeleteSourceMutation();
   const triggerScan = useTriggerScanMutation();
   const bulkUpdateSchedule = useBulkUpdateScheduleMutation();
+
   const [deleteTarget, setDeleteTarget] = useState<JobSource | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [bulkInterval, setBulkInterval] = useState("360");
   const [onlyEnabledSchedule, setOnlyEnabledSchedule] = useState(false);
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
+  const [scanningIds, setScanningIds] = useState<Set<string>>(() => new Set());
 
   function updateFilter(key: string, value: string) {
     const next = new URLSearchParams(searchParams);
@@ -111,6 +114,7 @@ export function SourcesPage() {
   }
 
   async function handleToggleEnabled(source: JobSource, nextEnabled: boolean) {
+    setTogglingIds((prev) => new Set(prev).add(source.id));
     try {
       await updateSource.mutateAsync({
         sourceId: source.id,
@@ -121,10 +125,17 @@ export function SourcesPage() {
       );
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setTogglingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(source.id);
+        return next;
+      });
     }
   }
 
   async function handleScanNow(source: JobSource) {
+    setScanningIds((prev) => new Set(prev).add(source.id));
     try {
       const res = await triggerScan.mutateAsync(source.id);
       if (res.enqueued) {
@@ -134,6 +145,12 @@ export function SourcesPage() {
       }
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setScanningIds((prev) => {
+        const next = new Set(prev);
+        next.delete(source.id);
+        return next;
+      });
     }
   }
 
@@ -185,7 +202,7 @@ export function SourcesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Job Sources"
-        description="Manage tracked ATS boards, scan schedules, and background worker health."
+        description="Manage tracked ATS boards, scan schedules, and autonomous discovery health."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setScheduleOpen(true)}>
@@ -286,106 +303,114 @@ export function SourcesPage() {
             /* Mobile & Tablet Card List (< 1024px) */
             <>
               <div className="divide-y divide-border/80">
-                {sources.map((source) => (
-                  <article key={source.id} className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-0.5">
-                        <Link
-                          to={`/sources/${source.id}`}
-                          className="block font-display text-sm font-semibold text-foreground hover:text-primary hover:underline break-words"
-                        >
-                          {source.display_name}
-                        </Link>
-                        <p className="truncate font-mono text-xs text-muted-foreground">
-                          {source.provider_key}
-                        </p>
+                {sources.map((source) => {
+                  const isToggling = togglingIds.has(source.id);
+                  const isScanning = scanningIds.has(source.id);
+                  return (
+                    <article key={source.id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <Link
+                            to={`/sources/${source.id}`}
+                            className="block font-display text-sm font-bold text-foreground hover:text-primary hover:underline break-words"
+                          >
+                            {source.display_name}
+                          </Link>
+                          <p className="truncate font-mono text-xs text-muted-foreground">
+                            {source.provider_key}
+                          </p>
+                        </div>
+                        <Switch
+                          aria-label={`Toggle ${source.display_name}`}
+                          checked={source.enabled}
+                          disabled={isToggling}
+                          onCheckedChange={(checked) => void handleToggleEnabled(source, checked)}
+                        />
                       </div>
-                      <Switch
-                        aria-label={`Toggle ${source.display_name}`}
-                        checked={source.enabled}
-                        disabled={updateSource.isPending}
-                        onCheckedChange={(checked) => void handleToggleEnabled(source, checked)}
-                      />
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ProviderBadge kind={source.provider_kind} />
-                      <SourceHealthBadge source={source} />
-                    </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ProviderBadge kind={source.provider_kind} />
+                        <SourceHealthBadge source={source} />
+                      </div>
 
-                    <dl className="grid grid-cols-2 gap-2 rounded-lg bg-surface-subtle/50 p-2.5 text-xs sm:grid-cols-4">
-                      <div>
-                        <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Postings
-                        </dt>
-                        <dd className="font-semibold tabular-nums text-foreground">
-                          {source.last_posting_count ?? "—"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Interval
-                        </dt>
-                        <dd className="tabular-nums text-foreground">
-                          {formatInterval(source.scan_interval_minutes)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Last Success
-                        </dt>
-                        <dd
-                          className="truncate tabular-nums text-muted-foreground"
-                          title={formatAbsoluteTime(source.last_success_at)}
-                        >
-                          {formatRelativeTime(source.last_success_at)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Next Scan
-                        </dt>
-                        <dd
-                          className="truncate tabular-nums text-muted-foreground"
-                          title={formatAbsoluteTime(source.next_scan_at)}
-                        >
-                          {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
-                        </dd>
-                      </div>
-                    </dl>
+                      <dl className="grid grid-cols-2 gap-2 rounded-xl bg-surface-subtle/50 p-2.5 text-xs sm:grid-cols-4">
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Postings
+                          </dt>
+                          <dd className="font-mono font-semibold tabular-nums text-foreground">
+                            {source.last_posting_count ?? "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Interval
+                          </dt>
+                          <dd className="tabular-nums text-foreground">
+                            {formatInterval(source.scan_interval_minutes)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Last Success
+                          </dt>
+                          <dd
+                            className="truncate tabular-nums text-muted-foreground"
+                            title={formatAbsoluteTime(source.last_success_at)}
+                          >
+                            {formatRelativeTime(source.last_success_at)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Next Scan
+                          </dt>
+                          <dd
+                            className="truncate tabular-nums text-muted-foreground"
+                            title={formatAbsoluteTime(source.next_scan_at)}
+                          >
+                            {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
+                          </dd>
+                        </div>
+                      </dl>
 
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <Button asChild variant="outline" size="sm" className="flex-1">
-                        <Link
-                          to={`/sources/${source.id}`}
-                          aria-label={`View ${source.display_name}`}
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <Button asChild variant="outline" size="sm" className="flex-1">
+                          <Link
+                            to={`/sources/${source.id}`}
+                            aria-label={`View ${source.display_name}`}
+                          >
+                            View
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="flex-1"
+                          aria-label={`Scan ${source.display_name} now`}
+                          disabled={isScanning}
+                          onClick={() => void handleScanNow(source)}
                         >
-                          View
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="flex-1"
-                        aria-label={`Scan ${source.display_name} now`}
-                        disabled={triggerScan.isPending}
-                        onClick={() => void handleScanNow(source)}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Scan now
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Delete ${source.display_name}`}
-                        onClick={() => setDeleteTarget(source)}
-                      >
-                        <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                      </Button>
-                    </div>
-                  </article>
-                ))}
+                          {isScanning ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                          {isScanning ? "Queuing…" : "Scan now"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${source.display_name}`}
+                          onClick={() => setDeleteTarget(source)}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
 
               <PaginationBar
@@ -413,91 +438,99 @@ export function SourcesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sources.map((source) => (
-                    <TableRow
-                      key={source.id}
-                      className="cursor-pointer"
-                      onClick={(event) => handleRowClick(event, source.id)}
-                    >
-                      <TableCell>
-                        <div className="flex flex-col">
-                          <Link
-                            to={`/sources/${source.id}`}
-                            className="font-medium underline-offset-4 hover:text-primary hover:underline"
-                          >
-                            {source.display_name}
-                          </Link>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {source.provider_key}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <ProviderBadge kind={source.provider_kind} />
-                      </TableCell>
-                      <TableCell>
-                        <SourceHealthBadge source={source} />
-                      </TableCell>
-                      <TableCell className="text-xs tabular-nums text-muted-foreground">
-                        {formatInterval(source.scan_interval_minutes)}
-                      </TableCell>
-                      <TableCell
-                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
-                        title={formatAbsoluteTime(source.last_success_at)}
+                  {sources.map((source) => {
+                    const isToggling = togglingIds.has(source.id);
+                    const isScanning = scanningIds.has(source.id);
+                    return (
+                      <TableRow
+                        key={source.id}
+                        className="cursor-pointer"
+                        onClick={(event) => handleRowClick(event, source.id)}
                       >
-                        {formatRelativeTime(source.last_success_at)}
-                      </TableCell>
-                      <TableCell
-                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
-                        title={formatAbsoluteTime(source.next_scan_at)}
-                      >
-                        {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
-                      </TableCell>
-                      <TableCell className="font-semibold tabular-nums">
-                        {source.last_posting_count ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Switch
-                          aria-label={`Toggle ${source.display_name}`}
-                          checked={source.enabled}
-                          disabled={updateSource.isPending}
-                          onCheckedChange={(checked) => void handleToggleEnabled(source, checked)}
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button asChild variant="outline" size="sm">
+                        <TableCell>
+                          <div className="flex flex-col">
                             <Link
                               to={`/sources/${source.id}`}
-                              aria-label={`View ${source.display_name}`}
+                              className="font-semibold underline-offset-4 hover:text-primary hover:underline"
                             >
-                              View
-                              <ArrowUpRight className="h-3.5 w-3.5" />
+                              {source.display_name}
                             </Link>
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Scan now"
-                            aria-label={`Scan ${source.display_name} now`}
-                            disabled={triggerScan.isPending}
-                            onClick={() => void handleScanNow(source)}
-                          >
-                            <Play className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Delete source"
-                            aria-label={`Delete ${source.display_name}`}
-                            onClick={() => setDeleteTarget(source)}
-                          >
-                            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {source.provider_key}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <ProviderBadge kind={source.provider_kind} />
+                        </TableCell>
+                        <TableCell>
+                          <SourceHealthBadge source={source} />
+                        </TableCell>
+                        <TableCell className="text-xs tabular-nums text-muted-foreground">
+                          {formatInterval(source.scan_interval_minutes)}
+                        </TableCell>
+                        <TableCell
+                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          title={formatAbsoluteTime(source.last_success_at)}
+                        >
+                          {formatRelativeTime(source.last_success_at)}
+                        </TableCell>
+                        <TableCell
+                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          title={formatAbsoluteTime(source.next_scan_at)}
+                        >
+                          {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
+                        </TableCell>
+                        <TableCell className="font-mono font-semibold tabular-nums">
+                          {source.last_posting_count ?? "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Switch
+                            aria-label={`Toggle ${source.display_name}`}
+                            checked={source.enabled}
+                            disabled={isToggling}
+                            onCheckedChange={(checked) => void handleToggleEnabled(source, checked)}
+                          />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <Button asChild variant="outline" size="sm">
+                              <Link
+                                to={`/sources/${source.id}`}
+                                aria-label={`View ${source.display_name}`}
+                              >
+                                View
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Scan now"
+                              aria-label={`Scan ${source.display_name} now`}
+                              disabled={isScanning}
+                              onClick={() => void handleScanNow(source)}
+                            >
+                              {isScanning ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Play className="h-4 w-4" />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Delete source"
+                              aria-label={`Delete ${source.display_name}`}
+                              onClick={() => setDeleteTarget(source)}
+                            >
+                              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
 
@@ -564,7 +597,7 @@ export function SourcesPage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 rounded-lg border border-border/80 bg-surface-subtle/40 p-3">
+            <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-surface-subtle/40 p-3">
               <Switch
                 id="schedule-only-enabled"
                 checked={onlyEnabledSchedule}

@@ -62,15 +62,32 @@ function extractFilenameFromResponse(response: Response, fallback: string): stri
   return bareMatch?.[1] || fallback;
 }
 
+async function parseBlobErrorBody(error: unknown): Promise<unknown> {
+  if (error instanceof Blob) {
+    try {
+      const text = await error.text();
+      return JSON.parse(text) as unknown;
+    } catch {
+      return error;
+    }
+  }
+  return error;
+}
+
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  link.rel = "noopener";
+  link.style.display = "none";
   document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
 }
 
 export function useApplicationSettingsQuery() {
@@ -105,7 +122,8 @@ export function useTestBaseCvPdfMutation() {
         parseAs: "blob",
       });
       if (res.error !== undefined || !res.response.ok || !(res.data instanceof Blob)) {
-        throw new ApiRequestError(toUiError(res.error, res.response));
+        const parsedError = await parseBlobErrorBody(res.error);
+        throw new ApiRequestError(toUiError(parsedError, res.response));
       }
       const filename = extractFilenameFromResponse(res.response, "Base_CV.pdf");
       return { blob: res.data, filename };
@@ -215,6 +233,13 @@ export function useCreateManualApplicationMutation() {
   });
 }
 
+const CLOSED_APPLICATION_STATUSES = new Set<string>([
+  "rejected",
+  "withdrawn",
+  "ghosted",
+  "archived",
+]);
+
 export function useUpdateApplicationMutation() {
   const qc = useQueryClient();
   return useMutation({
@@ -227,6 +252,83 @@ export function useUpdateApplicationMutation() {
         body: vars.body,
       });
       return unwrapOrThrow(res);
+    },
+    onMutate: async (vars) => {
+      if (!vars.body.status) {
+        return {};
+      }
+      const nextStatus = vars.body.status;
+      await qc.cancelQueries({ queryKey: applicationKeys.all });
+
+      const prevBoards = qc.getQueriesData<ApplicationBoard>({
+        queryKey: [...applicationKeys.all, "board"],
+      });
+      const prevLists = qc.getQueriesData<PageApplicationSummary>({
+        queryKey: applicationKeys.lists(),
+      });
+      const prevDetail = qc.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(vars.applicationId),
+      );
+
+      for (const [key, board] of prevBoards) {
+        if (!board) continue;
+        const target = board.items.find((item) => item.id === vars.applicationId);
+        if (!target || target.status === nextStatus) continue;
+
+        const prevStatus = target.status;
+        const nextCounts = { ...board.counts_by_status };
+        nextCounts[prevStatus] = Math.max(0, (nextCounts[prevStatus] ?? 1) - 1);
+        nextCounts[nextStatus] = (nextCounts[nextStatus] ?? 0) + 1;
+
+        const includeClosed = Boolean(key[2]);
+        const nextItems =
+          !includeClosed && CLOSED_APPLICATION_STATUSES.has(nextStatus)
+            ? board.items.filter((item) => item.id !== vars.applicationId)
+            : board.items.map((item) =>
+                item.id === vars.applicationId ? { ...item, status: nextStatus } : item,
+              );
+
+        qc.setQueryData<ApplicationBoard>(key, {
+          ...board,
+          counts_by_status: nextCounts,
+          items: nextItems,
+        });
+      }
+
+      for (const [key, list] of prevLists) {
+        if (!list) continue;
+        if (!list.items.some((item) => item.id === vars.applicationId)) continue;
+        qc.setQueryData<PageApplicationSummary>(key, {
+          ...list,
+          items: list.items.map((item) =>
+            item.id === vars.applicationId ? { ...item, status: nextStatus } : item,
+          ),
+        });
+      }
+
+      if (prevDetail) {
+        qc.setQueryData<ApplicationDetail>(applicationKeys.detail(vars.applicationId), {
+          ...prevDetail,
+          status: nextStatus,
+        });
+      }
+
+      return { prevBoards, prevLists, prevDetail };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.prevBoards) {
+        for (const [key, data] of ctx.prevBoards) {
+          qc.setQueryData(key, data);
+        }
+      }
+      if (ctx?.prevLists) {
+        for (const [key, data] of ctx.prevLists) {
+          qc.setQueryData(key, data);
+        }
+      }
+      if (ctx?.prevDetail) {
+        qc.setQueryData(applicationKeys.detail(vars.applicationId), ctx.prevDetail);
+      }
     },
     onSuccess: (updated) => {
       qc.setQueryData(applicationKeys.detail(updated.id), updated);
@@ -286,7 +388,7 @@ export function useGenerateDocumentPdfMutation() {
       docType: DocumentType;
       yamlContent?: string;
       saveYaml?: boolean;
-    }): Promise<{ blob: Blob; filename: string }> => {
+    }): Promise<{ blob: Blob; filename: string; docType: DocumentType }> => {
       const res = await api.POST(
         "/api/v1/applications/{application_id}/documents/{doc_type}/pdf",
         {
@@ -300,11 +402,12 @@ export function useGenerateDocumentPdfMutation() {
         },
       );
       if (res.error !== undefined || !res.response.ok || !(res.data instanceof Blob)) {
-        throw new ApiRequestError(toUiError(res.error, res.response));
+        const parsedError = await parseBlobErrorBody(res.error);
+        throw new ApiRequestError(toUiError(parsedError, res.response));
       }
       const fallback = vars.docType === "cv" ? "CV.pdf" : "Cover_Letter.pdf";
       const filename = extractFilenameFromResponse(res.response, fallback);
-      return { blob: res.data, filename };
+      return { blob: res.data, filename, docType: vars.docType };
     },
     onSuccess: (_result, vars) => {
       void qc.invalidateQueries({ queryKey: applicationKeys.detail(vars.applicationId) });

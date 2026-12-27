@@ -4,11 +4,20 @@ import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-export type StatTone = "default" | "primary" | "success" | "info" | "warning" | "danger" | "muted";
+export type StatTone =
+  | "default"
+  | "primary"
+  | "agent"
+  | "success"
+  | "info"
+  | "warning"
+  | "danger"
+  | "muted";
 
 const TONE_VALUE: Record<StatTone, string> = {
   default: "text-foreground",
   primary: "text-primary",
+  agent: "text-agent",
   success: "text-status-success",
   info: "text-status-info",
   warning: "text-status-warning",
@@ -17,13 +26,14 @@ const TONE_VALUE: Record<StatTone, string> = {
 };
 
 const TONE_ICON_BG: Record<StatTone, string> = {
-  default: "bg-surface-subtle text-muted-foreground",
-  primary: "bg-primary/12 text-primary",
-  success: "bg-status-success-bg text-status-success",
-  info: "bg-status-info-bg text-status-info",
-  warning: "bg-status-warning-bg text-status-warning",
-  danger: "bg-status-danger-bg text-status-danger",
-  muted: "bg-muted text-muted-foreground",
+  default: "bg-surface-subtle text-muted-foreground border-border/70",
+  primary: "bg-primary/14 text-primary border-primary/25",
+  agent: "bg-agent-bg text-agent border-agent-border/80",
+  success: "bg-status-success-bg text-status-success border-status-success-border/70",
+  info: "bg-status-info-bg text-status-info border-status-info-border/70",
+  warning: "bg-status-warning-bg text-status-warning border-status-warning-border/70",
+  danger: "bg-status-danger-bg text-status-danger border-status-danger-border/70",
+  muted: "bg-muted text-muted-foreground border-border/70",
 };
 
 interface StatCardProps {
@@ -52,9 +62,9 @@ export function StatCard({
   const inner = (
     <div
       className={cn(
-        "flex h-full flex-col justify-between rounded-xl border border-border/85 bg-card text-card-foreground shadow-2xs transition-colors",
+        "flex h-full flex-col justify-between rounded-2xl border border-border/85 bg-card text-card-foreground shadow-xs",
         compact ? "p-3.5 sm:p-4" : "p-4 sm:p-5",
-        to && "hover:border-primary/40 hover:bg-accent/25",
+        to && "fp-surface-interactive hover:bg-surface-elevated",
         className,
       )}
     >
@@ -67,7 +77,7 @@ export function StatCard({
         ) : icon ? (
           <span
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
               TONE_ICON_BG[tone],
             )}
           >
@@ -82,7 +92,7 @@ export function StatCard({
         ) : (
           <div
             className={cn(
-              "font-display font-bold tracking-tight tabular-nums",
+              "font-display font-extrabold tracking-tight tabular-nums",
               compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl",
               TONE_VALUE[tone],
             )}
@@ -90,9 +100,7 @@ export function StatCard({
             {value}
           </div>
         )}
-        {hint ? (
-          <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>
-        ) : null}
+        {hint ? <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p> : null}
       </div>
     </div>
   );
@@ -101,7 +109,7 @@ export function StatCard({
     return (
       <Link
         to={to}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         {inner}
       </Link>

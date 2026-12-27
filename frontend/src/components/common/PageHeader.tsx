@@ -50,14 +50,16 @@ export function PageHeader({
         <div className="flex min-w-0 items-start gap-3.5">
           {leading ? <div className="shrink-0 pt-0.5">{leading}</div> : null}
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-foreground break-words">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-foreground break-words">
                 {title}
               </h1>
               {badge}
             </div>
             {description ? (
-              <p className="text-sm text-muted-foreground break-words">{description}</p>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground break-words">
+                {description}
+              </p>
             ) : null}
           </div>
         </div>

@@ -2,7 +2,6 @@ import {
   Briefcase,
   Building2,
   ClipboardList,
-  Compass,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -15,9 +14,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
+import { useAIStatusQuery } from "@/api/queries/filters";
+import { FitPathMark, FitPathWordmark } from "@/components/brand/FitPathLogo";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { useTheme } from "@/components/common/ThemeProvider";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -33,15 +35,21 @@ interface NavItem {
 
 const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
-    title: "Workspace",
+    title: "Command",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
       { to: "/jobs", label: "Jobs", icon: Briefcase, end: false },
-      { to: "/applications", label: "Applications", shortLabel: "Tracker", icon: ClipboardList, end: false },
+      {
+        to: "/applications",
+        label: "Applications",
+        shortLabel: "Tracker",
+        icon: ClipboardList,
+        end: false,
+      },
     ],
   },
   {
-    title: "Discovery Engine",
+    title: "Agent & Discovery",
     items: [
       { to: "/sources", label: "Job Sources", shortLabel: "Sources", icon: Radar, end: false },
       { to: "/filters", label: "Job Filters", icon: SlidersHorizontal, end: false },
@@ -57,19 +65,25 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 const MOBILE_TAB_ITEMS: NavItem[] = [
   { to: "/", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard, end: true },
   { to: "/jobs", label: "Jobs", shortLabel: "Jobs", icon: Briefcase, end: false },
-  { to: "/applications", label: "Applications", shortLabel: "Tracker", icon: ClipboardList, end: false },
+  {
+    to: "/applications",
+    label: "Applications",
+    shortLabel: "Tracker",
+    icon: ClipboardList,
+    end: false,
+  },
   { to: "/sources", label: "Job Sources", shortLabel: "Sources", icon: Radar, end: false },
 ];
 
 function getRouteContextLabel(pathname: string): string {
-  if (pathname === "/") return "Overview";
+  if (pathname === "/") return "Command Center";
   if (pathname.startsWith("/jobs")) return "Discovered Jobs";
-  if (pathname.startsWith("/applications/settings")) return "Prompt & CV Settings";
-  if (pathname.startsWith("/applications")) return "Applications";
-  if (pathname.startsWith("/filters")) return "Job Filters";
+  if (pathname.startsWith("/applications/settings")) return "Prompt & CV Studio";
+  if (pathname.startsWith("/applications")) return "Application Tracker";
+  if (pathname.startsWith("/filters")) return "Agent & Filter Rules";
   if (pathname.startsWith("/sources/new")) return "Add Job Source";
-  if (pathname.startsWith("/sources")) return "Job Sources";
-  if (pathname.startsWith("/companies")) return "Companies";
+  if (pathname.startsWith("/sources")) return "ATS Job Sources";
+  if (pathname.startsWith("/companies")) return "Company Directory";
   if (pathname.startsWith("/settings")) return "Settings";
   return "FitPath";
 }
@@ -86,6 +100,9 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 60_000 });
+  const aiStatus = aiStatusQuery.data;
 
   // Close mobile drawer on route change
   useEffect(() => {
@@ -127,24 +144,24 @@ export function AppShell() {
 
   const routeLabel = getRouteContextLabel(location.pathname);
 
+  const agentName = aiStatus?.agent_name || "Fitpathy";
+  const agentEnabled = Boolean(aiStatus?.enabled);
+  const agentPending = aiStatus?.pending_jobs ?? 0;
+  const agentQuotaPct =
+    aiStatus && aiStatus.daily_batch_limit > 0
+      ? Math.min(100, Math.round((aiStatus.batches_used_today / aiStatus.daily_batch_limit) * 100))
+      : 0;
+
   const sidebarContent = (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-card">
       {/* Brand header */}
-      <div className="flex h-15 items-center justify-between border-b border-border/80 px-4">
+      <div className="flex h-15 shrink-0 items-center justify-between border-b border-border/80 px-4">
         <NavLink
           to="/"
-          className="flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-foreground"
+          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
           onClick={() => setMobileOpen(false)}
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-            <Compass className="h-4 w-4" />
-          </span>
-          <span className="flex flex-col leading-none">
-            <span>FitPath</span>
-            <span className="mt-0.5 font-sans text-[10px] font-medium tracking-normal text-muted-foreground">
-              Career Workspace
-            </span>
-          </span>
+          <FitPathWordmark subtitle="AI Career Agent" />
         </NavLink>
         <Button
           variant="ghost"
@@ -161,7 +178,7 @@ export function AppShell() {
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Primary">
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="space-y-1">
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/75">
               {group.title}
             </p>
             {group.items.map((item) => {
@@ -174,9 +191,9 @@ export function AppShell() {
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
                     cn(
-                      "group relative flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors",
+                      "group relative flex min-h-11 sm:min-h-0 sm:h-9.5 items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-all",
                       isActive
-                        ? "bg-primary/12 text-primary font-semibold"
+                        ? "bg-primary/14 text-primary font-semibold shadow-2xs"
                         : "text-muted-foreground hover:bg-surface-subtle hover:text-foreground",
                     )
                   }
@@ -186,7 +203,7 @@ export function AppShell() {
                       {isActive ? (
                         <span
                           aria-hidden="true"
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
+                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary"
                         />
                       ) : null}
                       <Icon
@@ -207,15 +224,75 @@ export function AppShell() {
         ))}
       </nav>
 
+      {/* Live Fitpathy Agent Presence Card */}
+      {aiStatus ? (
+        <div className="px-3 pb-3">
+          <Link
+            to={agentPending > 0 ? "/jobs?decision=needs_review" : "/jobs?decision=approved_by_fitpathy"}
+            onClick={() => setMobileOpen(false)}
+            className="block rounded-xl border border-agent-border/70 bg-agent-bg/45 p-3 transition-colors hover:border-agent hover:bg-agent-bg/70"
+          >
+            <div className="flex items-center gap-2.5">
+              <FitpathyAvatar
+                size="sm"
+                state={!agentEnabled ? "offline" : agentPending > 0 ? "active" : "idle"}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate font-display text-xs font-bold text-foreground">
+                    {agentName} AI
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
+                      !agentEnabled
+                        ? "bg-muted text-muted-foreground"
+                        : agentPending > 0
+                          ? "bg-agent text-white"
+                          : "bg-status-success-bg text-status-success",
+                    )}
+                  >
+                    {!agentEnabled ? "Off" : agentPending > 0 ? `${agentPending} queued` : "Synced"}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {!agentEnabled
+                    ? "Configure in Filter Settings"
+                    : agentPending > 0
+                      ? `${agentPending} job${agentPending === 1 ? "" : "s"} awaiting review`
+                      : "All eligible jobs evaluated"}
+                </p>
+              </div>
+            </div>
+            {agentEnabled && aiStatus.daily_batch_limit > 0 ? (
+              <div className="mt-2.5 space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>Daily batch quota</span>
+                  <span className="font-mono tabular-nums">
+                    {aiStatus.batches_used_today}/{aiStatus.daily_batch_limit}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/60">
+                  <div
+                    className="h-full rounded-full bg-agent transition-all"
+                    style={{ width: `${agentQuotaPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </Link>
+        </div>
+      ) : null}
+
       {/* Account footer */}
       <div className="border-t border-border/80 p-3 pb-safe">
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-subtle/60 px-2.5 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-subtle/65 px-2.5 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-display text-xs font-bold text-primary">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/15 font-display text-xs font-bold text-primary">
               {getUserInitials(user?.firstname, user?.lastname)}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-foreground">
+              <p className="truncate text-sm font-semibold text-foreground">
                 {user ? `${user.firstname} ${user.lastname}` : "Signed in"}
               </p>
               <p className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</p>
@@ -238,7 +315,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh bg-background text-foreground">
       {/* Desktop sidebar */}
-      <aside className="hidden w-62 shrink-0 border-r border-border/85 bg-card md:block">
+      <aside className="hidden w-64 shrink-0 border-r border-border/85 bg-card md:block">
         <div className="sticky top-0 h-dvh">{sidebarContent}</div>
       </aside>
 
@@ -251,67 +328,84 @@ export function AppShell() {
           aria-label="Navigation menu"
         >
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[min(18rem,85vw)] border-r border-border bg-card shadow-2xl">
+          <aside className="relative z-10 w-[min(18.5rem,86vw)] border-r border-border bg-card shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top bar */}
-        <header className="sticky top-0 z-30 flex h-14 sm:h-15 items-center justify-between gap-3 border-b border-border/80 bg-background/90 px-3 sm:px-6 backdrop-blur-md pt-safe">
-          <div className="flex min-w-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              aria-label="Open navigation"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <NavLink
-              to="/"
-              className="flex items-center gap-2 font-display text-sm font-bold tracking-tight md:hidden"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                <Compass className="h-3.5 w-3.5" />
-              </span>
-              <span>FitPath</span>
-            </NavLink>
-            <span className="hidden text-border md:inline" aria-hidden="true">
-              {/* subtle context label on desktop */}
-            </span>
-            <span className="hidden truncate text-sm font-medium text-muted-foreground md:inline">
-              {routeLabel}
-            </span>
-          </div>
+        {/* Top bar — pt-safe wraps a dedicated fixed-height bar so notched screens never squish content */}
+        <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md pt-safe">
+          <div className="flex h-14 sm:h-15 items-center justify-between gap-3 px-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                aria-label="Open navigation"
+                onClick={() => setMobileOpen(true)}
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <NavLink
+                to="/"
+                className="flex items-center gap-2 font-display text-sm font-extrabold tracking-tight md:hidden"
+              >
+                <FitPathMark size="sm" />
+                <span>
+                  Fit<span className="text-primary">Path</span>
+                </span>
+              </NavLink>
+              <div className="hidden items-center gap-2 md:flex">
+                <span className="h-2 w-2 rounded-full bg-primary/70" aria-hidden="true" />
+                <span className="truncate text-sm font-semibold text-foreground/90">
+                  {routeLabel}
+                </span>
+              </div>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="hidden rounded-full border border-border/80 bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground lg:inline-flex">
-              Smart Hiring Assistant
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Toggle theme"
-              title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
-              onClick={toggleTheme}
-            >
-              {resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              {aiStatus?.enabled ? (
+                <Link
+                  to={
+                    agentPending > 0
+                      ? "/jobs?decision=needs_review"
+                      : "/jobs?decision=approved_by_fitpathy"
+                  }
+                  className="inline-flex h-8 items-center gap-2 rounded-full border border-agent-border/80 bg-agent-bg/60 px-2.5 text-xs font-medium text-agent transition-colors hover:border-agent hover:bg-agent-bg"
+                  title={`${agentName} AI (${aiStatus.model_id ?? "active"}) — ${agentPending} pending`}
+                >
+                  <FitpathyAvatar size="xs" state={agentPending > 0 ? "active" : "idle"} />
+                  <span className="hidden sm:inline">{agentName}</span>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums">
+                    {agentPending > 0 ? `${agentPending} queued` : "Ready"}
+                  </span>
+                </Link>
+              ) : null}
+
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Toggle theme"
+                title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
+                onClick={toggleTheme}
+              >
+                {resolvedTheme === "dark" ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 md:pb-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-6 md:pb-10">
           <Outlet />
         </main>
       </div>
@@ -321,7 +415,7 @@ export function AppShell() {
         aria-label="Mobile quick navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border/85 bg-card/95 backdrop-blur-md pb-safe md:hidden"
       >
-        <div className="grid grid-cols-5 items-center px-1 py-1">
+        <div className="grid grid-cols-5 items-center px-1 py-1.5">
           {MOBILE_TAB_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -331,7 +425,7 @@ export function AppShell() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium transition-colors",
+                    "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition-colors",
                     isActive
                       ? "text-primary font-semibold"
                       : "text-muted-foreground hover:text-foreground",
@@ -343,7 +437,7 @@ export function AppShell() {
                     <span
                       className={cn(
                         "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
-                        isActive && "bg-primary/14",
+                        isActive && "bg-primary/16",
                       )}
                     >
                       <Icon className="h-4 w-4" />
@@ -359,7 +453,7 @@ export function AppShell() {
             onClick={() => setMobileOpen(true)}
             aria-label="More navigation options"
             className={cn(
-              "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium transition-colors cursor-pointer",
+              "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition-colors cursor-pointer",
               isMoreRouteActive
                 ? "text-primary font-semibold"
                 : "text-muted-foreground hover:text-foreground",
@@ -368,7 +462,7 @@ export function AppShell() {
             <span
               className={cn(
                 "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
-                isMoreRouteActive && "bg-primary/14",
+                isMoreRouteActive && "bg-primary/16",
               )}
             >
               <MoreHorizontal className="h-4 w-4" />

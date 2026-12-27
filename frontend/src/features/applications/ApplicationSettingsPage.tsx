@@ -1,4 +1,4 @@
-import { Download, Save } from "lucide-react";
+import { Download, Loader2, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -28,7 +28,7 @@ import { toUiError } from "@/lib/errors";
 function previewFilename(pattern: string, candidateName: string, docLabel: string): string {
   const clean = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
   const out = (pattern || "{candidate_name}_{job_title}_{company_name}_{doc_type}")
-    .replaceAll("{candidate_name}", clean(candidateName || "Fares_Elsadek"))
+    .replaceAll("{candidate_name}", clean(candidateName || "Candidate_Name"))
     .replaceAll("{job_title}", "Backend_Engineer")
     .replaceAll("{company_name}", "NavVis")
     .replaceAll("{doc_type}", docLabel)
@@ -71,12 +71,17 @@ export function ApplicationSettingsPage() {
 
   async function handleSave() {
     try {
-      await updateSettings.mutateAsync({
+      const saved = await updateSettings.mutateAsync({
         candidate_name: candidateName,
         filename_pattern: filenamePattern,
         prompt_template: promptTemplate,
         base_cv_yaml: baseCvYaml.trim() ? baseCvYaml : null,
       });
+      // Re-sync local state with server-normalized values so dirty indicator clears reliably
+      setCandidateName(saved.candidate_name ?? "");
+      setFilenamePattern(saved.filename_pattern ?? "");
+      setPromptTemplate(saved.prompt_template ?? "");
+      setBaseCvYaml(saved.base_cv_yaml ?? "");
       toast.success("Application prompt & PDF settings saved");
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -136,8 +141,16 @@ export function ApplicationSettingsPage() {
         description="Configure your AI prompt template ([job_description]), Base RenderCV YAML, and PDF download filenames."
         badge={isDirty ? <Badge variant="warning">Unsaved changes</Badge> : undefined}
         actions={
-          <Button size="sm" disabled={updateSettings.isPending} onClick={() => void handleSave()}>
-            <Save className="h-4 w-4" />
+          <Button
+            size="sm"
+            disabled={updateSettings.isPending || !isDirty}
+            onClick={() => void handleSave()}
+          >
+            {updateSettings.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
             {updateSettings.isPending ? "Saving…" : "Save settings"}
           </Button>
         }
@@ -158,7 +171,7 @@ export function ApplicationSettingsPage() {
                 id="cand-name"
                 value={candidateName}
                 onChange={(e) => setCandidateName(e.target.value)}
-                placeholder="e.g. Fares Elsadek"
+                placeholder="e.g. Alex Rivera"
               />
             </div>
             <div className="space-y-1.5">
@@ -176,7 +189,7 @@ export function ApplicationSettingsPage() {
                 <code className="font-mono">{"{doc_type}"}</code>
               </p>
             </div>
-            <div className="rounded-lg border border-border/80 bg-surface-subtle/60 p-3.5 text-xs space-y-1.5">
+            <div className="rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 text-xs space-y-1.5">
               <p className="font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
                 Live preview
               </p>
@@ -204,7 +217,7 @@ export function ApplicationSettingsPage() {
               rows={10}
               value={baseCvYaml}
               onChange={(e) => setBaseCvYaml(e.target.value)}
-              placeholder={"cv:\n  name: Fares Elsadek\n  sections:\n    experience: ..."}
+              placeholder={"cv:\n  name: Your Name\n  sections:\n    experience: ..."}
               className="font-mono text-xs leading-relaxed"
             />
             <div className="flex justify-end">
@@ -214,7 +227,11 @@ export function ApplicationSettingsPage() {
                 disabled={testBaseCv.isPending || !baseCvYaml.trim()}
                 onClick={() => void handleTestBaseCv()}
               >
-                <Download className="h-3.5 w-3.5" />
+                {testBaseCv.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
                 {testBaseCv.isPending ? "Compiling…" : "Test Render Base CV PDF"}
               </Button>
             </div>

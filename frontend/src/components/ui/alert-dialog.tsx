@@ -14,10 +14,10 @@ export function AlertDialogContent({
 }: ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>) {
   return (
     <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs" />
       <AlertDialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-5 sm:p-6 text-card-foreground shadow-2xl focus:outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto",
+          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6 text-card-foreground shadow-2xl focus:outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
           className,
         )}
         {...props}
@@ -45,7 +45,7 @@ export function AlertDialogTitle({
 }: ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Title>) {
   return (
     <AlertDialogPrimitive.Title
-      className={cn("font-display text-base font-semibold tracking-tight", className)}
+      className={cn("font-display text-base font-bold tracking-tight", className)}
       {...props}
     />
   );

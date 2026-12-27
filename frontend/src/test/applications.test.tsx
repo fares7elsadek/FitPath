@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "@/App";
 import { server } from "@/test/setup";
@@ -279,5 +279,136 @@ describe("Applications & RenderCV Studio flows", () => {
     expect(
       await screen.findByText(/LinkedIn blocked automated access/i),
     ).toBeInTheDocument();
+  });
+
+  it("downloads CV PDF and Cover Letter PDF strictly independently without cross-triggering or disabling the other", async () => {
+    const user = userEvent.setup();
+    const calledDocTypes: string[] = [];
+    const cvGate: { resolve?: () => void } = {};
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectURLMock = vi.fn(() => "blob:http://localhost/mock-pdf");
+    const revokeObjectURLMock = vi.fn();
+    URL.createObjectURL = createObjectURLMock;
+    URL.revokeObjectURL = revokeObjectURLMock;
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      server.use(
+        http.get(`/api/v1/applications/${APP_ID}`, () =>
+          HttpResponse.json({
+            id: APP_ID,
+            job_id: null,
+            company_id: null,
+            company_name: "Stripe",
+            company_logo_url: null,
+            job_title: "Backend Engineer",
+            job_url: null,
+            location_summary: "Berlin",
+            work_mode: "hybrid",
+            job_description: "Build APIs",
+            status: "preparing",
+            applied_at: null,
+            next_follow_up_at: null,
+            recruiter_name: null,
+            recruiter_email: null,
+            recruiter_url: null,
+            salary_expected: null,
+            salary_offered: null,
+            notes: null,
+            status_changed_at: "2026-12-23T00:00:00Z",
+            created_at: "2026-12-23T00:00:00Z",
+            updated_at: "2026-12-23T00:00:00Z",
+            cv_document: {
+              id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+              application_id: APP_ID,
+              doc_type: "cv",
+              yaml_content: "cv:\n  name: Fares Elsadek\n",
+              version: 1,
+              last_generated_at: null,
+              created_at: "2026-12-23T00:05:00Z",
+              updated_at: "2026-12-23T00:05:00Z",
+            },
+            cover_letter_document: {
+              id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+              application_id: APP_ID,
+              doc_type: "cover_letter",
+              yaml_content: "Dear Hiring Team,\n\nI am excited to apply.",
+              version: 1,
+              last_generated_at: null,
+              created_at: "2026-12-23T00:05:00Z",
+              updated_at: "2026-12-23T00:05:00Z",
+            },
+            interviews: [],
+            events: [],
+          }),
+        ),
+        http.get(`/api/v1/applications/${APP_ID}/prompt`, () =>
+          HttpResponse.json({
+            application_id: APP_ID,
+            rendered_prompt: "Tailor CV for Stripe",
+            placeholders: ["[job_description]"],
+          }),
+        ),
+        http.post(`/api/v1/applications/${APP_ID}/documents/:docType/pdf`, async ({ params }) => {
+          const docType = String(params.docType);
+          calledDocTypes.push(docType);
+          if (docType === "cv") {
+            await new Promise<void>((resolve) => {
+              cvGate.resolve = resolve;
+            });
+          }
+          return new HttpResponse(new Blob(["%PDF-1.4 mock"], { type: "application/pdf" }), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/pdf",
+              "X-Document-Filename":
+                docType === "cv" ? "Fares_Backend_Stripe_CV.pdf" : "Fares_Backend_Stripe_CL.pdf",
+            },
+          });
+        }),
+      );
+
+      renderWithProviders(<AppRoutes />, { initialEntries: [`/applications/${APP_ID}`] });
+
+      const cvButton = await screen.findByRole("button", {
+        name: "Generate & Download CV PDF",
+      });
+      const clButton = screen.getByRole("button", {
+        name: "Generate & Download Cover Letter PDF",
+      });
+
+      // Trigger CV PDF download — CV enters loading state while Cover Letter remains enabled & untouched
+      await user.click(cvButton);
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Generating CV…" })).toBeDisabled();
+      });
+      expect(clButton).toBeEnabled();
+      expect(calledDocTypes).toEqual(["cv"]);
+
+      // Finish CV download
+      cvGate.resolve?.();
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Generate & Download CV PDF" }),
+        ).toBeEnabled();
+      });
+      expect(calledDocTypes).toEqual(["cv"]);
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+
+      // Now trigger Cover Letter PDF download independently
+      await user.click(clButton);
+      await waitFor(() => {
+        expect(calledDocTypes).toEqual(["cv", "cover_letter"]);
+        expect(anchorClickSpy).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      anchorClickSpy.mockRestore();
+    }
   });
 });

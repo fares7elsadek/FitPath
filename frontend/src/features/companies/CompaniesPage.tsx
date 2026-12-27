@@ -66,6 +66,10 @@ export function CompaniesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Company | null>(null);
 
+  useEffect(() => {
+    setSearchInput(urlQuery);
+  }, [urlQuery]);
+
   // Sync debounced search input -> URL search params
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -422,7 +426,13 @@ export function CompaniesPage() {
       )}
 
       {/* Create Company Dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) reset();
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New company</DialogTitle>

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Loader2,
   PauseCircle,
   Play,
   Plus,
@@ -14,24 +15,27 @@ import {
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
 import { useApplicationsBoardQuery } from "@/api/queries/applications";
 import { useCompaniesQuery } from "@/api/queries/companies";
+import { useAIStatusQuery, useTriggerAIEvaluateMutation } from "@/api/queries/filters";
 import { useJobStatsQuery } from "@/api/queries/jobs";
 import {
   useSourcesQuery,
   useTriggerScanMutation,
   useUpdateSourceMutation,
 } from "@/api/queries/sources";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,15 +50,18 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
 
 export function DashboardPage() {
-  const sourcesQuery = useSourcesQuery(
-    { page: 1, size: 100 },
-    { refetchInterval: 30_000 },
-  );
+  const sourcesQuery = useSourcesQuery({ page: 1, size: 100 }, { refetchInterval: 30_000 });
   const companiesQuery = useCompaniesQuery({ page: 1, size: 1 });
   const jobStatsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
   const appBoardQuery = useApplicationsBoardQuery(false, { refetchInterval: 30_000 });
+  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 30_000 });
+
+  const triggerAI = useTriggerAIEvaluateMutation();
   const triggerScan = useTriggerScanMutation();
   const updateSource = useUpdateSourceMutation();
+
+  const [scanningSourceIds, setScanningSourceIds] = useState<Set<string>>(() => new Set());
+  const [reenablingSourceIds, setReenablingSourceIds] = useState<Set<string>>(() => new Set());
 
   const stats = useMemo(() => {
     const items = sourcesQuery.data?.items ?? [];
@@ -67,8 +74,7 @@ export function DashboardPage() {
     const upcoming = [...items]
       .filter((s) => s.enabled && s.next_scan_at)
       .sort(
-        (a, b) =>
-          new Date(a.next_scan_at!).getTime() - new Date(b.next_scan_at!).getTime(),
+        (a, b) => new Date(a.next_scan_at!).getTime() - new Date(b.next_scan_at!).getTime(),
       )
       .slice(0, 5);
 
@@ -102,6 +108,7 @@ export function DashboardPage() {
   }, [sourcesQuery.data]);
 
   async function handleQuickScan(sourceId: string, name: string) {
+    setScanningSourceIds((prev) => new Set(prev).add(sourceId));
     try {
       const res = await triggerScan.mutateAsync(sourceId);
       if (res.enqueued) {
@@ -111,13 +118,35 @@ export function DashboardPage() {
       }
     } catch (err) {
       toast.error(toUiError(err).message);
+    } finally {
+      setScanningSourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(sourceId);
+        return next;
+      });
     }
   }
 
   async function handleReenable(sourceId: string, name: string) {
+    setReenablingSourceIds((prev) => new Set(prev).add(sourceId));
     try {
       await updateSource.mutateAsync({ sourceId, body: { enabled: true } });
       toast.success(`Re-enabled ${name} and reset failure count`);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    } finally {
+      setReenablingSourceIds((prev) => {
+        const next = new Set(prev);
+        next.delete(sourceId);
+        return next;
+      });
+    }
+  }
+
+  async function handleRunFitpathy() {
+    try {
+      const res = await triggerAI.mutateAsync();
+      toast.success(res.message);
     } catch (err) {
       toast.error(toUiError(err).message);
     }
@@ -128,11 +157,15 @@ export function DashboardPage() {
     void companiesQuery.refetch();
     void jobStatsQuery.refetch();
     void appBoardQuery.refetch();
+    void aiStatusQuery.refetch();
   }
 
   const isSourcesLoading = sourcesQuery.isLoading || companiesQuery.isLoading;
   const isAnyFetching =
-    sourcesQuery.isFetching || jobStatsQuery.isFetching || appBoardQuery.isFetching;
+    sourcesQuery.isFetching ||
+    jobStatsQuery.isFetching ||
+    appBoardQuery.isFetching ||
+    aiStatusQuery.isFetching;
 
   const fitpathyCount = jobStatsQuery.data?.by_decision.approved_by_fitpathy ?? 0;
   const relevantCount = jobStatsQuery.data?.by_decision.relevant ?? 0;
@@ -147,11 +180,19 @@ export function DashboardPage() {
     (appCounts.final_interview ?? 0);
   const overdueFollowUps = appBoardQuery.data?.overdue_follow_ups ?? 0;
 
+  const aiStatus = aiStatusQuery.data;
+  const agentName = aiStatus?.agent_name || "Fitpathy";
+  const agentPending = aiStatus?.pending_jobs ?? 0;
+  const agentQuotaPct =
+    aiStatus && aiStatus.daily_batch_limit > 0
+      ? Math.min(100, Math.round((aiStatus.batches_used_today / aiStatus.daily_batch_limit) * 100))
+      : 0;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Your job search momentum, active applications, and ATS discovery health."
+        description="Your autonomous job-search command center, Fitpathy evaluations, and ATS health."
         actions={
           <>
             <Button
@@ -181,24 +222,136 @@ export function DashboardPage() {
         />
       ) : null}
 
+      {/* Fitpathy Agent Command Briefing */}
+      {aiStatus ? (
+        <Card className="border-agent-border/75 bg-card overflow-hidden">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <FitpathyAvatar
+                  size="lg"
+                  state={
+                    !aiStatus.enabled
+                      ? "offline"
+                      : triggerAI.isPending
+                        ? "thinking"
+                        : agentPending > 0
+                          ? "active"
+                          : "idle"
+                  }
+                />
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                      {agentName} AI Agent
+                    </h2>
+                    <Badge variant={aiStatus.enabled ? "fitpathy" : "muted"}>
+                      {!aiStatus.enabled
+                        ? "Inactive"
+                        : triggerAI.isPending
+                          ? "Evaluating…"
+                          : agentPending > 0
+                            ? `${agentPending} pending evaluation`
+                            : "All caught up"}
+                    </Badge>
+                    {aiStatus.model_id ? (
+                      <span className="rounded-md border border-border/80 bg-surface-subtle px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                        {aiStatus.model_id}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {!aiStatus.enabled
+                      ? "Enable Fitpathy AI in Filter Settings to automatically verify and score discovered jobs against your background."
+                      : agentPending > 0
+                        ? `${agentPending} discovered job${agentPending === 1 ? "" : "s"} passed stage-1 rules and are ready for ${agentName} scoring (${fitpathyCount} approved so far).`
+                        : `${fitpathyCount} open job${fitpathyCount === 1 ? "" : "s"} verified and approved by ${agentName}. Monitoring ${stats.enabledCount} active ATS feed${stats.enabledCount === 1 ? "" : "s"}.`}
+                  </p>
+                  {aiStatus.enabled && aiStatus.daily_batch_limit > 0 ? (
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-2">
+                        <span>Daily quota:</span>
+                        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-subtle">
+                          <div
+                            className="h-full rounded-full bg-agent transition-all"
+                            style={{ width: `${agentQuotaPct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-foreground">
+                          {aiStatus.batches_used_today}/{aiStatus.daily_batch_limit}
+                        </span>
+                      </div>
+                      <span className="text-border">•</span>
+                      <span className="font-mono text-[11px] tabular-nums">
+                        Batch size: {aiStatus.batch_size}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {aiStatus.enabled ? (
+                  <>
+                    <Button
+                      variant="agent"
+                      size="sm"
+                      disabled={triggerAI.isPending || agentPending === 0}
+                      onClick={() => void handleRunFitpathy()}
+                    >
+                      {triggerAI.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" />
+                      )}
+                      {triggerAI.isPending
+                        ? `Running ${agentName}…`
+                        : agentPending > 0
+                          ? `Evaluate ${agentPending} pending`
+                          : `${agentName} synced`}
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                      <Link to="/jobs?decision=approved_by_fitpathy">
+                        Approved ({fitpathyCount})
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </>
+                ) : (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to="/filters">
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      Configure {agentName}
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Primary Job Search Momentum KPIs */}
-      <section aria-label="Job search highlights" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <section
+        aria-label="Job search highlights"
+        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+      >
         <StatCard
           label="Relevant Jobs"
           value={jobStatsQuery.isLoading ? null : fitpathyCount + relevantCount}
           hint={
             fitpathyCount > 0
-              ? `${fitpathyCount} approved by Fitpathy`
+              ? `${fitpathyCount} approved by ${agentName}`
               : `${newToday} discovered in 24h`
           }
           icon={<Briefcase className="h-4 w-4" />}
-          tone="primary"
+          tone={fitpathyCount > 0 ? "agent" : "primary"}
           to={fitpathyCount > 0 ? "/jobs?decision=approved_by_fitpathy" : "/jobs?decision=relevant"}
         />
         <StatCard
           label="Needs Review"
           value={jobStatsQuery.isLoading ? null : reviewCount}
-          hint="Manual check suggested"
+          hint="Manual or AI check suggested"
           icon={<Clock className="h-4 w-4" />}
           tone="warning"
           to="/jobs?decision=needs_review"
@@ -236,16 +389,18 @@ export function DashboardPage() {
           <CardContent className="space-y-2.5">
             {stats.needsAttention.map((source) => {
               const health = getSourceHealth(source);
+              const isScanning = scanningSourceIds.has(source.id);
+              const isReenabling = reenablingSourceIds.has(source.id);
               return (
                 <div
                   key={source.id}
-                  className="flex flex-col gap-3 rounded-lg border border-border/80 bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={`/sources/${source.id}`}
-                        className="font-medium hover:text-primary hover:underline"
+                        className="font-semibold hover:text-primary hover:underline"
                       >
                         {source.display_name}
                       </Link>
@@ -265,19 +420,24 @@ export function DashboardPage() {
                         variant="outline"
                         className="flex-1 sm:flex-initial"
                         onClick={() => void handleReenable(source.id, source.display_name)}
-                        disabled={updateSource.isPending}
+                        disabled={isReenabling}
                       >
-                        Re-enable
+                        {isReenabling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        {isReenabling ? "Re-enabling…" : "Re-enable"}
                       </Button>
                     ) : null}
                     <Button
                       size="sm"
                       className="flex-1 sm:flex-initial"
                       onClick={() => void handleQuickScan(source.id, source.display_name)}
-                      disabled={triggerScan.isPending}
+                      disabled={isScanning}
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      Retry now
+                      {isScanning ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" />
+                      )}
+                      {isScanning ? "Queuing…" : "Retry now"}
                     </Button>
                   </div>
                 </div>
@@ -297,7 +457,7 @@ export function DashboardPage() {
                 Discovered Jobs Pipeline
               </CardTitle>
               <CardDescription>
-                Deduplicated open jobs classified by your filter rules.
+                Deduplicated open jobs classified by deterministic rules &amp; {agentName} AI.
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -322,42 +482,42 @@ export function DashboardPage() {
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                 <Link
                   to="/jobs?decision=approved_by_fitpathy"
-                  className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-center transition-colors hover:border-primary/60 hover:bg-primary/10"
+                  className="rounded-xl border border-agent-border/75 bg-agent-bg/45 p-3 text-center transition-colors hover:border-agent hover:bg-agent-bg/75"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-primary">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-agent">
                     {fitpathyCount}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Fitpathy</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{agentName}</p>
                 </Link>
                 <Link
                   to="/jobs?decision=relevant"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-success">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-success">
                     {relevantCount}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Relevant</p>
                 </Link>
                 <Link
                   to="/jobs?decision=needs_review"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-warning">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-warning">
                     {reviewCount}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Review</p>
                 </Link>
                 <Link
                   to="/jobs?decision=rejected"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-danger">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-danger">
                     {jobStatsQuery.data?.by_decision.rejected ?? 0}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Rejected</p>
                 </Link>
-                <div className="col-span-2 rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center sm:col-span-1">
-                  <p className="font-display text-xl font-bold tabular-nums text-foreground">
+                <div className="col-span-2 rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center sm:col-span-1">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-foreground">
                     {newToday}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">New 24h</p>
@@ -392,33 +552,33 @@ export function DashboardPage() {
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <Link
                   to="/applications"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-warning">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-warning">
                     {appCounts.preparing ?? 0}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Preparing</p>
                 </Link>
                 <Link
                   to="/applications"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-info">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-info">
                     {appCounts.applied ?? 0}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Applied</p>
                 </Link>
                 <Link
                   to="/applications"
-                  className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
+                  className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-surface-elevated"
                 >
-                  <p className="font-display text-xl font-bold tabular-nums text-status-success">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-status-success">
                     {interviewCount}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Interviews</p>
                 </Link>
-                <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center">
-                  <p className="font-display text-xl font-bold tabular-nums text-foreground">
+                <div className="rounded-xl border border-border/80 bg-surface-subtle/50 p-3 text-center">
+                  <p className="font-display text-xl font-extrabold tabular-nums text-foreground">
                     {overdueFollowUps}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Follow-ups</p>
@@ -433,7 +593,7 @@ export function DashboardPage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-base font-semibold tracking-tight text-foreground">
+            <h2 className="font-display text-base font-bold tracking-tight text-foreground">
               Discovery Engine &amp; ATS Health
             </h2>
             <p className="text-xs text-muted-foreground">
@@ -550,7 +710,7 @@ export function DashboardPage() {
                         contentStyle={{
                           backgroundColor: "var(--color-card)",
                           border: "1px solid var(--color-border)",
-                          borderRadius: "10px",
+                          borderRadius: "12px",
                           fontSize: "12px",
                           color: "var(--color-foreground)",
                         }}
@@ -643,7 +803,7 @@ export function DashboardPage() {
                           >
                             {s.display_name}
                           </Link>
-                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                             {s.last_posting_count ?? 0} postings
                           </span>
                         </div>

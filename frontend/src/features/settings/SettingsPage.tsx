@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
+import { useAIStatusQuery } from "@/api/queries/filters";
 import { useLivenessQuery, useReadinessQuery } from "@/api/queries/health";
+import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { PageHeader } from "@/components/common/PageHeader";
 import { useTheme, type Theme } from "@/components/common/ThemeProvider";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +32,7 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const liveness = useLivenessQuery();
   const readiness = useReadinessQuery();
+  const aiStatus = useAIStatusQuery();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleLogout(allDevices: boolean) {
@@ -47,7 +50,7 @@ export function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Account profile, session management, appearance, and backend health."
+        description="Account profile, session management, appearance, Fitpathy agent status, and backend health."
       />
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -140,11 +143,10 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Server className="h-4 w-4 text-primary" />
-              Backend Health
+              Backend &amp; Agent Health
             </CardTitle>
             <CardDescription>
-              Live liveness (<code className="font-mono text-xs">/health</code>) and PostgreSQL +
-              pgvector readiness (<code className="font-mono text-xs">/ready</code>).
+              Live API liveness, PostgreSQL readiness, and Fitpathy AI engine status.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -178,6 +180,21 @@ export function SettingsPage() {
                   <XCircle className="h-3 w-3" />
                   {readiness.data?.detail ?? "Unready"}
                 </Badge>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border/75 pt-2.5">
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
+                <FitpathyAvatar size="xs" state={aiStatus.data?.enabled ? "active" : "offline"} />
+                {aiStatus.data?.agent_name ?? "Fitpathy"} AI Engine
+              </span>
+              {aiStatus.isLoading ? (
+                <Skeleton className="h-6 w-24" />
+              ) : aiStatus.data?.enabled ? (
+                <Badge variant="fitpathy">
+                  Active · {aiStatus.data.batches_used_today}/{aiStatus.data.daily_batch_limit}
+                </Badge>
+              ) : (
+                <Badge variant="muted">Inactive</Badge>
               )}
             </div>
           </CardContent>
