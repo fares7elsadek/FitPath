@@ -603,6 +603,8 @@ class FilterService:
                     )
                 )
                 await self.uow.commit()
+                if exc.fatal:
+                    break
                 continue
 
             batches_sent += 1

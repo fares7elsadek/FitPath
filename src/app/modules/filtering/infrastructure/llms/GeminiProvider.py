@@ -24,12 +24,14 @@ logger = logging.getLogger(__name__)
 
 
 class FitpathyJobVerdictSchema(BaseModel):
-    index: int = Field(ge=1)
+    """Minimal OpenAPI-safe schema for Gemini structured output (bounds enforced in Python)."""
+
+    index: int
     decision: Literal["relevant", "rejected"]
-    match_percentage: int = Field(ge=0, le=100)
-    reason: str = Field(min_length=1, max_length=400)
-    strengths: list[str] = Field(default_factory=list, max_length=4)
-    concerns: list[str] = Field(default_factory=list, max_length=4)
+    match_percentage: int
+    reason: str
+    strengths: list[str] = Field(default_factory=list)
+    concerns: list[str] = Field(default_factory=list)
 
 
 class GeminiProvider(LLMInterface):
@@ -46,7 +48,7 @@ class GeminiProvider(LLMInterface):
         output_tokens_per_job: int = 180,
         max_output_tokens_cap: int = 4096,
         temperature: float = 0.1,
-        thinking_budget: int = 0,
+        thinking_budget: int | None = None,
         approval_min_match_pct: int = 60,
         client: Any | None = None,
     ) -> None:
@@ -104,8 +106,13 @@ class GeminiProvider(LLMInterface):
             "response_mime_type": "application/json",
             "response_schema": list[FitpathyJobVerdictSchema],
             "max_output_tokens": built.max_output_tokens,
+            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
         }
-        if self.thinking_budget >= 0:
+        # Numeric thinking_budget is only supported on Gemini 2.5 models (rejected with 400 on Gemini 3+)
+        if (
+            self.thinking_budget is not None
+            and "gemini-2.5" in self.generation_model_id.lower()
+        ):
             config_kwargs["thinking_config"] = types.ThinkingConfig(
                 thinking_budget=self.thinking_budget
             )
@@ -121,7 +128,8 @@ class GeminiProvider(LLMInterface):
             msg = str(exc)
             if status_code == 429 or "RESOURCE_EXHAUSTED" in msg.upper() or "429" in msg:
                 raise LLMRateLimitError(f"Gemini quota/rate limit reached: {msg}") from exc
-            raise LLMProviderError(f"Gemini API error: {msg}") from exc
+            is_fatal = status_code in {400, 401, 403, 404}
+            raise LLMProviderError(f"Gemini API error: {msg}", fatal=is_fatal) from exc
         except Exception as exc:
             msg = str(exc)
             if "429" in msg or "RESOURCE_EXHAUSTED" in msg.upper():
@@ -157,13 +165,14 @@ class GeminiProvider(LLMInterface):
             else:
                 final_decision = FilterDecision.REJECTED
 
+            cleaned_reason = item.reason.strip()[:400] or "Evaluated by Fitpathy."
             verdicts[job_id] = AIEvaluationVerdict(
                 job_id=job_id,
                 decision=final_decision,
                 match_percentage=pct,
-                reason=item.reason.strip(),
-                strengths=[s.strip() for s in item.strengths if s.strip()][:4],
-                concerns=[c.strip() for c in item.concerns if c.strip()][:4],
+                reason=cleaned_reason,
+                strengths=[s.strip()[:160] for s in item.strengths if s.strip()][:4],
+                concerns=[c.strip()[:160] for c in item.concerns if c.strip()][:4],
             )
 
         missing = len(built.index_to_job_id) - len(verdicts)

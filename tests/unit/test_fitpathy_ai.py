@@ -226,7 +226,8 @@ async def test_gemini_provider_parses_batch_enforces_threshold_and_handles_429()
     fake_client = SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
     provider = GeminiProvider(
         api_key="test-key",
-        model_id="gemini-2.5-flash-lite",
+        model_id="gemini-3.5-flash-lite",
+        thinking_budget=0,
         approval_min_match_pct=60,
         client=fake_client,
     )
@@ -236,6 +237,10 @@ async def test_gemini_provider_parses_batch_enforces_threshold_and_handles_429()
         candidate_profile=profile,
     )
     assert len(captured_calls) == 1
+    # Gemini 3+ must NOT receive numeric thinking_config and AFC should be disabled
+    sent_config = captured_calls[0]["config"]
+    assert sent_config.thinking_config is None
+    assert sent_config.automatic_function_calling.disable is True
     assert result.input_tokens == 1500
     assert result.output_tokens == 320
     assert result.verdicts[item1.job_input.job.id].decision == FilterDecision.APPROVED_BY_FITPATHY

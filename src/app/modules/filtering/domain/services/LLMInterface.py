@@ -23,7 +23,8 @@ class LLMRateLimitError(AppException):
 class LLMProviderError(AppException):
     """Raised when the upstream LLM provider fails or returns invalid structured output."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, fatal: bool = False) -> None:
+        self.fatal = fatal
         super().__init__(
             message=message,
             status_code=HTTPStatus.BAD_GATEWAY,

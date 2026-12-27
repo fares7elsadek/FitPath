@@ -142,7 +142,7 @@ class Settings(BaseSettings):
             "DEFAULT_GENERATION_TEMPERATURE",
         ),
     )
-    llm_thinking_budget: int = Field(default=0, ge=0, le=4096)
+    llm_thinking_budget: int | None = Field(default=None, ge=0, le=4096)
     llm_approval_min_match_pct: int = Field(default=60, ge=0, le=100)
     llm_max_batches_per_run: int = Field(default=5, ge=1, le=20)
     llm_min_seconds_between_requests: float = Field(default=4.5, ge=0.0, le=60.0)
