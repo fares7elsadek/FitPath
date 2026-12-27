@@ -163,14 +163,31 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
             )
             summary = await service.evaluate_ai_pending_for_user(parsed_uid)
             logger.info(
-                "Fitpathy evaluated %d jobs (approved=%d, rejected=%d, batches=%d, rate_limited=%s) for user=%s.",
+                "Fitpathy evaluated %d jobs (approved=%d, rejected=%d, batches=%d, remaining=%d, rate_limited=%s, daily_cap=%s) for user=%s.",
                 summary.evaluated_jobs,
                 summary.approved_jobs,
                 summary.rejected_jobs,
                 summary.batches_sent,
+                summary.remaining_pending,
                 summary.rate_limited,
+                summary.daily_limit_reached,
                 parsed_uid,
             )
+            # Automatically continue draining the queue in rate-limited chunks until finished,
+            # unless rate-limited, daily quota reached, or no progress was made.
+            if (
+                summary.evaluated_jobs > 0
+                and summary.remaining_pending > 0
+                and not summary.rate_limited
+                and not summary.daily_limit_reached
+            ):
+                continued = await service.enqueue_ai_evaluate_pending(parsed_uid)
+                if continued:
+                    logger.info(
+                        "Fitpathy queued continuation run for %d remaining pending job(s) (user=%s).",
+                        summary.remaining_pending,
+                        parsed_uid,
+                    )
 
     @blueprint.periodic(cron="*/15 * * * *", queue="ai_filtering")
     @blueprint.task(

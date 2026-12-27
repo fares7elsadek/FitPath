@@ -1395,6 +1395,14 @@ export interface components {
             batches_used_today: number;
             /** Daily Batch Limit */
             daily_batch_limit: number;
+            /** Is Running */
+            is_running?: boolean;
+            /** Last Batch Status */
+            last_batch_status?: string | null;
+            /** Last Batch Error */
+            last_batch_error?: string | null;
+            /** Last Batch At */
+            last_batch_at?: string | null;
         };
         /** JobAIEvaluationResponse */
         JobAIEvaluationResponse: {

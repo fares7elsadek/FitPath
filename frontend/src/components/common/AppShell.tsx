@@ -3,6 +3,7 @@ import {
   Building2,
   ClipboardList,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -17,12 +18,13 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
-import { useAIStatusQuery } from "@/api/queries/filters";
 import { FitPathMark, FitPathWordmark } from "@/components/brand/FitPathLogo";
 import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
+import { FitpathyStatusBadge } from "@/components/brand/FitpathyRunPanel";
 import { useTheme } from "@/components/common/ThemeProvider";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -101,8 +103,8 @@ export function AppShell() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 60_000 });
-  const aiStatus = aiStatusQuery.data;
+  const runner = useFitpathyRunner({ emitToasts: true });
+  const aiStatus = runner.aiStatus;
 
   // Close mobile drawer on route change
   useEffect(() => {
@@ -144,13 +146,10 @@ export function AppShell() {
 
   const routeLabel = getRouteContextLabel(location.pathname);
 
-  const agentName = aiStatus?.agent_name || "Fitpathy";
+  const agentName = runner.agentName;
   const agentEnabled = Boolean(aiStatus?.enabled);
-  const agentPending = aiStatus?.pending_jobs ?? 0;
-  const agentQuotaPct =
-    aiStatus && aiStatus.daily_batch_limit > 0
-      ? Math.min(100, Math.round((aiStatus.batches_used_today / aiStatus.daily_batch_limit) * 100))
-      : 0;
+  const agentPending = runner.pendingJobs;
+  const agentQuotaPct = runner.quotaPct;
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-card">
@@ -228,43 +227,66 @@ export function AppShell() {
       {aiStatus ? (
         <div className="px-3 pb-3">
           <Link
-            to={agentPending > 0 ? "/jobs?decision=needs_review" : "/jobs?decision=approved_by_fitpathy"}
+            to={
+              runner.isRunning || agentPending > 0
+                ? "/jobs?decision=needs_review"
+                : "/jobs?decision=approved_by_fitpathy"
+            }
             onClick={() => setMobileOpen(false)}
             className="block rounded-xl border border-agent-border/70 bg-agent-bg/45 p-3 transition-colors hover:border-agent hover:bg-agent-bg/70"
           >
             <div className="flex items-center gap-2.5">
               <FitpathyAvatar
                 size="sm"
-                state={!agentEnabled ? "offline" : agentPending > 0 ? "active" : "idle"}
+                state={
+                  !agentEnabled
+                    ? "offline"
+                    : runner.isRunning
+                      ? "thinking"
+                      : agentPending > 0
+                        ? "active"
+                        : "idle"
+                }
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate font-display text-xs font-bold text-foreground">
                     {agentName} AI
                   </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
-                      !agentEnabled
-                        ? "bg-muted text-muted-foreground"
-                        : agentPending > 0
-                          ? "bg-agent text-white"
-                          : "bg-status-success-bg text-status-success",
-                    )}
-                  >
-                    {!agentEnabled ? "Off" : agentPending > 0 ? `${agentPending} queued` : "Synced"}
-                  </span>
+                  <FitpathyStatusBadge runner={runner} />
                 </div>
                 <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                   {!agentEnabled
                     ? "Configure in Filter Settings"
-                    : agentPending > 0
-                      ? `${agentPending} job${agentPending === 1 ? "" : "s"} awaiting review`
-                      : "All eligible jobs evaluated"}
+                    : runner.statusMessage}
                 </p>
               </div>
             </div>
-            {agentEnabled && aiStatus.daily_batch_limit > 0 ? (
+            {runner.isRunning ? (
+              <div className="mt-2.5 space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <span>Live progress</span>
+                  <span className="font-mono tabular-nums text-agent">
+                    {runner.evaluatedInRun > 0
+                      ? `${runner.evaluatedInRun}/${runner.initialPending}`
+                      : `${agentPending} left`}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/60">
+                  <div
+                    className={cn(
+                      "h-full rounded-full bg-agent transition-all duration-500",
+                      !runner.progressPct && "w-1/4 animate-pulse",
+                    )}
+                    style={
+                      runner.progressPct && runner.progressPct > 0
+                        ? { width: `${Math.max(8, runner.progressPct)}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            ) : agentEnabled && aiStatus.daily_batch_limit > 0 ? (
               <div className="mt-2.5 space-y-1">
                 <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                   <span>Daily batch quota</span>
@@ -373,17 +395,32 @@ export function AppShell() {
               {aiStatus?.enabled ? (
                 <Link
                   to={
-                    agentPending > 0
-                      ? "/jobs?decision=needs_review"
-                      : "/jobs?decision=approved_by_fitpathy"
+                    runner.isRunning
+                      ? "/jobs?decision=approved_by_fitpathy"
+                      : agentPending > 0
+                        ? "/jobs?decision=needs_review"
+                        : "/jobs?decision=approved_by_fitpathy"
                   }
-                  className="inline-flex h-8 items-center gap-2 rounded-full border border-agent-border/80 bg-agent-bg/60 px-2.5 text-xs font-medium text-agent transition-colors hover:border-agent hover:bg-agent-bg"
-                  title={`${agentName} AI (${aiStatus.model_id ?? "active"}) — ${agentPending} pending`}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-2 rounded-full border px-2.5 text-xs font-medium transition-colors",
+                    runner.isRunning
+                      ? "border-agent bg-agent-bg text-agent"
+                      : "border-agent-border/80 bg-agent-bg/60 text-agent hover:border-agent hover:bg-agent-bg",
+                  )}
+                  title={`${agentName} AI — ${runner.statusMessage ?? ""}`}
                 >
-                  <FitpathyAvatar size="xs" state={agentPending > 0 ? "active" : "idle"} />
+                  {runner.isRunning ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <FitpathyAvatar size="xs" state={agentPending > 0 ? "active" : "idle"} />
+                  )}
                   <span className="hidden sm:inline">{agentName}</span>
                   <span className="font-mono text-[11px] font-semibold tabular-nums">
-                    {agentPending > 0 ? `${agentPending} queued` : "Ready"}
+                    {runner.isRunning
+                      ? `Running · ${agentPending} left`
+                      : agentPending > 0
+                        ? `${agentPending} queued`
+                        : "Ready"}
                   </span>
                 </Link>
               ) : null}

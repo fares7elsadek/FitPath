@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.filtering.domain.entities.filter_entity import (
@@ -360,3 +361,50 @@ class SqlAlchemyFilterRepository:
             )
         ).scalar_one()
         return int(count)
+
+    async def get_latest_ai_batch(self, user_id: UUID) -> AIEvaluationBatchLog | None:
+        stmt = (
+            select(AIEvaluationBatchModel)
+            .where(AIEvaluationBatchModel.user_id == user_id)
+            .order_by(AIEvaluationBatchModel.created_at.desc())
+            .limit(1)
+        )
+        m = (await self.session.execute(stmt)).scalar_one_or_none()
+        if m is None:
+            return None
+        return AIEvaluationBatchLog(
+            id=m.id,
+            user_id=m.user_id,
+            agent_name=m.agent_name,
+            model_id=m.model_id,
+            jobs_count=m.jobs_count,
+            status=m.status,
+            input_tokens=m.input_tokens,
+            output_tokens=m.output_tokens,
+            error_message=m.error_message,
+            created_at=m.created_at,
+        )
+
+    async def is_ai_evaluation_active(self, user_id: UUID) -> bool:
+        """Check whether a Fitpathy AI worker task is currently queued ('todo') or running ('doing')."""
+        try:
+            async with self.session.begin_nested():
+                res = await self.session.execute(
+                    text(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM procrastinate_jobs
+                            WHERE status IN ('todo', 'doing')
+                              AND (
+                                (task_name = 'filtering:evaluate_ai_pending' AND args->>'user_id' = :uid)
+                                OR task_name = 'filtering:sweep_ai_evaluations'
+                              )
+                        )
+                        """
+                    ),
+                    {"uid": str(user_id)},
+                )
+                return bool(res.scalar())
+        except SQLAlchemyError:
+            return False

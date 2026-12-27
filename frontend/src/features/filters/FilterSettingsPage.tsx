@@ -4,11 +4,9 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import {
-  useAIStatusQuery,
   useFilterOptionsQuery,
   useFilterProfileQuery,
   usePreviewFilterProfileMutation,
-  useTriggerAIEvaluateMutation,
   useTriggerReevaluateMutation,
   useUpdateFilterProfileMutation,
 } from "@/api/queries/filters";
@@ -19,6 +17,10 @@ import type {
   UnknownVisaPolicy,
 } from "@/api/types";
 import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
+import {
+  FitpathyRunButton,
+  FitpathyStatusBadge,
+} from "@/components/brand/FitpathyRunPanel";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +38,7 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -92,11 +95,10 @@ function profileToDraft(p: FilterProfile): FilterProfilePayload {
 export function FilterSettingsPage() {
   const profileQuery = useFilterProfileQuery();
   const optionsQuery = useFilterOptionsQuery();
-  const aiStatusQuery = useAIStatusQuery();
+  const fitpathy = useFitpathyRunner();
   const updateProfile = useUpdateFilterProfileMutation();
   const previewMutation = usePreviewFilterProfileMutation();
   const reevaluateMutation = useTriggerReevaluateMutation();
-  const triggerAIMutation = useTriggerAIEvaluateMutation();
 
   const [draft, setDraft] = useState<FilterProfilePayload | null>(null);
   const [includeKwText, setIncludeKwText] = useState("");
@@ -163,15 +165,6 @@ export function FilterSettingsPage() {
   async function handleReevaluateNow() {
     try {
       const res = await reevaluateMutation.mutateAsync();
-      toast.success(res.message);
-    } catch (err) {
-      toast.error(toUiError(err).message);
-    }
-  }
-
-  async function handleRunFitpathyNow() {
-    try {
-      const res = await triggerAIMutation.mutateAsync();
       toast.success(res.message);
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -695,8 +688,8 @@ export function FilterSettingsPage() {
                 <FitpathyAvatar
                   size="md"
                   state={
-                    aiStatusQuery.data?.enabled
-                      ? triggerAIMutation.isPending
+                    fitpathy.aiStatus?.enabled
+                      ? fitpathy.isRunning
                         ? "thinking"
                         : "active"
                       : "offline"
@@ -719,43 +712,19 @@ export function FilterSettingsPage() {
                   </CardDescription>
                 </div>
               </div>
-              {aiStatusQuery.data?.enabled ? (
-                <Button
-                  type="button"
-                  variant="agent"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={
-                    triggerAIMutation.isPending || aiStatusQuery.data.pending_jobs === 0
-                  }
-                  onClick={() => void handleRunFitpathyNow()}
-                >
-                  {triggerAIMutation.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <FitpathyAvatar size="xs" state="active" />
-                  )}
-                  {triggerAIMutation.isPending
-                    ? "Running…"
-                    : `Run ${aiStatusQuery.data.agent_name} (${aiStatusQuery.data.pending_jobs})`}
-                </Button>
-              ) : null}
+              <FitpathyRunButton runner={fitpathy} className="shrink-0" />
             </CardHeader>
             <CardContent className="space-y-3">
-              {aiStatusQuery.data ? (
+              {fitpathy.aiStatus ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant={aiStatusQuery.data.enabled ? "fitpathy" : "muted"}>
-                    {aiStatusQuery.data.enabled
-                      ? `${aiStatusQuery.data.agent_name} active`
-                      : `${aiStatusQuery.data.agent_name} not configured`}
-                  </Badge>
-                  {aiStatusQuery.data.model_id ? (
-                    <span className="font-mono">{aiStatusQuery.data.model_id}</span>
+                  <FitpathyStatusBadge runner={fitpathy} />
+                  {fitpathy.aiStatus.model_id ? (
+                    <span className="font-mono">{fitpathy.aiStatus.model_id}</span>
                   ) : null}
-                  <span>· Batch size: {aiStatusQuery.data.batch_size}</span>
+                  <span>· Batch size: {fitpathy.aiStatus.batch_size}</span>
                   <span className="font-mono tabular-nums">
-                    · Quota used today: {aiStatusQuery.data.batches_used_today}/
-                    {aiStatusQuery.data.daily_batch_limit} batches
+                    · Quota used today: {fitpathy.aiStatus.batches_used_today}/
+                    {fitpathy.aiStatus.daily_batch_limit} batches
                   </span>
                 </div>
               ) : null}

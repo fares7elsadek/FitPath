@@ -16,7 +16,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
-import { useAIStatusQuery, useTriggerAIEvaluateMutation } from "@/api/queries/filters";
 import {
   useBulkSetJobOverrideMutation,
   useDeleteJobOverrideMutation,
@@ -27,6 +26,10 @@ import {
 } from "@/api/queries/jobs";
 import type { FilterDecision, JobAIEvaluation, JobStatus, JobSummary } from "@/api/types";
 import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
+import {
+  FitpathyLiveBanner,
+  FitpathyRunButton,
+} from "@/components/brand/FitpathyRunPanel";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -49,6 +52,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
+import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { useIsCompactViewport } from "@/lib/use-media-query";
@@ -230,8 +234,7 @@ export function JobsPage() {
   }, [searchInput, urlQuery, searchParams, setSearchParams]);
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
-  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 30_000 });
-  const triggerAI = useTriggerAIEvaluateMutation();
+  const fitpathy = useFitpathyRunner();
   const startApplication = useStartApplicationFromJobMutation();
   const setOverride = useSetJobOverrideMutation();
   const deleteOverride = useDeleteJobOverrideMutation();
@@ -377,7 +380,6 @@ export function JobsPage() {
   }
 
   const stats = statsQuery.data;
-  const aiStatus = aiStatusQuery.data;
   const hasActiveFilters = Boolean(
     urlQuery ||
       workModeParam ||
@@ -385,15 +387,6 @@ export function JobsPage() {
       rejectedByParam ||
       sortParam !== "newest",
   );
-
-  async function handleRunFitpathy() {
-    try {
-      const res = await triggerAI.mutateAsync();
-      toast.success(res.message);
-    } catch (err) {
-      toast.error(toUiError(err).message);
-    }
-  }
 
   const tabItems = DECISION_TABS.map((item) => ({
     id: item.id,
@@ -412,27 +405,7 @@ export function JobsPage() {
         description="Deduplicated canonical job postings filtered against your criteria and verified by Fitpathy AI."
         actions={
           <>
-            {aiStatus?.enabled ? (
-              <Button
-                type="button"
-                variant="agent"
-                size="sm"
-                disabled={triggerAI.isPending || aiStatus.pending_jobs === 0}
-                onClick={() => void handleRunFitpathy()}
-                title={`Evaluate pending Needs Review & Relevant jobs with ${aiStatus.agent_name} (${aiStatus.batches_used_today}/${aiStatus.daily_batch_limit} batches today)`}
-              >
-                {triggerAI.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <FitpathyAvatar size="xs" state={aiStatus.pending_jobs > 0 ? "active" : "idle"} />
-                )}
-                {triggerAI.isPending
-                  ? `Running ${aiStatus.agent_name}…`
-                  : aiStatus.pending_jobs > 0
-                    ? `Run ${aiStatus.agent_name} (${aiStatus.pending_jobs})`
-                    : `${aiStatus.agent_name} up to date`}
-              </Button>
-            ) : null}
+            <FitpathyRunButton runner={fitpathy} />
             {tab === "rejected" ? (
               <Button
                 type="button"
@@ -455,6 +428,9 @@ export function JobsPage() {
           </>
         }
       />
+
+      {/* Live Fitpathy running / pause status banner */}
+      <FitpathyLiveBanner runner={fitpathy} />
 
       {/* Decision Tabs */}
       <SegmentedTabs

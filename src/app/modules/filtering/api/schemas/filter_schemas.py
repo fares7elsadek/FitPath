@@ -105,6 +105,10 @@ class AIStatusResponse(BaseModel):
     pending_jobs: int
     batches_used_today: int
     daily_batch_limit: int
+    is_running: bool = False
+    last_batch_status: str | None = None
+    last_batch_error: str | None = None
+    last_batch_at: datetime | None = None
 
 
 class JobAIEvaluationResponse(BaseModel):
