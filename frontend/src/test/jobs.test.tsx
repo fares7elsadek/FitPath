@@ -580,4 +580,108 @@ describe("Jobs & Filters flows", () => {
       screen.getByText("Strong Python/FastAPI match with EU remote support."),
     ).toBeInTheDocument();
   });
+
+  it("polls live Fitpathy progress from Running until completion like source scans", async () => {
+    const user = userEvent.setup();
+    let statusChecksAfterTrigger = 0;
+    let triggered = false;
+
+    server.use(
+      http.get("/api/v1/filters/ai-status", () => {
+        if (!triggered) {
+          return HttpResponse.json({
+            enabled: true,
+            agent_name: "Fitpathy",
+            model_id: "gemini-2.5-flash-lite",
+            batch_size: 10,
+            pending_jobs: 70,
+            batches_used_today: 2,
+            daily_batch_limit: 400,
+            is_running: false,
+            last_batch_status: null,
+            last_batch_error: null,
+            last_batch_at: null,
+          });
+        }
+        statusChecksAfterTrigger += 1;
+        if (statusChecksAfterTrigger === 1) {
+          return HttpResponse.json({
+            enabled: true,
+            agent_name: "Fitpathy",
+            model_id: "gemini-2.5-flash-lite",
+            batch_size: 10,
+            pending_jobs: 30,
+            batches_used_today: 6,
+            daily_batch_limit: 400,
+            is_running: true,
+            last_batch_status: "succeeded",
+            last_batch_error: null,
+            last_batch_at: "2026-12-27T12:01:00Z",
+          });
+        }
+        return HttpResponse.json({
+          enabled: true,
+          agent_name: "Fitpathy",
+          model_id: "gemini-2.5-flash-lite",
+          batch_size: 10,
+          pending_jobs: 0,
+          batches_used_today: 9,
+          daily_batch_limit: 400,
+          is_running: false,
+          last_batch_status: "succeeded",
+          last_batch_error: null,
+          last_batch_at: "2026-12-27T12:02:00Z",
+        });
+      }),
+      http.post("/api/v1/filters/ai-evaluate", () => {
+        triggered = true;
+        return HttpResponse.json(
+          { enqueued: true, message: "Fitpathy evaluation enqueued for 70 pending job(s)." },
+          { status: 202 },
+        );
+      }),
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 70,
+          total_closed: 0,
+          by_decision: {
+            approved_by_fitpathy: triggered ? 40 : 0,
+            relevant: 20,
+            needs_review: triggered ? 30 : 50,
+            rejected: 0,
+            pending: 0,
+          },
+          top_rejection_rules: [],
+          new_today: 70,
+          new_last_7_days: 70,
+        }),
+      ),
+      http.get("/api/v1/jobs", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/jobs"] });
+
+    const runBtn = await screen.findByRole("button", { name: /Run Fitpathy \(70\)/i });
+    await user.click(runBtn);
+
+    // Immediately transitions to Running state with live progress banner
+    expect(await screen.findByRole("button", { name: /Running Fitpathy/i })).toBeDisabled();
+    expect(
+      await screen.findByRole("progressbar", { name: "Fitpathy evaluation progress" }),
+    ).toBeInTheDocument();
+
+    // Intermediate poll shows live progress (40/70 evaluated, 30 left) while still running
+    const progressTexts = await screen.findAllByText(/Evaluated 40 of 70/i, {}, { timeout: 6_000 });
+    expect(progressTexts.length).toBeGreaterThan(0);
+
+    // Next poll finishes at 0 pending and transitions cleanly to Up to date
+    await waitFor(
+      () => {
+        expect(screen.getByRole("button", { name: /Fitpathy up to date/i })).toBeDisabled();
+      },
+      { timeout: 6_000 },
+    );
+  }, 15_000);
 });

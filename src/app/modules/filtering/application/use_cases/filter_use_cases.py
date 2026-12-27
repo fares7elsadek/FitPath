@@ -1,7 +1,7 @@
 import asyncio
 from collections import Counter
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 from uuid import UUID
@@ -55,6 +55,7 @@ class AIEvaluationRunSummary:
     batches_sent: int
     rate_limited: bool = False
     daily_limit_reached: bool = False
+    remaining_pending: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +67,10 @@ class AIStatusSummary:
     pending_jobs: int
     batches_used_today: int
     daily_batch_limit: int
+    is_running: bool = False
+    last_batch_status: str | None = None
+    last_batch_error: str | None = None
+    last_batch_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +221,8 @@ class FilterService:
         )
         since_24h = self.clock.now() - timedelta(hours=24)
         used_today = await self.filter_repo.count_ai_batches_since(since_24h)
+        is_running = await self.filter_repo.is_ai_evaluation_active(user_id)
+        latest_batch = await self.filter_repo.get_latest_ai_batch(user_id)
         return AIStatusSummary(
             enabled=enabled,
             agent_name=agent_name,
@@ -224,6 +231,10 @@ class FilterService:
             pending_jobs=pending,
             batches_used_today=used_today,
             daily_batch_limit=daily_limit,
+            is_running=is_running,
+            last_batch_status=latest_batch.status if latest_batch is not None else None,
+            last_batch_error=latest_batch.error_message if latest_batch is not None else None,
+            last_batch_at=latest_batch.created_at if latest_batch is not None else None,
         )
 
     def get_options(self) -> dict[str, Any]:
@@ -663,6 +674,11 @@ class FilterService:
             )
             await self.uow.commit()
 
+        remaining_pending = await self.job_repo.count_ai_pending_open_jobs(
+            user_id=user_id,
+            profile_version=profile.version,
+            prompt_version=AI_PROMPT_VERSION,
+        )
         return AIEvaluationRunSummary(
             evaluated_jobs=total_evaluated,
             approved_jobs=total_approved,
@@ -670,4 +686,5 @@ class FilterService:
             batches_sent=batches_sent,
             rate_limited=rate_limited,
             daily_limit_reached=False,
+            remaining_pending=remaining_pending,
         )

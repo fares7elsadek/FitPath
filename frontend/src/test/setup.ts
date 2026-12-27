@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
 import { clearSessionTokens } from "@/api/auth-storage";
+import { resetFitpathyRunnerStore } from "@/features/filters/useFitpathyRunner";
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -209,6 +210,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   clearSessionTokens();
+  resetFitpathyRunnerStore();
   window.localStorage.clear();
 });
 

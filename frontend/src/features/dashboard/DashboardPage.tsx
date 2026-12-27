@@ -22,7 +22,6 @@ import { toast } from "sonner";
 
 import { useApplicationsBoardQuery } from "@/api/queries/applications";
 import { useCompaniesQuery } from "@/api/queries/companies";
-import { useAIStatusQuery, useTriggerAIEvaluateMutation } from "@/api/queries/filters";
 import { useJobStatsQuery } from "@/api/queries/jobs";
 import {
   useSourcesQuery,
@@ -30,12 +29,15 @@ import {
   useUpdateSourceMutation,
 } from "@/api/queries/sources";
 import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
+import {
+  FitpathyRunButton,
+  FitpathyStatusBadge,
+} from "@/components/brand/FitpathyRunPanel";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -45,18 +47,19 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
+import { cn } from "@/lib/utils";
 
 export function DashboardPage() {
   const sourcesQuery = useSourcesQuery({ page: 1, size: 100 }, { refetchInterval: 30_000 });
   const companiesQuery = useCompaniesQuery({ page: 1, size: 1 });
   const jobStatsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
   const appBoardQuery = useApplicationsBoardQuery(false, { refetchInterval: 30_000 });
-  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 30_000 });
+  const fitpathy = useFitpathyRunner();
 
-  const triggerAI = useTriggerAIEvaluateMutation();
   const triggerScan = useTriggerScanMutation();
   const updateSource = useUpdateSourceMutation();
 
@@ -143,29 +146,16 @@ export function DashboardPage() {
     }
   }
 
-  async function handleRunFitpathy() {
-    try {
-      const res = await triggerAI.mutateAsync();
-      toast.success(res.message);
-    } catch (err) {
-      toast.error(toUiError(err).message);
-    }
-  }
-
   function handleRefreshAll() {
     void sourcesQuery.refetch();
     void companiesQuery.refetch();
     void jobStatsQuery.refetch();
     void appBoardQuery.refetch();
-    void aiStatusQuery.refetch();
   }
 
   const isSourcesLoading = sourcesQuery.isLoading || companiesQuery.isLoading;
   const isAnyFetching =
-    sourcesQuery.isFetching ||
-    jobStatsQuery.isFetching ||
-    appBoardQuery.isFetching ||
-    aiStatusQuery.isFetching;
+    sourcesQuery.isFetching || jobStatsQuery.isFetching || appBoardQuery.isFetching;
 
   const fitpathyCount = jobStatsQuery.data?.by_decision.approved_by_fitpathy ?? 0;
   const relevantCount = jobStatsQuery.data?.by_decision.relevant ?? 0;
@@ -180,13 +170,10 @@ export function DashboardPage() {
     (appCounts.final_interview ?? 0);
   const overdueFollowUps = appBoardQuery.data?.overdue_follow_ups ?? 0;
 
-  const aiStatus = aiStatusQuery.data;
-  const agentName = aiStatus?.agent_name || "Fitpathy";
-  const agentPending = aiStatus?.pending_jobs ?? 0;
-  const agentQuotaPct =
-    aiStatus && aiStatus.daily_batch_limit > 0
-      ? Math.min(100, Math.round((aiStatus.batches_used_today / aiStatus.daily_batch_limit) * 100))
-      : 0;
+  const aiStatus = fitpathy.aiStatus;
+  const agentName = fitpathy.agentName;
+  const agentPending = fitpathy.pendingJobs;
+  const agentQuotaPct = fitpathy.quotaPct;
 
   return (
     <div className="space-y-6">
@@ -225,7 +212,7 @@ export function DashboardPage() {
       {/* Fitpathy Agent Command Briefing */}
       {aiStatus ? (
         <Card className="border-agent-border/75 bg-card overflow-hidden">
-          <CardContent className="p-4 sm:p-5">
+          <CardContent className="p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-start gap-3.5 min-w-0">
                 <FitpathyAvatar
@@ -233,7 +220,7 @@ export function DashboardPage() {
                   state={
                     !aiStatus.enabled
                       ? "offline"
-                      : triggerAI.isPending
+                      : fitpathy.isRunning
                         ? "thinking"
                         : agentPending > 0
                           ? "active"
@@ -245,15 +232,7 @@ export function DashboardPage() {
                     <h2 className="font-display text-base font-bold tracking-tight text-foreground">
                       {agentName} AI Agent
                     </h2>
-                    <Badge variant={aiStatus.enabled ? "fitpathy" : "muted"}>
-                      {!aiStatus.enabled
-                        ? "Inactive"
-                        : triggerAI.isPending
-                          ? "Evaluating…"
-                          : agentPending > 0
-                            ? `${agentPending} pending evaluation`
-                            : "All caught up"}
-                    </Badge>
+                    <FitpathyStatusBadge runner={fitpathy} />
                     {aiStatus.model_id ? (
                       <span className="rounded-md border border-border/80 bg-surface-subtle px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                         {aiStatus.model_id}
@@ -263,9 +242,11 @@ export function DashboardPage() {
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {!aiStatus.enabled
                       ? "Enable Fitpathy AI in Filter Settings to automatically verify and score discovered jobs against your background."
-                      : agentPending > 0
-                        ? `${agentPending} discovered job${agentPending === 1 ? "" : "s"} passed stage-1 rules and are ready for ${agentName} scoring (${fitpathyCount} approved so far).`
-                        : `${fitpathyCount} open job${fitpathyCount === 1 ? "" : "s"} verified and approved by ${agentName}. Monitoring ${stats.enabledCount} active ATS feed${stats.enabledCount === 1 ? "" : "s"}.`}
+                      : fitpathy.isRunning
+                        ? fitpathy.statusMessage
+                        : agentPending > 0
+                          ? `${fitpathy.statusMessage} (${fitpathyCount} approved so far).`
+                          : `${fitpathyCount} open job${fitpathyCount === 1 ? "" : "s"} verified and approved by ${agentName}. Monitoring ${stats.enabledCount} active ATS feed${stats.enabledCount === 1 ? "" : "s"}.`}
                   </p>
                   {aiStatus.enabled && aiStatus.daily_batch_limit > 0 ? (
                     <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
@@ -293,23 +274,7 @@ export function DashboardPage() {
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {aiStatus.enabled ? (
                   <>
-                    <Button
-                      variant="agent"
-                      size="sm"
-                      disabled={triggerAI.isPending || agentPending === 0}
-                      onClick={() => void handleRunFitpathy()}
-                    >
-                      {triggerAI.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Play className="h-3.5 w-3.5" />
-                      )}
-                      {triggerAI.isPending
-                        ? `Running ${agentName}…`
-                        : agentPending > 0
-                          ? `Evaluate ${agentPending} pending`
-                          : `${agentName} synced`}
-                    </Button>
+                    <FitpathyRunButton runner={fitpathy} />
                     <Button asChild variant="outline" size="sm">
                       <Link to="/jobs?decision=approved_by_fitpathy">
                         Approved ({fitpathyCount})
@@ -327,6 +292,39 @@ export function DashboardPage() {
                 )}
               </div>
             </div>
+
+            {fitpathy.isRunning ? (
+              <div className="space-y-1.5 border-t border-border/60 pt-3">
+                <div
+                  className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                  role="progressbar"
+                  aria-label={`${agentName} evaluation progress`}
+                  aria-valuenow={fitpathy.progressPct ?? 0}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full bg-agent transition-all duration-500",
+                      !fitpathy.progressPct && "w-1/6 animate-pulse",
+                    )}
+                    style={
+                      fitpathy.progressPct && fitpathy.progressPct > 0
+                        ? { width: `${Math.max(6, fitpathy.progressPct)}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>Draining pending queue automatically in safe batches · polling every 3s</span>
+                  <span className="font-mono font-semibold tabular-nums text-agent">
+                    {fitpathy.evaluatedInRun > 0
+                      ? `${fitpathy.evaluatedInRun}/${fitpathy.initialPending} evaluated`
+                      : `${agentPending} remaining`}
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

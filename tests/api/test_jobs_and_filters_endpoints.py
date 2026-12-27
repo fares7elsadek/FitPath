@@ -70,6 +70,7 @@ class FakeFilterRepository:
         self.overrides: dict[UUID, JobDecisionOverride] = {}
         self.ai_evaluations: dict[UUID, JobAIEvaluation] = {}
         self.ai_batches: list[AIEvaluationBatchLog] = []
+        self.ai_active_users: set[UUID] = set()
 
     async def get_profile_by_user_id(self, user_id: UUID) -> FilterProfile | None:
         return self.profiles.get(user_id)
@@ -134,6 +135,15 @@ class FakeFilterRepository:
 
     async def count_ai_batches_since(self, since: datetime) -> int:
         return sum(1 for b in self.ai_batches if b.created_at >= since)
+
+    async def get_latest_ai_batch(self, user_id: UUID) -> AIEvaluationBatchLog | None:
+        user_batches = [b for b in self.ai_batches if b.user_id == user_id]
+        if not user_batches:
+            return None
+        return max(user_batches, key=lambda b: b.created_at)
+
+    async def is_ai_evaluation_active(self, user_id: UUID) -> bool:
+        return user_id in self.ai_active_users
 
 
 class FakeJobRepository:

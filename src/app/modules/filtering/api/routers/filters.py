@@ -167,6 +167,10 @@ async def get_ai_evaluation_status(
         pending_jobs=summary.pending_jobs,
         batches_used_today=summary.batches_used_today,
         daily_batch_limit=summary.daily_batch_limit,
+        is_running=summary.is_running,
+        last_batch_status=summary.last_batch_status,
+        last_batch_error=summary.last_batch_error,
+        last_batch_at=summary.last_batch_at,
     )
 
 
