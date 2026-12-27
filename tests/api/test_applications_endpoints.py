@@ -319,6 +319,34 @@ async def test_applications_full_prepare_pdf_apply_and_interview_flow(
     )
     assert pdf_res.content.startswith(b"%PDF-")
 
+    # 4b. Save plain-text Cover Letter and stream ephemeral PDF
+    save_cl = await client.put(
+        f"/api/v1/applications/{app_id}/documents/cover_letter",
+        json={
+            "yaml_content": (
+                "Fares Elsadek\nCairo, Egypt\n\n"
+                "Dear Hiring Team,\n\n"
+                "I am excited to apply for Backend Engineer at Acme Corp.\n\n"
+                "Best regards,\nFares Elsadek"
+            )
+        },
+        headers=headers,
+    )
+    assert save_cl.status_code == 200
+    assert save_cl.json()["version"] == 1
+
+    cl_pdf_res = await client.post(
+        f"/api/v1/applications/{app_id}/documents/cover_letter/pdf",
+        headers=headers,
+    )
+    assert cl_pdf_res.status_code == 200
+    assert cl_pdf_res.headers["content-type"] == "application/pdf"
+    assert (
+        cl_pdf_res.headers["content-disposition"]
+        == 'attachment; filename="Fares_Elsadek_Backend_Engineer_Acme_Corp_Cover_Letter.pdf"'
+    )
+    assert cl_pdf_res.content.startswith(b"%PDF-")
+
     # 5. Mark as Applied -> sets applied_at & logs event
     apply_res = await client.patch(
         f"/api/v1/applications/{app_id}",

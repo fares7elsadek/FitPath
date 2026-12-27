@@ -136,6 +136,8 @@ describe("Applications & RenderCV Studio flows", () => {
     expect(
       await screen.findByText(/Build Python and FastAPI backend services\./),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Cover Letter Text")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save Cover Letter" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Mark as Applied" }));
 

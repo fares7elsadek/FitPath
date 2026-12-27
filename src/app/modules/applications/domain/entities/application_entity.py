@@ -57,9 +57,9 @@ DEFAULT_PROMPT_TEMPLATE = """You are helping me tailor my CV and Cover Letter fo
 IMPORTANT RULES:
 - Never fabricate or invent experience, skills, dates, companies, projects, or qualifications.
 - Only reorganize, prioritize, and refine wording from my real background to align with the job description.
-- Output TWO separate YAML code blocks:
-  1. A valid RenderCV v2 YAML block starting with `cv:` for my tailored CV.
-  2. A Cover Letter YAML block starting with `cover_letter:` (with fields: `sender_name`, `sender_email`, `sender_phone`, `sender_location`, `sender_links`, `date`, `recipient_name`, `company_name`, `role_title`, `subject`, `salutation`, `paragraphs`, `closing`, `signature`).
+- Output TWO separate blocks:
+  1. A valid RenderCV v2 YAML code block starting with `cv:` for my tailored CV.
+  2. A plain-text Cover Letter (not YAML) ready to paste directly, including my header/contact details, date, recipient/company, salutation, concise body paragraphs, and closing/signature.
 
 TARGET JOB:
 - Role: [job_title]

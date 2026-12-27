@@ -69,15 +69,21 @@ def test_yaml_validator_strips_fences_detects_mode_and_blocks_typst_lfi() -> Non
     v_cv = validate_document_yaml(fenced, DocumentType.CV)
     assert v_cv.renderer_mode == "rendercv"
 
-    # Cover letter auto-detects both cover_letter: and cv:
+    # Cover letter accepts plain text (including fenced text) and splits into line blocks
     v_cl_typst = validate_document_yaml(
-        "cover_letter:\n  sender_name: Fares\n  company_name: NavVis\n  paragraphs:\n    - Hello!\n",
+        "```text\nFares Elsadek\nCairo, Egypt\n\nDear Hiring Team,\n\nHello!\n\nBest regards,\nFares\n```",
         DocumentType.COVER_LETTER,
     )
     assert v_cl_typst.renderer_mode == "typst_cover_letter"
+    assert v_cl_typst.cover_letter_blocks == (
+        ("Fares Elsadek", "Cairo, Egypt"),
+        ("Dear Hiring Team,",),
+        ("Hello!",),
+        ("Best regards,", "Fares"),
+    )
 
-    v_cl_rcv = validate_document_yaml("cv:\n  name: Fares\n", DocumentType.COVER_LETTER)
-    assert v_cl_rcv.renderer_mode == "rendercv"
+    with pytest.raises(ValidationException, match="Cover letter text cannot be empty"):
+        validate_document_yaml("   \n\n  ", DocumentType.COVER_LETTER)
 
     # Reject Typst local file read attempts
     with pytest.raises(ValidationException, match="disallowed Typst"):
@@ -91,7 +97,37 @@ def test_yaml_validator_strips_fences_detects_mode_and_blocks_typst_lfi() -> Non
         validate_document_yaml("foo: bar", DocumentType.CV)
 
 
-async def test_rendercv_and_typst_cover_letter_produce_valid_pdfs() -> None:
+async def test_typst_cover_letter_produces_valid_pdf_from_plain_text() -> None:
+    renderer = RenderCvDocumentRenderer(max_concurrency=1, timeout_seconds=30.0)
+
+    # Include Typst special characters (#, *, $, [, ]) to prove JSON binding escapes safely
+    cl_text = """
+Fares Elsadek
+Backend Engineer
+Cairo, Egypt · fares@example.com · github.com/fares7elsadek
+
+December 27, 2026
+
+Hiring Team
+NavVis
+
+Re: Application for Backend Engineer (Python / C#)
+
+Dear Hiring Team,
+
+I build resilient backend APIs with Python, FastAPI, C#, and $100% test coverage [note].
+
+Looking forward to discussing *microservices* and #1 engineering quality at NavVis.
+
+Best regards,
+Fares Elsadek
+"""
+    cl_pdf = await renderer.render_pdf(yaml_content=cl_text, doc_type=DocumentType.COVER_LETTER)
+    assert cl_pdf.startswith(b"%PDF-")
+    assert len(cl_pdf) > 2000
+
+
+async def test_rendercv_produces_valid_pdf() -> None:
     renderer = RenderCvDocumentRenderer(max_concurrency=1, timeout_seconds=30.0)
 
     cv_yaml = """
@@ -111,25 +147,6 @@ cv:
     cv_pdf = await renderer.render_pdf(yaml_content=cv_yaml, doc_type=DocumentType.CV)
     assert cv_pdf.startswith(b"%PDF-")
     assert len(cv_pdf) > 2000
-
-    # Include Typst special characters (#, *, $, [, ]) to prove JSON binding escapes safely
-    cl_yaml = """
-cover_letter:
-  sender_name: Fares Elsadek
-  sender_title: Backend Engineer
-  sender_email: fares@example.com
-  sender_location: Cairo, Egypt
-  sender_links:
-    - github.com/fares7elsadek
-  company_name: NavVis
-  role_title: Backend Engineer (Python / C#)
-  paragraphs:
-    - "I build resilient backend APIs with Python, FastAPI, C#, and $100% test coverage [note]."
-    - "Looking forward to discussing *microservices* and #1 engineering quality at NavVis."
-"""
-    cl_pdf = await renderer.render_pdf(yaml_content=cl_yaml, doc_type=DocumentType.COVER_LETTER)
-    assert cl_pdf.startswith(b"%PDF-")
-    assert len(cl_pdf) > 2000
 
     # Invalid RenderCV field raises DocumentRenderError (422)
     with pytest.raises(DocumentRenderError):
