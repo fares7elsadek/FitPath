@@ -948,10 +948,10 @@ export function ApplicationsPage() {
               </div>
             </div>
 
-            {/* Horizontal board rail — columns grow naturally up to a clean batch window without nested scroll trapping */}
+            {/* Viewport-contained horizontal board frame with independent column vertical scrolling */}
             <div
               ref={boardScrollRef}
-              className="board-scroll flex items-start snap-x snap-proximity gap-3.5 overflow-x-auto pb-4"
+              className="board-scroll flex h-[clamp(460px,calc(100dvh-20rem),720px)] snap-x snap-proximity gap-3.5 overflow-x-auto overflow-y-hidden pb-3"
             >
               {visibleDesktopColumns.map((col) => {
                 const cards = groupedByStatus[col.value] ?? [];
@@ -967,7 +967,7 @@ export function ApplicationsPage() {
                       ref={(el) => {
                         columnRefs.current[col.value] = el;
                       }}
-                      className="flex min-h-[260px] w-12 shrink-0 snap-start flex-col items-center rounded-2xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
+                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-2xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
                     >
                       <button
                         type="button"
@@ -1002,7 +1002,7 @@ export function ApplicationsPage() {
                       columnRefs.current[col.value] = el as HTMLDivElement | null;
                     }}
                     aria-label={`${col.label} stage`}
-                    className="flex w-78 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/85 bg-surface-subtle/40"
+                    className="flex h-full min-h-0 w-78 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/85 bg-surface-subtle/40"
                   >
                     {/* Column Header */}
                     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/85 px-3.5 py-2.5">
@@ -1047,8 +1047,8 @@ export function ApplicationsPage() {
                       </div>
                     </div>
 
-                    {/* Bounded natural-flow card stack */}
-                    <div className="space-y-2.5 p-2.5">
+                    {/* Independent Vertical Scroll Area */}
+                    <div className="board-scroll flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-y-contain p-2.5">
                       {visibleCards.length === 0 ? (
                         <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-border/70 text-xs text-muted-foreground">
                           Empty
