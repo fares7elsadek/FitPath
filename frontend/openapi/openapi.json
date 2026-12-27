@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "fitpath",
-    "version": "v1.0"
+    "title": "fitpath-test",
+    "version": "0.1.0-test"
   },
   "paths": {
     "/api/v1/auth/login": {
@@ -1334,6 +1334,7 @@
             "schema": {
               "enum": [
                 "newest",
+                "match",
                 "company",
                 "title"
               ],
@@ -1819,6 +1820,58 @@
         ],
         "summary": "Trigger Reevaluate",
         "operationId": "trigger_reevaluate_api_v1_filters_reevaluate_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReevaluateResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/ai-status": {
+      "get": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Get Ai Evaluation Status",
+        "operationId": "get_ai_evaluation_status_api_v1_filters_ai_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/ai-evaluate": {
+      "post": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Trigger Ai Evaluation",
+        "operationId": "trigger_ai_evaluation_api_v1_filters_ai_evaluate_post",
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -2892,6 +2945,55 @@
   },
   "components": {
     "schemas": {
+      "AIStatusResponse": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "agent_name": {
+            "type": "string",
+            "title": "Agent Name"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "batch_size": {
+            "type": "integer",
+            "title": "Batch Size"
+          },
+          "pending_jobs": {
+            "type": "integer",
+            "title": "Pending Jobs"
+          },
+          "batches_used_today": {
+            "type": "integer",
+            "title": "Batches Used Today"
+          },
+          "daily_batch_limit": {
+            "type": "integer",
+            "title": "Daily Batch Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "agent_name",
+          "batch_size",
+          "pending_jobs",
+          "batches_used_today",
+          "daily_batch_limit"
+        ],
+        "title": "AIStatusResponse"
+      },
       "AddNoteRequest": {
         "properties": {
           "message": {
@@ -4717,6 +4819,7 @@
         "type": "string",
         "enum": [
           "pending",
+          "approved_by_fitpathy",
           "relevant",
           "needs_review",
           "rejected"
@@ -4937,6 +5040,18 @@
             "type": "boolean",
             "title": "Respect Remote Scope",
             "default": true
+          },
+          "candidate_summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Summary"
           }
         },
         "type": "object",
@@ -5037,6 +5152,18 @@
             "title": "Respect Remote Scope",
             "default": true
           },
+          "candidate_summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 12000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Summary"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -5129,6 +5256,69 @@
           "cancelled"
         ],
         "title": "InterviewOutcome"
+      },
+      "JobAIEvaluationResponse": {
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "title": "Agent Name"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "prompt_version": {
+            "type": "integer",
+            "title": "Prompt Version"
+          },
+          "stage1_decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/FilterDecision"
+          },
+          "match_percentage": {
+            "type": "integer",
+            "title": "Match Percentage"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths"
+          },
+          "concerns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Concerns"
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_name",
+          "model_id",
+          "prompt_version",
+          "stage1_decision",
+          "decision",
+          "match_percentage",
+          "reason",
+          "strengths",
+          "concerns",
+          "evaluated_at"
+        ],
+        "title": "JobAIEvaluationResponse"
       },
       "JobDetailResponse": {
         "properties": {
@@ -5312,6 +5502,16 @@
               }
             ],
             "title": "Override Note"
+          },
+          "ai_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobAIEvaluationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "application_id": {
             "anyOf": [
@@ -5902,6 +6102,16 @@
               }
             ],
             "title": "Override Note"
+          },
+          "ai_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobAIEvaluationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "application_id": {
             "anyOf": [

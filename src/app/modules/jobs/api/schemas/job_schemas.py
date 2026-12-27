@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.modules.filtering.api.schemas.filter_schemas import (
+    JobAIEvaluationResponse,
     RejectionRuleCount,
     RuleResultResponse,
 )
@@ -31,6 +32,7 @@ class JobSummaryResponse(BaseModel):
     has_override: bool
     override_decision: FilterDecision | None
     override_note: str | None
+    ai_evaluation: JobAIEvaluationResponse | None = None
     application_id: UUID | None = None
     application_status: str | None = None
     apply_url: str | None
@@ -86,6 +88,7 @@ class JobDetailResponse(BaseModel):
     evaluation_decision: FilterDecision | None
     override_decision: FilterDecision | None
     override_note: str | None
+    ai_evaluation: JobAIEvaluationResponse | None = None
     application_id: UUID | None = None
     application_status: str | None = None
     description_html: str | None

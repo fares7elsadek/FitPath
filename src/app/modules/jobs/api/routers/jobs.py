@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.dependencies import get_current_user
 from app.modules.filtering.api.schemas.filter_schemas import (
+    JobAIEvaluationResponse,
     RejectionRuleCount,
     RuleResultResponse,
 )
@@ -76,7 +77,7 @@ async def list_jobs(
     rejected_by: Annotated[str | None, Query()] = None,
     first_seen_after: Annotated[datetime | None, Query()] = None,
     exclude_applied: Annotated[bool | None, Query()] = None,
-    sort: Annotated[Literal["newest", "company", "title"], Query()] = "newest",
+    sort: Annotated[Literal["newest", "match", "company", "title"], Query()] = "newest",
 ) -> Page[JobSummaryResponse]:
     filters = JobListFilters(
         decision=decision,
@@ -112,6 +113,11 @@ async def list_jobs(
             has_override=row.has_override,
             override_decision=row.override_decision,
             override_note=row.override_note,
+            ai_evaluation=(
+                JobAIEvaluationResponse.model_validate(row.ai_evaluation)
+                if row.ai_evaluation is not None
+                else None
+            ),
             application_id=row.application_id,
             application_status=row.application_status,
             apply_url=row.apply_url,
@@ -207,6 +213,11 @@ async def get_job_detail(
         evaluation_decision=detail.evaluation_decision,
         override_decision=detail.override_decision,
         override_note=detail.override_note,
+        ai_evaluation=(
+            JobAIEvaluationResponse.model_validate(detail.ai_evaluation)
+            if detail.ai_evaluation is not None
+            else None
+        ),
         application_id=detail.application_id,
         application_status=detail.application_status,
         description_html=primary.description_html if primary else None,

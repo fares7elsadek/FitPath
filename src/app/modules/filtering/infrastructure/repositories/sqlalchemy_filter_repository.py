@@ -1,19 +1,23 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.filtering.domain.entities.filter_entity import (
+    AIEvaluationBatchLog,
     FilterProfile,
+    JobAIEvaluation,
     JobDecisionOverride,
     JobFilterEvaluation,
     RuleResult,
     UnknownVisaPolicy,
 )
 from app.modules.filtering.infrastructure.models.filter_model import (
+    AIEvaluationBatchModel,
     FilterProfileModel,
+    JobAIEvaluationModel,
     JobDecisionOverrideModel,
     JobFilterEvaluationModel,
 )
@@ -43,6 +47,7 @@ class SqlAlchemyFilterRepository:
             excluded_employment_types=list(m.excluded_employment_types or []),
             unknown_visa_policy=UnknownVisaPolicy(m.unknown_visa_policy),
             respect_remote_scope=m.respect_remote_scope,
+            candidate_summary=m.candidate_summary,
             version=m.version,
             created_at=m.created_at,
             updated_at=m.updated_at,
@@ -70,6 +75,25 @@ class SqlAlchemyFilterRepository:
             note=m.note,
             created_at=m.created_at,
             updated_at=m.updated_at,
+        )
+
+    @staticmethod
+    def _to_ai_evaluation(m: JobAIEvaluationModel) -> JobAIEvaluation:
+        return JobAIEvaluation(
+            job_id=m.job_id,
+            user_id=m.user_id,
+            agent_name=m.agent_name,
+            model_id=m.model_id,
+            prompt_version=m.prompt_version,
+            stage1_decision=FilterDecision(m.stage1_decision),
+            decision=FilterDecision(m.decision),
+            match_percentage=m.match_percentage,
+            reason=m.reason,
+            strengths=list(m.strengths or []),
+            concerns=list(m.concerns or []),
+            profile_version=m.profile_version,
+            content_hash=m.content_hash,
+            evaluated_at=m.evaluated_at,
         )
 
     async def get_profile_by_user_id(self, user_id: UUID) -> FilterProfile | None:
@@ -103,6 +127,7 @@ class SqlAlchemyFilterRepository:
                 excluded_employment_types=defaults.excluded_employment_types,
                 unknown_visa_policy=defaults.unknown_visa_policy.value,
                 respect_remote_scope=defaults.respect_remote_scope,
+                candidate_summary=defaults.candidate_summary,
                 version=defaults.version,
                 created_at=now,
                 updated_at=now,
@@ -136,6 +161,7 @@ class SqlAlchemyFilterRepository:
         model.excluded_employment_types = list(profile.excluded_employment_types)
         model.unknown_visa_policy = profile.unknown_visa_policy.value
         model.respect_remote_scope = profile.respect_remote_scope
+        model.candidate_summary = profile.candidate_summary
         model.version = profile.version
         model.updated_at = profile.updated_at
         await self.session.flush()
@@ -181,6 +207,20 @@ class SqlAlchemyFilterRepository:
     async def get_evaluation(self, job_id: UUID) -> JobFilterEvaluation | None:
         model = await self.session.get(JobFilterEvaluationModel, job_id)
         return self._to_evaluation(model) if model is not None else None
+
+    async def get_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobFilterEvaluation]:
+        if not job_ids:
+            return {}
+        rows = (
+            await self.session.execute(
+                select(JobFilterEvaluationModel).where(
+                    JobFilterEvaluationModel.job_id.in_(job_ids)
+                )
+            )
+        ).scalars().all()
+        return {m.job_id: self._to_evaluation(m) for m in rows}
 
     async def get_override(self, job_id: UUID) -> JobDecisionOverride | None:
         model = await self.session.get(JobDecisionOverrideModel, job_id)
@@ -232,3 +272,91 @@ class SqlAlchemyFilterRepository:
             delete(JobDecisionOverrideModel).where(JobDecisionOverrideModel.job_id == job_id)
         )
         return (result.rowcount or 0) > 0  # type: ignore[attr-defined]
+
+    async def upsert_ai_evaluations(self, evaluations: list[JobAIEvaluation]) -> None:
+        if not evaluations:
+            return
+        for ev in evaluations:
+            stmt = (
+                pg_insert(JobAIEvaluationModel)
+                .values(
+                    job_id=ev.job_id,
+                    user_id=ev.user_id,
+                    agent_name=ev.agent_name,
+                    model_id=ev.model_id,
+                    prompt_version=ev.prompt_version,
+                    stage1_decision=ev.stage1_decision.value,
+                    decision=ev.decision.value,
+                    match_percentage=ev.match_percentage,
+                    reason=ev.reason,
+                    strengths=list(ev.strengths),
+                    concerns=list(ev.concerns),
+                    profile_version=ev.profile_version,
+                    content_hash=ev.content_hash,
+                    evaluated_at=ev.evaluated_at,
+                )
+                .on_conflict_do_update(
+                    index_elements=[JobAIEvaluationModel.job_id],
+                    set_={
+                        "user_id": ev.user_id,
+                        "agent_name": ev.agent_name,
+                        "model_id": ev.model_id,
+                        "prompt_version": ev.prompt_version,
+                        "stage1_decision": ev.stage1_decision.value,
+                        "decision": ev.decision.value,
+                        "match_percentage": ev.match_percentage,
+                        "reason": ev.reason,
+                        "strengths": list(ev.strengths),
+                        "concerns": list(ev.concerns),
+                        "profile_version": ev.profile_version,
+                        "content_hash": ev.content_hash,
+                        "evaluated_at": ev.evaluated_at,
+                    },
+                )
+            )
+            await self.session.execute(stmt)
+        await self.session.flush()
+
+    async def get_ai_evaluation(self, job_id: UUID) -> JobAIEvaluation | None:
+        model = await self.session.get(JobAIEvaluationModel, job_id)
+        return self._to_ai_evaluation(model) if model is not None else None
+
+    async def get_ai_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobAIEvaluation]:
+        if not job_ids:
+            return {}
+        rows = (
+            await self.session.execute(
+                select(JobAIEvaluationModel).where(
+                    JobAIEvaluationModel.job_id.in_(job_ids)
+                )
+            )
+        ).scalars().all()
+        return {m.job_id: self._to_ai_evaluation(m) for m in rows}
+
+    async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None:
+        model = AIEvaluationBatchModel(
+            id=log.id,
+            user_id=log.user_id,
+            agent_name=log.agent_name,
+            model_id=log.model_id,
+            jobs_count=log.jobs_count,
+            status=log.status,
+            input_tokens=log.input_tokens,
+            output_tokens=log.output_tokens,
+            error_message=log.error_message,
+            created_at=log.created_at,
+        )
+        self.session.add(model)
+        await self.session.flush()
+
+    async def count_ai_batches_since(self, since: datetime) -> int:
+        count = (
+            await self.session.execute(
+                select(func.count())
+                .select_from(AIEvaluationBatchModel)
+                .where(AIEvaluationBatchModel.created_at >= since)
+            )
+        ).scalar_one()
+        return int(count)

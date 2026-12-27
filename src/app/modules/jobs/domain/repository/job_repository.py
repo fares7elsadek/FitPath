@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.modules.filtering.domain.entities.filter_entity import JobAIEvaluation
 from app.modules.jobs.domain.entities.job_entity import (
     FilterDecision,
     Job,
@@ -26,7 +27,7 @@ class JobListFilters:
     rejected_by: str | None = None
     first_seen_after: datetime | None = None
     exclude_applied: bool | None = None
-    sort: str = "newest"  # "newest" | "company" | "title"
+    sort: str = "newest"  # "newest" | "match" | "company" | "title"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +47,7 @@ class JobListRow:
     has_override: bool
     override_decision: FilterDecision | None
     override_note: str | None
+    ai_evaluation: JobAIEvaluation | None = None
     application_id: UUID | None = None
     application_status: str | None = None
 
@@ -73,6 +75,7 @@ class JobDetailRow:
     rules_version: int | None
     override_decision: FilterDecision | None
     override_note: str | None
+    ai_evaluation: JobAIEvaluation | None = None
     application_id: UUID | None = None
     application_status: str | None = None
 
@@ -196,6 +199,23 @@ class JobRepository(Protocol):
         rules_version: int,
         limit: int = 200,
     ) -> list[UUID]: ...
+
+    async def list_ai_pending_open_job_ids(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+        limit: int = 50,
+    ) -> list[UUID]: ...
+
+    async def count_ai_pending_open_jobs(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+    ) -> int: ...
 
     async def unmerge_posting(
         self, job_id: UUID, posting_id: UUID, now: datetime

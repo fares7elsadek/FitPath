@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from httpx import ASGITransport
+from pydantic import SecretStr
 import pytest
 
 from app.config import Settings
@@ -11,7 +12,9 @@ from app.main import create_app
 from app.modules.auth.application.helpers.jwt_service import JwtService
 from app.modules.auth.domain.entities.user_entity import User
 from app.modules.filtering.domain.entities.filter_entity import (
+    AIEvaluationBatchLog,
     FilterProfile,
+    JobAIEvaluation,
     JobDecisionOverride,
     JobFilterEvaluation,
 )
@@ -45,6 +48,7 @@ class FakeFilteringQueue:
     def __init__(self) -> None:
         self.evaluated: list[list[UUID]] = []
         self.reevaluated: list[UUID] = []
+        self.ai_evaluated: list[UUID] = []
 
     async def enqueue_evaluate_jobs(self, job_ids: list[UUID]) -> bool:
         self.evaluated.append(list(job_ids))
@@ -54,12 +58,18 @@ class FakeFilteringQueue:
         self.reevaluated.append(user_id)
         return True
 
+    async def enqueue_ai_evaluate_pending(self, user_id: UUID) -> bool:
+        self.ai_evaluated.append(user_id)
+        return True
+
 
 class FakeFilterRepository:
     def __init__(self) -> None:
         self.profiles: dict[UUID, FilterProfile] = {}
         self.evaluations: dict[UUID, JobFilterEvaluation] = {}
         self.overrides: dict[UUID, JobDecisionOverride] = {}
+        self.ai_evaluations: dict[UUID, JobAIEvaluation] = {}
+        self.ai_batches: list[AIEvaluationBatchLog] = []
 
     async def get_profile_by_user_id(self, user_id: UUID) -> FilterProfile | None:
         return self.profiles.get(user_id)
@@ -85,6 +95,11 @@ class FakeFilterRepository:
     async def get_evaluation(self, job_id: UUID) -> JobFilterEvaluation | None:
         return self.evaluations.get(job_id)
 
+    async def get_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobFilterEvaluation]:
+        return {jid: self.evaluations[jid] for jid in job_ids if jid in self.evaluations}
+
     async def get_override(self, job_id: UUID) -> JobDecisionOverride | None:
         return self.overrides.get(job_id)
 
@@ -101,6 +116,24 @@ class FakeFilterRepository:
 
     async def delete_override(self, job_id: UUID) -> bool:
         return self.overrides.pop(job_id, None) is not None
+
+    async def upsert_ai_evaluations(self, evaluations: list[JobAIEvaluation]) -> None:
+        for ev in evaluations:
+            self.ai_evaluations[ev.job_id] = ev
+
+    async def get_ai_evaluation(self, job_id: UUID) -> JobAIEvaluation | None:
+        return self.ai_evaluations.get(job_id)
+
+    async def get_ai_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobAIEvaluation]:
+        return {jid: self.ai_evaluations[jid] for jid in job_ids if jid in self.ai_evaluations}
+
+    async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None:
+        self.ai_batches.append(log)
+
+    async def count_ai_batches_since(self, since: datetime) -> int:
+        return sum(1 for b in self.ai_batches if b.created_at >= since)
 
 
 class FakeJobRepository:
@@ -188,9 +221,21 @@ class FakeJobRepository:
             should_exclude_applied = (
                 filters.exclude_applied
                 if filters.exclude_applied is not None
-                else filters.decision in {FilterDecision.RELEVANT, FilterDecision.NEEDS_REVIEW}
+                else filters.decision
+                in {
+                    FilterDecision.APPROVED_BY_FITPATHY,
+                    FilterDecision.RELEVANT,
+                    FilterDecision.NEEDS_REVIEW,
+                }
             )
             if should_exclude_applied and job.id in self.applied_job_ids:
+                continue
+            ai_ev = self.filter_repo.ai_evaluations.get(job.id)
+            if (
+                filters.rejected_by
+                and filters.rejected_by.strip().lower() == "fitpathy"
+                and (ai_ev is None or ai_ev.decision != FilterDecision.REJECTED)
+            ):
                 continue
             primary = self.postings.get(job.primary_posting_id) if job.primary_posting_id else None
             override = self.filter_repo.overrides.get(job.id)
@@ -212,7 +257,13 @@ class FakeJobRepository:
                     has_override=override is not None,
                     override_decision=override.decision if override else None,
                     override_note=override.note if override else None,
+                    ai_evaluation=ai_ev,
                 )
+            )
+        if filters.sort == "match":
+            items.sort(
+                key=lambda r: r.ai_evaluation.match_percentage if r.ai_evaluation else -1,
+                reverse=True,
             )
         return Page.create(items=items, total=len(items), params=params)
 
@@ -232,6 +283,7 @@ class FakeJobRepository:
         primary = self.postings.get(job.primary_posting_id) if job.primary_posting_id else None
         ev = self.filter_repo.evaluations.get(job_id)
         ov = self.filter_repo.overrides.get(job_id)
+        ai_ev = self.filter_repo.ai_evaluations.get(job_id)
         return JobDetailRow(
             job=job,
             company_name="Acme Corp",
@@ -247,6 +299,7 @@ class FakeJobRepository:
             rules_version=ev.rules_version if ev else None,
             override_decision=ov.decision if ov else None,
             override_note=ov.note if ov else None,
+            ai_evaluation=ai_ev,
         )
 
     async def get_stats(self, now: datetime) -> JobStatsData:
@@ -270,6 +323,57 @@ class FakeJobRepository:
 
     async def list_open_job_ids(self, *, limit: int = 200, offset: int = 0) -> list[UUID]:
         return [j.id for j in self.jobs.values() if j.status == JobStatus.OPEN][offset : offset + limit]
+
+    async def list_ai_pending_open_job_ids(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+        limit: int = 50,
+    ) -> list[UUID]:
+        _ = user_id
+        pending: list[tuple[int, UUID]] = []
+        for j in self.jobs.values():
+            if j.status != JobStatus.OPEN:
+                continue
+            ev = self.filter_repo.evaluations.get(j.id)
+            if ev is None or ev.decision not in {
+                FilterDecision.NEEDS_REVIEW,
+                FilterDecision.RELEVANT,
+            }:
+                continue
+            if j.id in self.filter_repo.overrides:
+                continue
+            primary = self.postings.get(j.primary_posting_id) if j.primary_posting_id else None
+            ai_ev = self.filter_repo.ai_evaluations.get(j.id)
+            if (
+                ai_ev is not None
+                and ai_ev.profile_version == profile_version
+                and ai_ev.prompt_version == prompt_version
+                and primary is not None
+                and ai_ev.content_hash == primary.content_hash
+            ):
+                continue
+            prio = 0 if ev.decision == FilterDecision.NEEDS_REVIEW else 1
+            pending.append((prio, j.id))
+        pending.sort(key=lambda pair: pair[0])
+        return [jid for _, jid in pending[:limit]]
+
+    async def count_ai_pending_open_jobs(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+    ) -> int:
+        ids = await self.list_ai_pending_open_job_ids(
+            user_id=user_id,
+            profile_version=profile_version,
+            prompt_version=prompt_version,
+            limit=10000,
+        )
+        return len(ids)
 
     async def get_evaluation_inputs(self, job_ids: list[UUID]) -> list[JobEvaluationInput]:
         out: list[JobEvaluationInput] = []
@@ -564,3 +668,185 @@ async def test_delete_rejected_jobs_endpoint_reclaims_postings_and_preserves_app
     assert j_rel.id in job_repo.jobs
     assert j_rej_applied.id in job_repo.jobs
     assert all(p.canonical_job_id != j_rej_open.id for p in job_repo.postings.values())
+
+
+async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
+    test_settings: Settings,
+    fake_clock: FakeClock,
+    sample_user: User,
+    jwt_service: JwtService,
+) -> None:
+    filter_repo = FakeFilterRepository()
+    job_repo = FakeJobRepository(filter_repo)
+    queue = FakeFilteringQueue()
+    uow = FakeUnitOfWork()
+
+    ai_settings = test_settings.model_copy(
+        update={
+            "llm_enabled": True,
+            "llm_api_key": SecretStr("fake-gemini-key"),
+            "llm_generation_model_id": "gemini-2.5-flash-lite",
+            "llm_jobs_batch_size": 10,
+            "llm_max_requests_per_day": 400,
+        }
+    )
+    app = create_app(settings=ai_settings, clock=fake_clock)
+    app.dependency_overrides[get_job_repository] = lambda: job_repo
+    app.dependency_overrides[get_filter_repository] = lambda: filter_repo
+    app.dependency_overrides[get_filtering_queue] = lambda: queue
+    app.dependency_overrides[get_uow] = lambda: uow
+
+    access = jwt_service.create_access_token(
+        sample_user.id, sample_user.username, sample_user.email
+    )
+    headers = {"Authorization": f"Bearer {access.token}"}
+
+    # Seed jobs with Fitpathy evaluations + 1 pending needs_review job
+    j_approved_hi, _ = job_repo.seed_job(
+        title="Backend Python Engineer",
+        decision=FilterDecision.APPROVED_BY_FITPATHY,
+    )
+    j_approved_lo, _ = job_repo.seed_job(
+        title="Platform Engineer",
+        decision=FilterDecision.APPROVED_BY_FITPATHY,
+    )
+    j_ai_rej, _ = job_repo.seed_job(
+        title="Hidden Lead Role",
+        decision=FilterDecision.REJECTED,
+    )
+    j_pending, _ = job_repo.seed_job(
+        title="Ambiguous Visa Role",
+        decision=FilterDecision.NEEDS_REVIEW,
+    )
+
+    profile = await filter_repo.get_or_create_profile(sample_user.id)
+    now = fake_clock.now()
+    for j, dec in [
+        (j_approved_hi, FilterDecision.RELEVANT),
+        (j_approved_lo, FilterDecision.NEEDS_REVIEW),
+        (j_ai_rej, FilterDecision.RELEVANT),
+        (j_pending, FilterDecision.NEEDS_REVIEW),
+    ]:
+        await filter_repo.upsert_evaluation(
+            JobFilterEvaluation(
+                job_id=j.id,
+                user_id=sample_user.id,
+                decision=dec,
+                rule_results=[],
+                extracted_facts={},
+                profile_version=profile.version,
+                rules_version=2,
+                evaluated_at=now,
+            )
+        )
+
+    await filter_repo.upsert_ai_evaluations(
+        [
+            JobAIEvaluation(
+                job_id=j_approved_hi.id,
+                user_id=sample_user.id,
+                agent_name="Fitpathy",
+                model_id="gemini-2.5-flash-lite",
+                prompt_version=1,
+                stage1_decision=FilterDecision.RELEVANT,
+                decision=FilterDecision.APPROVED_BY_FITPATHY,
+                match_percentage=92,
+                reason="Excellent Python/FastAPI fit.",
+                strengths=["Python", "FastAPI"],
+                concerns=[],
+                profile_version=profile.version,
+                content_hash="a" * 64,
+                evaluated_at=now,
+            ),
+            JobAIEvaluation(
+                job_id=j_approved_lo.id,
+                user_id=sample_user.id,
+                agent_name="Fitpathy",
+                model_id="gemini-2.5-flash-lite",
+                prompt_version=1,
+                stage1_decision=FilterDecision.NEEDS_REVIEW,
+                decision=FilterDecision.APPROVED_BY_FITPATHY,
+                match_percentage=74,
+                reason="Good platform fit; visa likely supported.",
+                strengths=["Docker"],
+                concerns=["Visa implicit"],
+                profile_version=profile.version,
+                content_hash="a" * 64,
+                evaluated_at=now,
+            ),
+            JobAIEvaluation(
+                job_id=j_ai_rej.id,
+                user_id=sample_user.id,
+                agent_name="Fitpathy",
+                model_id="gemini-2.5-flash-lite",
+                prompt_version=1,
+                stage1_decision=FilterDecision.RELEVANT,
+                decision=FilterDecision.REJECTED,
+                match_percentage=28,
+                reason="Body requires 7+ years leading architecture.",
+                strengths=[],
+                concerns=["7+ YoE"],
+                profile_version=profile.version,
+                content_hash="a" * 64,
+                evaluated_at=now,
+            ),
+        ]
+    )
+
+    try:
+        async with httpx.AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            # 1. AI status reports enabled + 1 pending eligible job
+            st = await client.get("/api/v1/filters/ai-status", headers=headers)
+            assert st.status_code == 200
+            assert st.json()["enabled"] is True
+            assert st.json()["agent_name"] == "Fitpathy"
+            assert st.json()["pending_jobs"] == 1
+            assert st.json()["daily_batch_limit"] == 400
+
+            # 2. Trigger on-demand Fitpathy run
+            trig = await client.post("/api/v1/filters/ai-evaluate", headers=headers)
+            assert trig.status_code == 202
+            assert trig.json()["enqueued"] is True
+            assert queue.ai_evaluated == [sample_user.id]
+
+            # 3. List Fitpathy-approved jobs sorted by match percentage
+            approved_res = await client.get(
+                "/api/v1/jobs?decision=approved_by_fitpathy&sort=match",
+                headers=headers,
+            )
+            assert approved_res.status_code == 200
+            items = approved_res.json()["items"]
+            assert [i["id"] for i in items] == [str(j_approved_hi.id), str(j_approved_lo.id)]
+            assert items[0]["ai_evaluation"]["match_percentage"] == 92
+
+            # 4. Filter rejected tab by Fitpathy rejections
+            rej_res = await client.get(
+                "/api/v1/jobs?decision=rejected&rejected_by=fitpathy",
+                headers=headers,
+            )
+            assert rej_res.status_code == 200
+            assert len(rej_res.json()["items"]) == 1
+            assert rej_res.json()["items"][0]["id"] == str(j_ai_rej.id)
+            assert rej_res.json()["items"][0]["ai_evaluation"]["match_percentage"] == 28
+
+            # 5. Clearing a manual override restores approved_by_fitpathy
+            await client.put(
+                f"/api/v1/jobs/{j_approved_hi.id}/override",
+                json={"decision": "rejected"},
+                headers=headers,
+            )
+            assert job_repo.jobs[j_approved_hi.id].filter_decision == FilterDecision.REJECTED
+            del_ov = await client.delete(
+                f"/api/v1/jobs/{j_approved_hi.id}/override",
+                headers=headers,
+            )
+            assert del_ov.status_code == 204
+            assert (
+                job_repo.jobs[j_approved_hi.id].filter_decision
+                == FilterDecision.APPROVED_BY_FITPATHY
+            )
+    finally:
+        app.dependency_overrides.clear()

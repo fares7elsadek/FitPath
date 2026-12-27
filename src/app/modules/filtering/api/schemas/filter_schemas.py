@@ -23,6 +23,7 @@ class FilterProfilePayload(BaseModel):
     excluded_employment_types: list[str] = Field(default_factory=list)
     unknown_visa_policy: UnknownVisaPolicy = UnknownVisaPolicy.NEEDS_REVIEW
     respect_remote_scope: bool = True
+    candidate_summary: str | None = Field(default=None, max_length=12000)
 
 
 class FilterProfileResponse(FilterProfilePayload):
@@ -94,6 +95,31 @@ class FilterPreviewResponse(BaseModel):
 class ReevaluateResponse(BaseModel):
     enqueued: bool
     message: str
+
+
+class AIStatusResponse(BaseModel):
+    enabled: bool
+    agent_name: str
+    model_id: str | None = None
+    batch_size: int
+    pending_jobs: int
+    batches_used_today: int
+    daily_batch_limit: int
+
+
+class JobAIEvaluationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    agent_name: str
+    model_id: str
+    prompt_version: int
+    stage1_decision: FilterDecision
+    decision: FilterDecision
+    match_percentage: int
+    reason: str
+    strengths: list[str]
+    concerns: list[str]
+    evaluated_at: datetime
 
 
 class RuleResultResponse(BaseModel):

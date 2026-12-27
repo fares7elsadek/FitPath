@@ -132,7 +132,15 @@ class JobService:
 
         await self.filter_repo.delete_override(job_id)
         evaluation = await self.filter_repo.get_evaluation(job_id)
-        restored = evaluation.decision if evaluation is not None else FilterDecision.PENDING
+        ai_eval = await self.filter_repo.get_ai_evaluation(job_id)
+        if evaluation is None:
+            restored = FilterDecision.PENDING
+        elif evaluation.decision == FilterDecision.REJECTED:
+            restored = FilterDecision.REJECTED
+        elif ai_eval is not None and ai_eval.profile_version == evaluation.profile_version:
+            restored = ai_eval.decision
+        else:
+            restored = evaluation.decision
         await self.job_repo.update_job_filter_decision(job_id, restored)
         await self.uow.commit()
 

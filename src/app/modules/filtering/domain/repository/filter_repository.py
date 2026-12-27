@@ -1,8 +1,11 @@
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
 from app.modules.filtering.domain.entities.filter_entity import (
+    AIEvaluationBatchLog,
     FilterProfile,
+    JobAIEvaluation,
     JobDecisionOverride,
     JobFilterEvaluation,
 )
@@ -21,6 +24,10 @@ class FilterRepository(Protocol):
 
     async def get_evaluation(self, job_id: UUID) -> JobFilterEvaluation | None: ...
 
+    async def get_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobFilterEvaluation]: ...
+
     async def get_override(self, job_id: UUID) -> JobDecisionOverride | None: ...
 
     async def get_overrides_for_jobs(
@@ -32,3 +39,15 @@ class FilterRepository(Protocol):
     ) -> JobDecisionOverride: ...
 
     async def delete_override(self, job_id: UUID) -> bool: ...
+
+    async def upsert_ai_evaluations(self, evaluations: list[JobAIEvaluation]) -> None: ...
+
+    async def get_ai_evaluation(self, job_id: UUID) -> JobAIEvaluation | None: ...
+
+    async def get_ai_evaluations_for_jobs(
+        self, job_ids: list[UUID]
+    ) -> dict[UUID, JobAIEvaluation]: ...
+
+    async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None: ...
+
+    async def count_ai_batches_since(self, since: datetime) -> int: ...

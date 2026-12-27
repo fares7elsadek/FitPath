@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   ExternalLink,
   GitBranch,
@@ -8,6 +9,7 @@ import {
   MinusCircle,
   RotateCcw,
   Send,
+  Sparkles,
   ThumbsDown,
   ThumbsUp,
   XCircle,
@@ -39,7 +41,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DecisionBadge } from "@/features/jobs/JobsPage";
+import { DecisionBadge, MatchScorePill } from "@/features/jobs/JobsPage";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -190,7 +192,19 @@ export function JobDetailPage() {
             <DecisionBadge
               decision={job.filter_decision}
               hasOverride={Boolean(job.override_decision)}
+              aiEvaluation={job.ai_evaluation}
             />
+            {job.ai_evaluation &&
+            !(
+              job.filter_decision === "rejected" &&
+              !job.override_decision &&
+              job.ai_evaluation.decision === "rejected"
+            ) ? (
+              <MatchScorePill
+                percentage={job.ai_evaluation.match_percentage}
+                agentName={job.ai_evaluation.agent_name}
+              />
+            ) : null}
             {job.status === "closed" ? <Badge variant="muted">Closed</Badge> : null}
           </>
         }
@@ -265,9 +279,116 @@ export function JobDetailPage() {
         </div>
       ) : null}
 
-      {/* Main grid: Rule breakdown & Description (left) + Overrides, Facts & Postings (right) */}
+      {/* Main grid: Fitpathy AI, Rule breakdown & Description (left) + Overrides, Facts & Postings (right) */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2 min-w-0">
+          {/* Fitpathy AI Evaluation */}
+          {job.ai_evaluation ? (
+            <Card className="border-primary/30 bg-primary/[0.02]">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    {job.ai_evaluation.agent_name} AI Evaluation
+                  </CardTitle>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        job.ai_evaluation.decision === "approved_by_fitpathy"
+                          ? "fitpathy"
+                          : "danger"
+                      }
+                    >
+                      {job.ai_evaluation.decision === "approved_by_fitpathy"
+                        ? `Approved by ${job.ai_evaluation.agent_name}`
+                        : `Rejected by ${job.ai_evaluation.agent_name}`}
+                    </Badge>
+                    <span className="font-display text-lg font-bold tabular-nums text-foreground">
+                      {job.ai_evaluation.match_percentage}%
+                    </span>
+                  </div>
+                </div>
+                <CardDescription>
+                  Second-stage AI verification against your filter profile and candidate background.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div
+                  className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                  role="progressbar"
+                  aria-valuenow={job.ai_evaluation.match_percentage}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Fitpathy match percentage"
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all",
+                      job.ai_evaluation.match_percentage >= 80
+                        ? "bg-status-success"
+                        : job.ai_evaluation.match_percentage >= 60
+                          ? "bg-primary"
+                          : "bg-status-danger",
+                    )}
+                    style={{ width: `${job.ai_evaluation.match_percentage}%` }}
+                  />
+                </div>
+
+                <p className="text-sm leading-relaxed text-foreground/95 break-words">
+                  {job.ai_evaluation.reason}
+                </p>
+
+                {job.ai_evaluation.strengths.length > 0 ||
+                job.ai_evaluation.concerns.length > 0 ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {job.ai_evaluation.strengths.length > 0 ? (
+                      <div className="rounded-lg border border-status-success-border/60 bg-status-success-bg/30 p-3 space-y-1.5">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-status-success">
+                          Strengths
+                        </p>
+                        <ul className="space-y-1 text-xs text-foreground/90">
+                          {job.ai_evaluation.strengths.map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5 break-words">
+                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-success" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {job.ai_evaluation.concerns.length > 0 ? (
+                      <div className="rounded-lg border border-status-warning-border/60 bg-status-warning-bg/30 p-3 space-y-1.5">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-status-warning">
+                          Concerns &amp; Gaps
+                        </p>
+                        <ul className="space-y-1 text-xs text-foreground/90">
+                          {job.ai_evaluation.concerns.map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5 break-words">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-warning" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <p className="text-[11px] text-muted-foreground">
+                  Model: <span className="font-mono">{job.ai_evaluation.model_id}</span> · Evaluated{" "}
+                  <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
+                    {formatRelativeTime(job.ai_evaluation.evaluated_at)}
+                  </span>{" "}
+                  · Stage-1 was{" "}
+                  <span className="font-medium text-foreground">
+                    {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
+                  </span>
+                </p>
+              </CardContent>
+            </Card>
+          ) : null}
+
           {/* Rule-by-rule evaluation */}
           <Card>
             <CardHeader>
@@ -344,7 +465,8 @@ export function JobDetailPage() {
             <CardHeader>
               <CardTitle>Manual Override</CardTitle>
               <CardDescription>
-                Overrides always win over automated rules and persist across re-evaluations.
+                Overrides always win over deterministic rules and Fitpathy AI, and persist across
+                re-evaluations.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

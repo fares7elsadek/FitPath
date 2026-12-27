@@ -6,6 +6,7 @@ import {
   Search,
   Send,
   SlidersHorizontal,
+  Sparkles,
   ThumbsDown,
   Trash2,
   X,
@@ -15,6 +16,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { useStartApplicationFromJobMutation } from "@/api/queries/applications";
+import { useAIStatusQuery, useTriggerAIEvaluateMutation } from "@/api/queries/filters";
 import {
   useBulkSetJobOverrideMutation,
   useDeleteJobOverrideMutation,
@@ -23,7 +25,7 @@ import {
   useJobStatsQuery,
   useSetJobOverrideMutation,
 } from "@/api/queries/jobs";
-import type { FilterDecision, JobStatus, JobSummary } from "@/api/types";
+import type { FilterDecision, JobAIEvaluation, JobStatus, JobSummary } from "@/api/types";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -50,9 +52,10 @@ import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { useIsCompactViewport } from "@/lib/use-media-query";
 
-type DecisionTab = "relevant" | "needs_review" | "rejected" | "all";
+type DecisionTab = "approved_by_fitpathy" | "relevant" | "needs_review" | "rejected" | "all";
 
 const DECISION_TABS: Array<{ id: DecisionTab; label: string }> = [
+  { id: "approved_by_fitpathy", label: "Approved by Fitpathy" },
   { id: "relevant", label: "Relevant" },
   { id: "needs_review", label: "Needs Review" },
   { id: "rejected", label: "Rejected" },
@@ -61,6 +64,7 @@ const DECISION_TABS: Array<{ id: DecisionTab; label: string }> = [
 
 const REJECTION_RULE_OPTIONS = [
   { value: "", label: "All rejection reasons" },
+  { value: "fitpathy", label: "Rejected by Fitpathy AI" },
   { value: "role_relevance", label: "Role relevance" },
   { value: "seniority", label: "Seniority" },
   { value: "employment_type", label: "Employment type" },
@@ -70,20 +74,71 @@ const REJECTION_RULE_OPTIONS = [
   { value: "spoken_language", label: "Spoken language" },
 ];
 
+export function MatchScorePill({
+  percentage,
+  agentName = "Fitpathy",
+}: {
+  percentage: number;
+  agentName?: string;
+}) {
+  const variant =
+    percentage >= 80
+      ? "success"
+      : percentage >= 65
+        ? "fitpathy"
+        : percentage >= 50
+          ? "warning"
+          : "muted";
+  return (
+    <Badge
+      variant={variant}
+      className="tabular-nums text-[11px]"
+      aria-label={`${agentName} match score ${percentage}%`}
+    >
+      {percentage}% match
+    </Badge>
+  );
+}
+
 export function DecisionBadge({
   decision,
   hasOverride,
+  aiEvaluation,
 }: {
   decision: FilterDecision;
   hasOverride?: boolean;
+  aiEvaluation?: JobAIEvaluation | null;
 }) {
-  const styles: Record<FilterDecision, "success" | "warning" | "danger" | "muted"> = {
+  if (decision === "approved_by_fitpathy") {
+    const agent = aiEvaluation?.agent_name || "Fitpathy";
+    return (
+      <Badge variant="fitpathy">
+        <Sparkles className="h-3 w-3" />
+        Approved by {agent}
+        {hasOverride ? " (Manual)" : ""}
+      </Badge>
+    );
+  }
+
+  if (decision === "rejected" && !hasOverride && aiEvaluation?.decision === "rejected") {
+    const agent = aiEvaluation.agent_name || "Fitpathy";
+    return (
+      <Badge variant="danger">
+        <Sparkles className="h-3 w-3" />
+        Rejected by {agent} · {aiEvaluation.match_percentage}%
+      </Badge>
+    );
+  }
+
+  const styles: Record<FilterDecision, "fitpathy" | "success" | "warning" | "danger" | "muted"> = {
+    approved_by_fitpathy: "fitpathy",
     relevant: "success",
     needs_review: "warning",
     rejected: "danger",
     pending: "muted",
   };
   const labels: Record<FilterDecision, string> = {
+    approved_by_fitpathy: "Approved by Fitpathy",
     relevant: "Relevant",
     needs_review: "Needs Review",
     rejected: "Rejected",
@@ -113,6 +168,9 @@ function formatLocationSummary(job: JobSummary): string {
 }
 
 function getSignalHint(job: JobSummary): string | null {
+  if (job.ai_evaluation?.reason && !job.has_override) {
+    return job.ai_evaluation.reason;
+  }
   const rejectRules = job.rule_results.filter((r) => r.outcome === "reject");
   if (rejectRules.length > 0) {
     return rejectRules.map((r) => r.rule.replace(/_/g, " ")).join(", ");
@@ -135,7 +193,8 @@ export function JobsPage() {
   const statusParam = (searchParams.get("status") as JobStatus) || "open";
   const workModeParam = searchParams.get("work_mode") || "";
   const rejectedByParam = searchParams.get("rejected_by") || "";
-  const sortParam = (searchParams.get("sort") as "newest" | "company" | "title") || "newest";
+  const sortParam =
+    (searchParams.get("sort") as "newest" | "match" | "company" | "title") || "newest";
   const urlQuery = searchParams.get("q") || "";
 
   const [searchInput, setSearchInput] = useState(urlQuery);
@@ -169,6 +228,8 @@ export function JobsPage() {
   }, [searchInput, urlQuery, searchParams, setSearchParams]);
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
+  const aiStatusQuery = useAIStatusQuery({ refetchInterval: 60_000 });
+  const triggerAI = useTriggerAIEvaluateMutation();
   const startApplication = useStartApplicationFromJobMutation();
   const setOverride = useSetJobOverrideMutation();
   const deleteOverride = useDeleteJobOverrideMutation();
@@ -313,9 +374,19 @@ export function JobsPage() {
   }
 
   const stats = statsQuery.data;
+  const aiStatus = aiStatusQuery.data;
   const hasActiveFilters = Boolean(
     urlQuery || workModeParam || statusParam !== "open" || rejectedByParam || sortParam !== "newest",
   );
+
+  async function handleRunFitpathy() {
+    try {
+      const res = await triggerAI.mutateAsync();
+      toast.success(res.message);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
 
   const tabItems = DECISION_TABS.map((item) => ({
     id: item.id,
@@ -334,6 +405,23 @@ export function JobsPage() {
         description="Deduplicated canonical job postings filtered against your personal criteria. Jobs you apply to move automatically to Application Tracker."
         actions={
           <>
+            {aiStatus?.enabled ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={triggerAI.isPending || aiStatus.pending_jobs === 0}
+                onClick={() => void handleRunFitpathy()}
+                title={`Evaluate pending Needs Review & Relevant jobs with ${aiStatus.agent_name} (${aiStatus.batches_used_today}/${aiStatus.daily_batch_limit} batches today)`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                {triggerAI.isPending
+                  ? `Running ${aiStatus.agent_name}…`
+                  : aiStatus.pending_jobs > 0
+                    ? `Run ${aiStatus.agent_name} (${aiStatus.pending_jobs})`
+                    : `${aiStatus.agent_name} up to date`}
+              </Button>
+            ) : null}
             {tab === "rejected" ? (
               <Button
                 type="button"
@@ -433,6 +521,7 @@ export function JobsPage() {
             wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
           >
             <option value="newest">Newest first</option>
+            <option value="match">Highest Fitpathy match</option>
             <option value="company">Company A–Z</option>
             <option value="title">Title A–Z</option>
           </Select>
@@ -584,7 +673,19 @@ export function JobsPage() {
                         <DecisionBadge
                           decision={job.filter_decision}
                           hasOverride={job.has_override}
+                          aiEvaluation={job.ai_evaluation}
                         />
+                        {job.ai_evaluation &&
+                        !(
+                          job.filter_decision === "rejected" &&
+                          !job.has_override &&
+                          job.ai_evaluation.decision === "rejected"
+                        ) ? (
+                          <MatchScorePill
+                            percentage={job.ai_evaluation.match_percentage}
+                            agentName={job.ai_evaluation.agent_name}
+                          />
+                        ) : null}
                         {job.work_mode ? (
                           <Badge variant="outline" className="capitalize">
                             {job.work_mode}
@@ -775,10 +876,24 @@ export function JobsPage() {
                         </TableCell>
                         <TableCell className="min-w-0">
                           <div className="space-y-1">
-                            <DecisionBadge
-                              decision={job.filter_decision}
-                              hasOverride={job.has_override}
-                            />
+                            <div className="flex flex-wrap items-center gap-1">
+                              <DecisionBadge
+                                decision={job.filter_decision}
+                                hasOverride={job.has_override}
+                                aiEvaluation={job.ai_evaluation}
+                              />
+                              {job.ai_evaluation &&
+                              !(
+                                job.filter_decision === "rejected" &&
+                                !job.has_override &&
+                                job.ai_evaluation.decision === "rejected"
+                              ) ? (
+                                <MatchScorePill
+                                  percentage={job.ai_evaluation.match_percentage}
+                                  agentName={job.ai_evaluation.agent_name}
+                                />
+                              ) : null}
+                            </div>
                             {signalHint ? (
                               <p
                                 className="truncate text-xs text-muted-foreground"

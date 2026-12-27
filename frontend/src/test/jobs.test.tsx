@@ -419,4 +419,165 @@ describe("Jobs & Filters flows", () => {
       expect(screen.queryByText("Account Executive")).not.toBeInTheDocument();
     });
   });
+
+  it("displays Fitpathy approved tab, match percentage, rejected-by-Fitpathy flag, and AI card on detail", async () => {
+    const user = userEvent.setup();
+    const FITPATHY_JOB_ID = "99999999-9999-9999-9999-999999999999";
+
+    server.use(
+      http.get("/api/v1/filters/ai-status", () =>
+        HttpResponse.json({
+          enabled: true,
+          agent_name: "Fitpathy",
+          model_id: "gemini-2.5-flash-lite",
+          batch_size: 10,
+          pending_jobs: 3,
+          batches_used_today: 2,
+          daily_batch_limit: 400,
+        }),
+      ),
+      http.get("/api/v1/jobs/stats", () =>
+        HttpResponse.json({
+          total_open: 2,
+          total_closed: 0,
+          by_decision: {
+            approved_by_fitpathy: 1,
+            relevant: 0,
+            needs_review: 0,
+            rejected: 1,
+            pending: 0,
+          },
+          top_rejection_rules: [],
+          new_today: 2,
+          new_last_7_days: 2,
+        }),
+      ),
+      http.get("/api/v1/jobs", ({ request }) => {
+        const decision = new URL(request.url).searchParams.get("decision");
+        if (decision === "approved_by_fitpathy") {
+          return HttpResponse.json({
+            items: [
+              {
+                id: FITPATHY_JOB_ID,
+                company_id: null,
+                company_name: "Stripe",
+                company_logo_url: null,
+                title: "Backend Python Engineer",
+                seniority: null,
+                work_mode: "remote",
+                employment_type: "full_time",
+                location_keys: ["remote:EU"],
+                countries: ["DE"],
+                locations_raw: [{ raw: "Remote (EU)" }],
+                status: "open",
+                posting_count: 1,
+                is_repost: false,
+                filter_decision: "approved_by_fitpathy",
+                has_override: false,
+                override_decision: null,
+                override_note: null,
+                ai_evaluation: {
+                  agent_name: "Fitpathy",
+                  model_id: "gemini-2.5-flash-lite",
+                  prompt_version: 1,
+                  stage1_decision: "needs_review",
+                  decision: "approved_by_fitpathy",
+                  match_percentage: 91,
+                  reason: "Strong Python/FastAPI match with EU remote support.",
+                  strengths: ["Python", "FastAPI"],
+                  concerns: [],
+                  evaluated_at: "2026-12-27T12:00:00Z",
+                },
+                apply_url: "https://stripe.com/jobs/1",
+                posting_url: "https://stripe.com/jobs/1",
+                salary_min: null,
+                salary_max: null,
+                salary_currency: null,
+                salary_interval: null,
+                rule_results: [],
+                extracted_facts: {},
+                first_seen_at: "2026-12-27T10:00:00Z",
+                last_seen_at: "2026-12-27T10:00:00Z",
+              },
+            ],
+            total: 1,
+            page: 1,
+            size: 20,
+            pages: 1,
+          });
+        }
+        return HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 });
+      }),
+      http.get(`/api/v1/jobs/${FITPATHY_JOB_ID}`, () =>
+        HttpResponse.json({
+          id: FITPATHY_JOB_ID,
+          company_id: null,
+          company_name: "Stripe",
+          company_logo_url: null,
+          company_website_domain: "stripe.com",
+          primary_posting_id: null,
+          title: "Backend Python Engineer",
+          title_normalized: "backend python engineer",
+          seniority: null,
+          work_mode: "remote",
+          employment_type: "full_time",
+          department: "Engineering",
+          location_keys: ["remote:EU"],
+          countries: ["DE"],
+          locations_raw: [{ raw: "Remote (EU)" }],
+          status: "open",
+          posting_count: 1,
+          is_repost: false,
+          filter_decision: "approved_by_fitpathy",
+          evaluation_decision: "needs_review",
+          override_decision: null,
+          override_note: null,
+          ai_evaluation: {
+            agent_name: "Fitpathy",
+            model_id: "gemini-2.5-flash-lite",
+            prompt_version: 1,
+            stage1_decision: "needs_review",
+            decision: "approved_by_fitpathy",
+            match_percentage: 91,
+            reason: "Strong Python/FastAPI match with EU remote support.",
+            strengths: ["Python", "FastAPI"],
+            concerns: [],
+            evaluated_at: "2026-12-27T12:00:00Z",
+          },
+          description_html: null,
+          description_text: "Build Python APIs.",
+          apply_url: "https://stripe.com/jobs/1",
+          posting_url: "https://stripe.com/jobs/1",
+          salary_min: null,
+          salary_max: null,
+          salary_currency: null,
+          salary_interval: null,
+          published_at: null,
+          first_seen_at: "2026-12-27T10:00:00Z",
+          last_seen_at: "2026-12-27T10:00:00Z",
+          closed_at: null,
+          evaluated_at: "2026-12-27T11:00:00Z",
+          profile_version: 1,
+          rules_version: 2,
+          rule_results: [],
+          extracted_facts: {},
+          postings: [],
+        }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, {
+      initialEntries: ["/jobs?decision=approved_by_fitpathy"],
+    });
+
+    expect(await screen.findByText("Backend Python Engineer")).toBeInTheDocument();
+    expect(screen.getByText("91% match")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Run Fitpathy \(3\)/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Backend Python Engineer" }));
+    expect(await screen.findByText("Fitpathy AI Evaluation")).toBeInTheDocument();
+    expect(
+      screen.getByText("Strong Python/FastAPI match with EU remote support."),
+    ).toBeInTheDocument();
+  });
 });
