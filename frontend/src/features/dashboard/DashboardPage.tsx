@@ -134,6 +134,7 @@ export function DashboardPage() {
   const isAnyFetching =
     sourcesQuery.isFetching || jobStatsQuery.isFetching || appBoardQuery.isFetching;
 
+  const fitpathyCount = jobStatsQuery.data?.by_decision.approved_by_fitpathy ?? 0;
   const relevantCount = jobStatsQuery.data?.by_decision.relevant ?? 0;
   const reviewCount = jobStatsQuery.data?.by_decision.needs_review ?? 0;
   const newToday = jobStatsQuery.data?.new_today ?? 0;
@@ -184,11 +185,15 @@ export function DashboardPage() {
       <section aria-label="Job search highlights" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           label="Relevant Jobs"
-          value={jobStatsQuery.isLoading ? null : relevantCount}
-          hint={`${newToday} discovered in 24h`}
+          value={jobStatsQuery.isLoading ? null : fitpathyCount + relevantCount}
+          hint={
+            fitpathyCount > 0
+              ? `${fitpathyCount} approved by Fitpathy`
+              : `${newToday} discovered in 24h`
+          }
           icon={<Briefcase className="h-4 w-4" />}
           tone="primary"
-          to="/jobs?decision=relevant"
+          to={fitpathyCount > 0 ? "/jobs?decision=approved_by_fitpathy" : "/jobs?decision=relevant"}
         />
         <StatCard
           label="Needs Review"
@@ -314,7 +319,16 @@ export function DashboardPage() {
             {jobStatsQuery.isLoading ? (
               <Skeleton className="h-20 w-full" />
             ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <Link
+                  to="/jobs?decision=approved_by_fitpathy"
+                  className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-center transition-colors hover:border-primary/60 hover:bg-primary/10"
+                >
+                  <p className="font-display text-xl font-bold tabular-nums text-primary">
+                    {fitpathyCount}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Fitpathy</p>
+                </Link>
                 <Link
                   to="/jobs?decision=relevant"
                   className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
@@ -342,7 +356,7 @@ export function DashboardPage() {
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Rejected</p>
                 </Link>
-                <div className="rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center">
+                <div className="col-span-2 rounded-lg border border-border/80 bg-surface-subtle/50 p-3 text-center sm:col-span-1">
                   <p className="font-display text-xl font-bold tabular-nums text-foreground">
                     {newToday}
                   </p>

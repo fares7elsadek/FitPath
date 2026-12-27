@@ -18,6 +18,8 @@ const badgeStyles = cva(
           "border-status-warning-border bg-status-warning-bg text-status-warning",
         danger:
           "border-status-danger-border bg-status-danger-bg text-status-danger",
+        fitpathy:
+          "border-primary/35 bg-primary/10 text-primary",
         muted: "border-border/80 bg-muted text-muted-foreground",
       },
     },

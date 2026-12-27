@@ -13,7 +13,9 @@ from app.modules.applications.infrastructure.models.application_model import (
     ApplicationModel,
 )
 from app.modules.companies.infrastructure.models.company_model import CompanyModel
+from app.modules.filtering.domain.entities.filter_entity import JobAIEvaluation
 from app.modules.filtering.infrastructure.models.filter_model import (
+    JobAIEvaluationModel,
     JobDecisionOverrideModel,
     JobFilterEvaluationModel,
 )
@@ -45,6 +47,27 @@ from app.shared.domain.pagination import Page, PageParams
 class SqlAlchemyJobRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    @staticmethod
+    def _to_ai_evaluation(m: JobAIEvaluationModel | None) -> JobAIEvaluation | None:
+        if m is None:
+            return None
+        return JobAIEvaluation(
+            job_id=m.job_id,
+            user_id=m.user_id,
+            agent_name=m.agent_name,
+            model_id=m.model_id,
+            prompt_version=m.prompt_version,
+            stage1_decision=FilterDecision(m.stage1_decision),
+            decision=FilterDecision(m.decision),
+            match_percentage=m.match_percentage,
+            reason=m.reason,
+            strengths=list(m.strengths or []),
+            concerns=list(m.concerns or []),
+            profile_version=m.profile_version,
+            content_hash=m.content_hash,
+            evaluated_at=m.evaluated_at,
+        )
 
     @staticmethod
     def _to_job_entity(m: JobModel) -> Job:
@@ -710,6 +733,7 @@ class SqlAlchemyJobRepository:
                 JobFilterEvaluationModel.extracted_facts.label("extracted_facts"),
                 JobDecisionOverrideModel.decision.label("override_decision"),
                 JobDecisionOverrideModel.note.label("override_note"),
+                JobAIEvaluationModel,
                 ApplicationModel.id.label("application_id"),
                 ApplicationModel.status.label("application_status"),
             )
@@ -717,6 +741,7 @@ class SqlAlchemyJobRepository:
             .outerjoin(JobPostingModel, JobModel.primary_posting_id == JobPostingModel.id)
             .outerjoin(JobFilterEvaluationModel, JobModel.id == JobFilterEvaluationModel.job_id)
             .outerjoin(JobDecisionOverrideModel, JobModel.id == JobDecisionOverrideModel.job_id)
+            .outerjoin(JobAIEvaluationModel, JobModel.id == JobAIEvaluationModel.job_id)
             .outerjoin(ApplicationModel, JobModel.id == ApplicationModel.job_id)
         )
 
@@ -746,18 +771,26 @@ class SqlAlchemyJobRepository:
                 )
             )
         if filters.rejected_by:
-            conds.append(
-                JobFilterEvaluationModel.rule_results.contains(
-                    [{"rule": filters.rejected_by, "outcome": "reject"}]
+            if filters.rejected_by.strip().lower() == "fitpathy":
+                conds.append(JobAIEvaluationModel.decision == FilterDecision.REJECTED.value)
+            else:
+                conds.append(
+                    JobFilterEvaluationModel.rule_results.contains(
+                        [{"rule": filters.rejected_by, "outcome": "reject"}]
+                    )
                 )
-            )
         if filters.first_seen_after is not None:
             conds.append(JobModel.first_seen_at >= filters.first_seen_after)
 
         should_exclude_applied = (
             filters.exclude_applied
             if filters.exclude_applied is not None
-            else filters.decision in {FilterDecision.RELEVANT, FilterDecision.NEEDS_REVIEW}
+            else filters.decision
+            in {
+                FilterDecision.APPROVED_BY_FITPATHY,
+                FilterDecision.RELEVANT,
+                FilterDecision.NEEDS_REVIEW,
+            }
         )
         if should_exclude_applied:
             conds.append(ApplicationModel.id.is_(None))
@@ -768,8 +801,14 @@ class SqlAlchemyJobRepository:
         count_stmt = select(func.count()).select_from(base.subquery())
         total = int((await self.session.execute(count_stmt)).scalar_one())
 
-        if filters.sort == "company":
+        if filters.sort == "match":
             order_cols: tuple[Any, ...] = (
+                JobAIEvaluationModel.match_percentage.desc().nulls_last(),
+                JobModel.first_seen_at.desc(),
+                JobModel.id.desc(),
+            )
+        elif filters.sort == "company":
+            order_cols = (
                 CompanyModel.name.asc().nulls_last(),
                 JobModel.first_seen_at.desc(),
             )
@@ -803,6 +842,7 @@ class SqlAlchemyJobRepository:
                     FilterDecision(row.override_decision) if row.override_decision else None
                 ),
                 override_note=row.override_note,
+                ai_evaluation=self._to_ai_evaluation(row.JobAIEvaluationModel),
                 application_id=row.application_id,
                 application_status=row.application_status,
             )
@@ -852,6 +892,7 @@ class SqlAlchemyJobRepository:
 
         eval_model = await self.session.get(JobFilterEvaluationModel, job_id)
         override_model = await self.session.get(JobDecisionOverrideModel, job_id)
+        ai_eval_model = await self.session.get(JobAIEvaluationModel, job_id)
         app_row = (
             await self.session.execute(
                 select(ApplicationModel.id, ApplicationModel.status)
@@ -879,6 +920,7 @@ class SqlAlchemyJobRepository:
                 FilterDecision(override_model.decision) if override_model else None
             ),
             override_note=override_model.note if override_model else None,
+            ai_evaluation=self._to_ai_evaluation(ai_eval_model),
             application_id=app_row[0] if app_row else None,
             application_status=app_row[1] if app_row else None,
         )
@@ -902,7 +944,11 @@ class SqlAlchemyJobRepository:
                     or_(
                         ApplicationModel.id.is_(None),
                         JobModel.filter_decision.not_in(
-                            [FilterDecision.RELEVANT.value, FilterDecision.NEEDS_REVIEW.value]
+                            [
+                                FilterDecision.APPROVED_BY_FITPATHY.value,
+                                FilterDecision.RELEVANT.value,
+                                FilterDecision.NEEDS_REVIEW.value,
+                            ]
                         ),
                     ),
                 )
@@ -910,6 +956,7 @@ class SqlAlchemyJobRepository:
             )
         ).all()
         by_decision = {
+            FilterDecision.APPROVED_BY_FITPATHY.value: 0,
             FilterDecision.RELEVANT.value: 0,
             FilterDecision.NEEDS_REVIEW.value: 0,
             FilterDecision.REJECTED.value: 0,
@@ -1040,6 +1087,83 @@ class SqlAlchemyJobRepository:
             .limit(limit)
         )
         return list((await self.session.execute(stmt)).scalars().all())
+
+    def _ai_pending_base_stmt(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+    ) -> Any:
+        return (
+            select(JobModel.id)
+            .join(JobPostingModel, JobModel.primary_posting_id == JobPostingModel.id)
+            .join(
+                JobFilterEvaluationModel,
+                (JobModel.id == JobFilterEvaluationModel.job_id)
+                & (JobFilterEvaluationModel.user_id == user_id),
+            )
+            .outerjoin(JobDecisionOverrideModel, JobModel.id == JobDecisionOverrideModel.job_id)
+            .outerjoin(
+                JobAIEvaluationModel,
+                (JobModel.id == JobAIEvaluationModel.job_id)
+                & (JobAIEvaluationModel.user_id == user_id),
+            )
+            .where(
+                JobModel.status == JobStatus.OPEN.value,
+                JobFilterEvaluationModel.decision.in_(
+                    [FilterDecision.NEEDS_REVIEW.value, FilterDecision.RELEVANT.value]
+                ),
+                JobDecisionOverrideModel.job_id.is_(None),
+                or_(
+                    JobAIEvaluationModel.job_id.is_(None),
+                    JobAIEvaluationModel.profile_version != profile_version,
+                    JobAIEvaluationModel.prompt_version != prompt_version,
+                    JobAIEvaluationModel.content_hash != JobPostingModel.content_hash,
+                ),
+            )
+        )
+
+    async def list_ai_pending_open_job_ids(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+        limit: int = 50,
+    ) -> list[UUID]:
+        # Prioritize needs_review jobs first so ambiguous roles are resolved quickly
+        priority = case(
+            (JobFilterEvaluationModel.decision == FilterDecision.NEEDS_REVIEW.value, 0),
+            else_=1,
+        )
+        stmt = (
+            self._ai_pending_base_stmt(
+                user_id=user_id,
+                profile_version=profile_version,
+                prompt_version=prompt_version,
+            )
+            .order_by(priority.asc(), JobModel.first_seen_at.desc(), JobModel.id.desc())
+            .limit(limit)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def count_ai_pending_open_jobs(
+        self,
+        *,
+        user_id: UUID,
+        profile_version: int,
+        prompt_version: int,
+    ) -> int:
+        base = self._ai_pending_base_stmt(
+            user_id=user_id,
+            profile_version=profile_version,
+            prompt_version=prompt_version,
+        )
+        count = (
+            await self.session.execute(select(func.count()).select_from(base.subquery()))
+        ).scalar_one()
+        return int(count)
 
     async def unmerge_posting(
         self, job_id: UUID, posting_id: UUID, now: datetime

@@ -24,7 +24,7 @@ export interface JobListFilters {
   country?: string;
   q?: string;
   rejected_by?: string;
-  sort?: "newest" | "company" | "title";
+  sort?: "newest" | "match" | "company" | "title";
 }
 
 export const jobKeys = {

@@ -4,9 +4,11 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import {
+  useAIStatusQuery,
   useFilterOptionsQuery,
   useFilterProfileQuery,
   usePreviewFilterProfileMutation,
+  useTriggerAIEvaluateMutation,
   useTriggerReevaluateMutation,
   useUpdateFilterProfileMutation,
 } from "@/api/queries/filters";
@@ -27,6 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { toUiError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
@@ -63,9 +66,11 @@ function toggleItem(list: string[], value: string): string[] {
 export function FilterSettingsPage() {
   const profileQuery = useFilterProfileQuery();
   const optionsQuery = useFilterOptionsQuery();
+  const aiStatusQuery = useAIStatusQuery();
   const updateProfile = useUpdateFilterProfileMutation();
   const previewMutation = usePreviewFilterProfileMutation();
   const reevaluateMutation = useTriggerReevaluateMutation();
+  const triggerAIMutation = useTriggerAIEvaluateMutation();
 
   const [draft, setDraft] = useState<FilterProfilePayload | null>(null);
   const [includeKwText, setIncludeKwText] = useState("");
@@ -90,6 +95,7 @@ export function FilterSettingsPage() {
         excluded_employment_types: p.excluded_employment_types ?? [],
         unknown_visa_policy: p.unknown_visa_policy ?? "needs_review",
         respect_remote_scope: p.respect_remote_scope ?? true,
+        candidate_summary: p.candidate_summary ?? "",
       });
       setIncludeKwText((p.include_title_keywords ?? []).join(", "));
       setExcludeKwText((p.exclude_title_keywords ?? []).join(", "));
@@ -100,6 +106,7 @@ export function FilterSettingsPage() {
     const base = draft!;
     return {
       ...base,
+      candidate_summary: base.candidate_summary?.trim() ? base.candidate_summary.trim() : null,
       include_title_keywords: includeKwText
         .split(",")
         .map((s) => s.trim())
@@ -136,6 +143,15 @@ export function FilterSettingsPage() {
   async function handleReevaluateNow() {
     try {
       const res = await reevaluateMutation.mutateAsync();
+      toast.success(res.message);
+    } catch (err) {
+      toast.error(toUiError(err).message);
+    }
+  }
+
+  async function handleRunFitpathyNow() {
+    try {
+      const res = await triggerAIMutation.mutateAsync();
       toast.success(res.message);
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -625,6 +641,84 @@ export function FilterSettingsPage() {
                     />
                   ))}
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Fitpathy AI Candidate Bio / Mini CV Context */}
+          <Card className="border-primary/25">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
+                <CardTitle className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  Fitpathy AI — Candidate Background &amp; Mini CV
+                </CardTitle>
+                <CardDescription>
+                  Add extra context about your experience, projects, domain strengths, or dealbreakers.
+                  Fitpathy combines this with your filter rules and your saved Base CV YAML (from{" "}
+                  <Link
+                    to="/applications/settings"
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Application Settings
+                  </Link>
+                  ) to evaluate <code className="font-mono text-xs">needs_review</code> and{" "}
+                  <code className="font-mono text-xs">relevant</code> jobs in quota-safe batches.
+                </CardDescription>
+              </div>
+              {aiStatusQuery.data?.enabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  disabled={
+                    triggerAIMutation.isPending || aiStatusQuery.data.pending_jobs === 0
+                  }
+                  onClick={() => void handleRunFitpathyNow()}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  {triggerAIMutation.isPending
+                    ? "Running…"
+                    : `Run ${aiStatusQuery.data.agent_name} (${aiStatusQuery.data.pending_jobs})`}
+                </Button>
+              ) : null}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {aiStatusQuery.data ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant={aiStatusQuery.data.enabled ? "fitpathy" : "muted"}>
+                    {aiStatusQuery.data.enabled
+                      ? `${aiStatusQuery.data.agent_name} active`
+                      : `${aiStatusQuery.data.agent_name} not configured`}
+                  </Badge>
+                  {aiStatusQuery.data.model_id ? (
+                    <span className="font-mono">{aiStatusQuery.data.model_id}</span>
+                  ) : null}
+                  <span>· Batch size: {aiStatusQuery.data.batch_size}</span>
+                  <span className="tabular-nums">
+                    · Quota used today: {aiStatusQuery.data.batches_used_today}/
+                    {aiStatusQuery.data.daily_batch_limit} batches
+                  </span>
+                </div>
+              ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="candidate-summary">Mini CV / Career Summary for Fitpathy</Label>
+                <Textarea
+                  id="candidate-summary"
+                  rows={6}
+                  value={draft.candidate_summary ?? ""}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      candidate_summary: e.target.value,
+                    })
+                  }
+                  placeholder={
+                    "e.g. Junior-to-mid Backend Engineer (1.5 YoE) specializing in Python, FastAPI, PostgreSQL, Docker, and event-driven microservices. Built production ATS scraping and REST APIs. Open to EU/UK/GCC relocation or remote roles. Not interested in PHP/WordPress or pure frontend."
+                  }
+                  className="text-sm leading-relaxed"
+                />
               </div>
             </CardContent>
           </Card>

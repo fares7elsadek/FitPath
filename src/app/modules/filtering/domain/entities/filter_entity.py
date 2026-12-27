@@ -81,6 +81,7 @@ class FilterProfile:
     )
     unknown_visa_policy: UnknownVisaPolicy = UnknownVisaPolicy.NEEDS_REVIEW
     respect_remote_scope: bool = True
+    candidate_summary: str | None = None
     version: int = 1
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -106,3 +107,35 @@ class JobDecisionOverride:
     note: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass
+class JobAIEvaluation:
+    job_id: UUID
+    user_id: UUID
+    agent_name: str
+    model_id: str
+    prompt_version: int
+    stage1_decision: FilterDecision
+    decision: FilterDecision
+    match_percentage: int
+    reason: str
+    strengths: list[str]
+    concerns: list[str]
+    profile_version: int
+    content_hash: str
+    evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass
+class AIEvaluationBatchLog:
+    user_id: UUID
+    agent_name: str
+    model_id: str
+    jobs_count: int
+    status: str  # "succeeded" | "rate_limited" | "failed"
+    id: UUID = field(default_factory=uuid4)
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    error_message: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))

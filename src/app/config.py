@@ -4,7 +4,7 @@ from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg.conninfo
-from pydantic import EmailStr, PostgresDsn, SecretStr, field_validator
+from pydantic import AliasChoices, EmailStr, Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -106,6 +106,56 @@ class Settings(BaseSettings):
     job_dedupe_fuzzy_title_threshold: float = 92.0
     job_dedupe_fuzzy_desc_threshold: float = 0.85
     filtering_reevaluate_batch_size: int = 200
+
+    # Fitpathy AI / LLM integration (calibrated for Gemini Free Tier: 15 RPM / 250K TPM / 500 RPD)
+    llm_enabled: bool = True
+    llm_agent_name: str = "Fitpathy"
+    llm_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LLM_API_KEY", "API_KEY"),
+    )
+    llm_api_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LLM_API_URL", "API_URL"),
+    )
+    llm_generation_model_id: str = Field(
+        default="gemini-2.5-flash-lite",
+        validation_alias=AliasChoices("LLM_GENERATION_MODEL_ID", "GENERATION_MODEL_ID"),
+    )
+    llm_jobs_batch_size: int = Field(
+        default=10,
+        ge=1,
+        le=25,
+        validation_alias=AliasChoices("LLM_JOBS_BATCH_SIZE", "JOBS_BATCH_SIZE"),
+    )
+    llm_input_tokens_per_job: int = Field(default=700, ge=250, le=3000)
+    llm_output_tokens_per_job: int = Field(default=180, ge=80, le=600)
+    llm_max_input_tokens_cap: int = Field(default=16000, ge=1024, le=128000)
+    llm_max_output_tokens_cap: int = Field(default=4096, ge=512, le=16384)
+    llm_temperature: float = Field(
+        default=0.1,
+        ge=0.0,
+        le=1.0,
+        validation_alias=AliasChoices(
+            "LLM_TEMPERATURE",
+            "GENERATE_DEFAULT_TEMPERATURE",
+            "DEFAULT_GENERATION_TEMPERATURE",
+        ),
+    )
+    llm_thinking_budget: int = Field(default=0, ge=0, le=4096)
+    llm_approval_min_match_pct: int = Field(default=60, ge=0, le=100)
+    llm_max_batches_per_run: int = Field(default=5, ge=1, le=20)
+    llm_min_seconds_between_requests: float = Field(default=4.5, ge=0.0, le=60.0)
+    llm_max_requests_per_day: int = Field(default=400, ge=1, le=2000)
+
+    @property
+    def is_llm_configured(self) -> bool:
+        return bool(
+            self.llm_enabled
+            and self.llm_api_key is not None
+            and self.llm_api_key.get_secret_value().strip()
+            and self.llm_generation_model_id.strip()
+        )
 
     @field_validator("jwt_secret")
     @classmethod

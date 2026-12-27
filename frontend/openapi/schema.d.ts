@@ -471,6 +471,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/filters/ai-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Evaluation Status */
+        get: operations["get_ai_evaluation_status_api_v1_filters_ai_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/ai-evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Ai Evaluation */
+        post: operations["trigger_ai_evaluation_api_v1_filters_ai_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/settings": {
         parameters: {
             query?: never;
@@ -1345,11 +1379,52 @@ export interface components {
             /** Warning */
             warning?: string | null;
         };
+        /** AIStatusResponse */
+        AIStatusResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Agent Name */
+            agent_name: string;
+            /** Model Id */
+            model_id?: string | null;
+            /** Batch Size */
+            batch_size: number;
+            /** Pending Jobs */
+            pending_jobs: number;
+            /** Batches Used Today */
+            batches_used_today: number;
+            /** Daily Batch Limit */
+            daily_batch_limit: number;
+        };
+        /** JobAIEvaluationResponse */
+        JobAIEvaluationResponse: {
+            /** Agent Name */
+            agent_name: string;
+            /** Model Id */
+            model_id: string;
+            /** Prompt Version */
+            prompt_version: number;
+            stage1_decision: components["schemas"]["FilterDecision"];
+            decision: components["schemas"]["FilterDecision"];
+            /** Match Percentage */
+            match_percentage: number;
+            /** Reason */
+            reason: string;
+            /** Strengths */
+            strengths: string[];
+            /** Concerns */
+            concerns: string[];
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+        };
         /**
          * FilterDecision
          * @enum {string}
          */
-        FilterDecision: "pending" | "relevant" | "needs_review" | "rejected";
+        FilterDecision: "pending" | "approved_by_fitpathy" | "relevant" | "needs_review" | "rejected";
         /** FilterOptionsResponse */
         FilterOptionsResponse: {
             /** Role Families */
@@ -1428,6 +1503,8 @@ export interface components {
              * @default true
              */
             respect_remote_scope: boolean;
+            /** Candidate Summary */
+            candidate_summary?: string | null;
         };
         /** FilterProfileResponse */
         FilterProfileResponse: {
@@ -1471,6 +1548,8 @@ export interface components {
              * @default true
              */
             respect_remote_scope: boolean;
+            /** Candidate Summary */
+            candidate_summary?: string | null;
             /**
              * Id
              * Format: uuid
@@ -1566,6 +1645,7 @@ export interface components {
             override_decision: components["schemas"]["FilterDecision"] | null;
             /** Override Note */
             override_note: string | null;
+            ai_evaluation?: components["schemas"]["JobAIEvaluationResponse"] | null;
             /** Application Id */
             application_id?: string | null;
             /** Application Status */
@@ -1726,6 +1806,7 @@ export interface components {
             override_decision: components["schemas"]["FilterDecision"] | null;
             /** Override Note */
             override_note: string | null;
+            ai_evaluation?: components["schemas"]["JobAIEvaluationResponse"] | null;
             /** Application Id */
             application_id?: string | null;
             /** Application Status */
@@ -3003,7 +3084,7 @@ export interface operations {
                 rejected_by?: string | null;
                 first_seen_after?: string | null;
                 exclude_applied?: boolean | null;
-                sort?: "newest" | "company" | "title";
+                sort?: "newest" | "match" | "company" | "title";
             };
             header?: never;
             path?: never;
@@ -3329,6 +3410,46 @@ export interface operations {
         };
     };
     trigger_reevaluate_api_v1_filters_reevaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReevaluateResponse"];
+                };
+            };
+        };
+    };
+    get_ai_evaluation_status_api_v1_filters_ai_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIStatusResponse"];
+                };
+            };
+        };
+    };
+    trigger_ai_evaluation_api_v1_filters_ai_evaluate_post: {
         parameters: {
             query?: never;
             header?: never;

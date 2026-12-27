@@ -8,6 +8,9 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings, get_settings
+from app.modules.applications.infrastructure.repositories.sqlalchemy_application_repository import (
+    SqlAlchemyApplicationRepository,
+)
 from app.modules.auth.application.helpers.hash_service import HashService
 from app.modules.auth.domain.entities.user_entity import User
 from app.modules.auth.infrastructure.repositories.sqlalchemy_refreshtoken_repository import (
@@ -19,6 +22,7 @@ from app.modules.auth.infrastructure.repositories.sqlalchemy_user_repository imp
 from app.modules.filtering.application.use_cases.filter_use_cases import FilterService
 from app.modules.filtering.domain.rules.base import JobView
 from app.modules.filtering.domain.rules.engine import evaluate_job
+from app.modules.filtering.infrastructure.llms.GeminiProvider import build_gemini_provider
 from app.modules.filtering.infrastructure.repositories.sqlalchemy_filter_repository import (
     SqlAlchemyFilterRepository,
 )
@@ -231,6 +235,51 @@ async def _run_explain_job(job_id: UUID) -> int:
         await engine.dispose()
 
 
+async def _run_fitpathy(max_batches: int | None) -> int:
+    settings = get_settings()
+    configure_logging(level=settings.log_level, json_logs=settings.log_json)
+    provider = build_gemini_provider(settings)
+    if provider is None:
+        print("run-fitpathy: LLM is disabled or API_KEY / GENERATION_MODEL_ID is not configured.")
+        return 1
+
+    engine = create_async_engine(
+        settings.asyncpg_database_url(),
+        pool_pre_ping=True,
+        connect_args=settings.asyncpg_connect_args(),
+    )
+    sessionmaker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with sessionmaker() as session:
+            filter_repo = SqlAlchemyFilterRepository(session=session)
+            profiles = await filter_repo.list_all_profiles()
+            if not profiles:
+                print("run-fitpathy: no filter profiles found.")
+                return 1
+            service = FilterService(
+                filter_repo=filter_repo,
+                job_repo=SqlAlchemyJobRepository(session=session),
+                uow=SqlAlchemyUnitOfWork(session=session),
+                clock=SystemClock(),
+                llm_provider=provider,
+                settings=settings,
+                app_repo=SqlAlchemyApplicationRepository(session=session),
+            )
+            for profile in profiles:
+                summary = await service.evaluate_ai_pending_for_user(
+                    profile.user_id, max_batches=max_batches
+                )
+                print(
+                    f"run-fitpathy user={profile.user_id}: evaluated={summary.evaluated_jobs} "
+                    f"approved={summary.approved_jobs} rejected={summary.rejected_jobs} "
+                    f"batches={summary.batches_sent} rate_limited={summary.rate_limited} "
+                    f"daily_limit_reached={summary.daily_limit_reached}"
+                )
+        return 0
+    finally:
+        await engine.dispose()
+
+
 async def _run_worker(concurrency: int | None) -> int:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
@@ -309,6 +358,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     explain_parser.add_argument("job_id", type=UUID, help="UUID of the canonical job.")
 
+    fitpathy_parser = subparsers.add_parser(
+        "run-fitpathy",
+        help="Run Fitpathy AI batch evaluation synchronously on pending needs_review/relevant jobs.",
+    )
+    fitpathy_parser.add_argument(
+        "--max-batches",
+        type=int,
+        default=None,
+        help="Maximum number of Gemini batch requests to send in this run.",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "seed-user":
         return asyncio.run(_run_seed_user(reset_password=args.reset_password))
@@ -316,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_scan_source(source_id=args.source_id, force=args.force))
     if args.command == "explain-job":
         return asyncio.run(_run_explain_job(job_id=args.job_id))
+    if args.command == "run-fitpathy":
+        return asyncio.run(_run_fitpathy(max_batches=args.max_batches))
     if args.command == "worker":
         configure_windows_event_loop()
         return asyncio.run(_run_worker(concurrency=args.concurrency))

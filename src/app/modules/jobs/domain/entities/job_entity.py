@@ -13,6 +13,7 @@ class JobStatus(StrEnum):
 
 class FilterDecision(StrEnum):
     PENDING = "pending"
+    APPROVED_BY_FITPATHY = "approved_by_fitpathy"
     RELEVANT = "relevant"
     NEEDS_REVIEW = "needs_review"
     REJECTED = "rejected"

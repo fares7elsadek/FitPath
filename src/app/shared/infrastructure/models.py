@@ -18,7 +18,9 @@ from app.modules.companies.infrastructure.models.company_model import (
     CompanyModel,
 )
 from app.modules.filtering.infrastructure.models.filter_model import (
+    AIEvaluationBatchModel,
     FilterProfileModel,
+    JobAIEvaluationModel,
     JobDecisionOverrideModel,
     JobFilterEvaluationModel,
 )
@@ -32,6 +34,7 @@ from app.modules.sources.infrastructure.models.scan_run_model import ScanRunMode
 from app.modules.sources.infrastructure.models.source_model import JobSourceModel
 
 __all__ = [
+    "AIEvaluationBatchModel",
     "ApplicationDocumentModel",
     "ApplicationEventModel",
     "ApplicationInterviewModel",
@@ -40,6 +43,7 @@ __all__ = [
     "CompanyAliasModel",
     "CompanyModel",
     "FilterProfileModel",
+    "JobAIEvaluationModel",
     "JobDecisionOverrideModel",
     "JobFilterEvaluationModel",
     "JobModel",

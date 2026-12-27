@@ -106,7 +106,7 @@ class JobModel(Base):
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     filter_decision: Mapped[str] = mapped_column(
-        String(20),
+        String(32),
         nullable=False,
         default="pending",
         server_default=text("'pending'"),
