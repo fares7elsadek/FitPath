@@ -62,8 +62,19 @@ function extractFilenameFromResponse(response: Response, fallback: string): stri
   return bareMatch?.[1] || fallback;
 }
 
+function isBlobLike(value: unknown): value is Blob {
+  return (
+    value instanceof Blob ||
+    (typeof value === "object" &&
+      value !== null &&
+      typeof (value as Blob).arrayBuffer === "function" &&
+      typeof (value as Blob).text === "function" &&
+      typeof (value as Blob).size === "number")
+  );
+}
+
 async function parseBlobErrorBody(error: unknown): Promise<unknown> {
-  if (error instanceof Blob) {
+  if (isBlobLike(error)) {
     try {
       const text = await error.text();
       return JSON.parse(text) as unknown;
@@ -121,7 +132,7 @@ export function useTestBaseCvPdfMutation() {
         body: yamlContent ? { yaml_content: yamlContent } : undefined,
         parseAs: "blob",
       });
-      if (res.error !== undefined || !res.response.ok || !(res.data instanceof Blob)) {
+      if (res.error !== undefined || !res.response.ok || !isBlobLike(res.data)) {
         const parsedError = await parseBlobErrorBody(res.error);
         throw new ApiRequestError(toUiError(parsedError, res.response));
       }
@@ -401,7 +412,7 @@ export function useGenerateDocumentPdfMutation() {
           parseAs: "blob",
         },
       );
-      if (res.error !== undefined || !res.response.ok || !(res.data instanceof Blob)) {
+      if (res.error !== undefined || !res.response.ok || !isBlobLike(res.data)) {
         const parsedError = await parseBlobErrorBody(res.error);
         throw new ApiRequestError(toUiError(parsedError, res.response));
       }

@@ -395,9 +395,10 @@ describe("Applications & RenderCV Studio flows", () => {
         expect(
           screen.getByRole("button", { name: "Generate & Download CV PDF" }),
         ).toBeEnabled();
+        expect(anchorClickSpy).toHaveBeenCalledTimes(1);
       });
       expect(calledDocTypes).toEqual(["cv"]);
-      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
       // Now trigger Cover Letter PDF download independently
       await user.click(clButton);
@@ -405,6 +406,7 @@ describe("Applications & RenderCV Studio flows", () => {
         expect(calledDocTypes).toEqual(["cv", "cover_letter"]);
         expect(anchorClickSpy).toHaveBeenCalledTimes(2);
       });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     } finally {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
