@@ -101,7 +101,15 @@ export function useSetJobOverrideMutation() {
     },
     onMutate: async (vars) => {
       await qc.cancelQueries({ queryKey: jobKeys.detail(vars.jobId) });
+      await qc.cancelQueries({ queryKey: jobKeys.lists() });
+      await qc.cancelQueries({ queryKey: jobKeys.stats() });
+
       const prevDetail = qc.getQueryData<JobDetail>(jobKeys.detail(vars.jobId));
+      const prevLists = qc.getQueriesData<PageJobSummary>({ queryKey: jobKeys.lists() });
+      const prevStats = qc.getQueryData<JobStats>(jobKeys.stats());
+
+      let oldDecision: FilterDecision | undefined = prevDetail?.filter_decision;
+
       if (prevDetail) {
         qc.setQueryData<JobDetail>(jobKeys.detail(vars.jobId), {
           ...prevDetail,
@@ -110,11 +118,62 @@ export function useSetJobOverrideMutation() {
           override_note: vars.note ?? null,
         });
       }
-      return { prevDetail };
+
+      for (const [key, pageData] of prevLists) {
+        if (!pageData) continue;
+        const found = pageData.items.find((item) => item.id === vars.jobId);
+        if (!found) continue;
+        if (!oldDecision) oldDecision = found.filter_decision;
+
+        const filterObj = key[2] as JobListFilters | undefined;
+        const scopedDecision = filterObj?.decision;
+        if (scopedDecision && scopedDecision !== vars.decision) {
+          qc.setQueryData<PageJobSummary>(key, {
+            ...pageData,
+            total: Math.max(0, pageData.total - 1),
+            items: pageData.items.filter((item) => item.id !== vars.jobId),
+          });
+        } else {
+          qc.setQueryData<PageJobSummary>(key, {
+            ...pageData,
+            items: pageData.items.map((item) =>
+              item.id === vars.jobId
+                ? {
+                    ...item,
+                    filter_decision: vars.decision,
+                    has_override: true,
+                    override_decision: vars.decision,
+                    override_note: vars.note ?? null,
+                  }
+                : item,
+            ),
+          });
+        }
+      }
+
+      if (prevStats && oldDecision && oldDecision !== vars.decision) {
+        const nextByDecision = { ...prevStats.by_decision };
+        nextByDecision[oldDecision] = Math.max(0, (nextByDecision[oldDecision] ?? 1) - 1);
+        nextByDecision[vars.decision] = (nextByDecision[vars.decision] ?? 0) + 1;
+        qc.setQueryData<JobStats>(jobKeys.stats(), {
+          ...prevStats,
+          by_decision: nextByDecision,
+        });
+      }
+
+      return { prevDetail, prevLists, prevStats };
     },
     onError: (_err, vars, ctx) => {
       if (ctx?.prevDetail) {
         qc.setQueryData(jobKeys.detail(vars.jobId), ctx.prevDetail);
+      }
+      if (ctx?.prevLists) {
+        for (const [key, data] of ctx.prevLists) {
+          qc.setQueryData(key, data);
+        }
+      }
+      if (ctx?.prevStats) {
+        qc.setQueryData(jobKeys.stats(), ctx.prevStats);
       }
     },
     onSuccess: (_data, vars) => {

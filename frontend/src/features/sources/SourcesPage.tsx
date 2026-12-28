@@ -97,23 +97,28 @@ export function SourcesPage() {
   const [scanningIds, setScanningIds] = useState<Set<string>>(() => new Set());
 
   function updateFilter(key: string, value: string) {
-    const next = new URLSearchParams(searchParams);
-    if (value === "all" || !value) {
-      next.delete(key);
-    } else {
-      next.set(key, value);
-    }
-    next.set("page", "1");
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value === "all" || !value) {
+        next.delete(key);
+      } else {
+        next.set(key, value);
+      }
+      next.set("page", "1");
+      return next;
+    });
   }
 
   function handlePageChange(nextPage: number) {
-    const next = new URLSearchParams(searchParams);
-    next.set("page", String(nextPage));
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("page", String(nextPage));
+      return next;
+    });
   }
 
   async function handleToggleEnabled(source: JobSource, nextEnabled: boolean) {
+    if (togglingIds.has(source.id)) return;
     setTogglingIds((prev) => new Set(prev).add(source.id));
     try {
       await updateSource.mutateAsync({
@@ -135,6 +140,7 @@ export function SourcesPage() {
   }
 
   async function handleScanNow(source: JobSource) {
+    if (scanningIds.has(source.id)) return;
     setScanningIds((prev) => new Set(prev).add(source.id));
     try {
       const res = await triggerScan.mutateAsync(source.id);
@@ -155,7 +161,7 @@ export function SourcesPage() {
   }
 
   async function handleConfirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteSource.isPending) return;
     try {
       await deleteSource.mutateAsync(deleteTarget.id);
       toast.success(`Deleted ${deleteTarget.display_name}`);
@@ -167,9 +173,10 @@ export function SourcesPage() {
 
   async function handleSaveGlobalSchedule(event: FormEvent) {
     event.preventDefault();
+    if (bulkUpdateSchedule.isPending) return;
     const interval = Number.parseInt(bulkInterval, 10);
     if (Number.isNaN(interval) || interval < 15 || interval > 10080) {
-      toast.error("Scan interval must be between 15 and 10,080 minutes.");
+      toast.error("Scan interval must be between 15 and 10,080 minutes");
       return;
     }
     try {
@@ -202,22 +209,22 @@ export function SourcesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Job Sources"
-        description="Manage tracked ATS boards, scan schedules, and autonomous discovery health."
+        description="Manage tracked ATS boards, scan schedules, and feed health"
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setScheduleOpen(true)}>
-              <Clock className="h-4 w-4" />
+              <Clock className="h-4 w-4" strokeWidth={1.5} />
               Schedule all
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link to="/sources/new?mode=bulk">
-                <ListPlus className="h-4 w-4" />
+                <ListPlus className="h-4 w-4" strokeWidth={1.5} />
                 Bulk import
               </Link>
             </Button>
             <Button asChild size="sm">
               <Link to="/sources/new">
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add source
               </Link>
             </Button>
@@ -226,7 +233,7 @@ export function SourcesPage() {
       />
 
       {/* Filters */}
-      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <Select
           aria-label="Filter by provider"
           value={providerParam}
@@ -282,17 +289,17 @@ export function SourcesPage() {
           ) : sources.length === 0 ? (
             <div className="p-4 sm:p-6">
               <EmptyState
-                icon={<Radar className="h-5 w-5" />}
+                icon={<Radar className="h-4 w-4" strokeWidth={1.5} />}
                 title="No job sources found"
                 description={
                   providerParam !== "all" || enabledParam !== "all"
                     ? "No sources match the current filters."
-                    : "Paste a careers page or ATS board URL (Greenhouse, Lever, Ashby, Workday, BambooHR, Breezy HR, iCIMS, Rippling, and more) to start automatic job discovery."
+                    : "Paste a careers page or ATS board URL (Greenhouse, Lever, Ashby, Workday, BambooHR, Breezy HR, iCIMS, Rippling, and more) to start automatic discovery."
                 }
                 action={
                   <Button asChild size="sm">
                     <Link to="/sources/new">
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-4 w-4" strokeWidth={1.5} />
                       Add source
                     </Link>
                   </Button>
@@ -302,7 +309,7 @@ export function SourcesPage() {
           ) : isCompact ? (
             /* Mobile & Tablet Card List (< 1024px) */
             <>
-              <div className="divide-y divide-border/80">
+              <div className="divide-y divide-border">
                 {sources.map((source) => {
                   const isToggling = togglingIds.has(source.id);
                   const isScanning = scanningIds.has(source.id);
@@ -312,7 +319,7 @@ export function SourcesPage() {
                         <div className="min-w-0 space-y-0.5">
                           <Link
                             to={`/sources/${source.id}`}
-                            className="block font-display text-sm font-bold text-foreground hover:text-primary hover:underline break-words"
+                            className="block text-sm font-medium text-foreground hover:text-brand hover:underline break-words"
                           >
                             {source.display_name}
                           </Link>
@@ -333,40 +340,32 @@ export function SourcesPage() {
                         <SourceHealthBadge source={source} />
                       </div>
 
-                      <dl className="grid grid-cols-2 gap-2 rounded-xl bg-surface-subtle/50 p-2.5 text-xs sm:grid-cols-4">
+                      <dl className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface-subtle/40 p-2.5 text-xs sm:grid-cols-4">
                         <div>
-                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                            Postings
-                          </dt>
-                          <dd className="font-mono font-semibold tabular-nums text-foreground">
+                          <dt className="text-muted-foreground">Postings</dt>
+                          <dd className="font-mono font-medium tabular-nums text-foreground">
                             {source.last_posting_count ?? "—"}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                            Interval
-                          </dt>
-                          <dd className="tabular-nums text-foreground">
+                          <dt className="text-muted-foreground">Interval</dt>
+                          <dd className="font-mono tabular-nums text-foreground">
                             {formatInterval(source.scan_interval_minutes)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                            Last Success
-                          </dt>
+                          <dt className="text-muted-foreground">Last success</dt>
                           <dd
-                            className="truncate tabular-nums text-muted-foreground"
+                            className="truncate font-mono tabular-nums text-foreground-secondary"
                             title={formatAbsoluteTime(source.last_success_at)}
                           >
                             {formatRelativeTime(source.last_success_at)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                            Next Scan
-                          </dt>
+                          <dt className="text-muted-foreground">Next scan</dt>
                           <dd
-                            className="truncate tabular-nums text-muted-foreground"
+                            className="truncate font-mono tabular-nums text-foreground-secondary"
                             title={formatAbsoluteTime(source.next_scan_at)}
                           >
                             {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
@@ -381,7 +380,7 @@ export function SourcesPage() {
                             aria-label={`View ${source.display_name}`}
                           >
                             View
-                            <ArrowUpRight className="h-3.5 w-3.5" />
+                            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                           </Link>
                         </Button>
                         <Button
@@ -395,7 +394,7 @@ export function SourcesPage() {
                           {isScanning ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Play className="h-3.5 w-3.5" />
+                            <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
                           )}
                           {isScanning ? "Queuing…" : "Scan now"}
                         </Button>
@@ -405,7 +404,10 @@ export function SourcesPage() {
                           aria-label={`Delete ${source.display_name}`}
                           onClick={() => setDeleteTarget(source)}
                         >
-                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                          <Trash2
+                            className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                            strokeWidth={1.5}
+                          />
                         </Button>
                       </div>
                     </article>
@@ -430,9 +432,9 @@ export function SourcesPage() {
                     <TableHead>Provider</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Interval</TableHead>
-                    <TableHead>Last Success</TableHead>
-                    <TableHead>Next Scan</TableHead>
-                    <TableHead>Postings</TableHead>
+                    <TableHead>Last success</TableHead>
+                    <TableHead>Next scan</TableHead>
+                    <TableHead className="text-right">Postings</TableHead>
                     <TableHead>Enabled</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -451,7 +453,7 @@ export function SourcesPage() {
                           <div className="flex flex-col">
                             <Link
                               to={`/sources/${source.id}`}
-                              className="font-semibold underline-offset-4 hover:text-primary hover:underline"
+                              className="font-medium text-foreground underline-offset-4 hover:text-brand hover:underline"
                             >
                               {source.display_name}
                             </Link>
@@ -466,22 +468,22 @@ export function SourcesPage() {
                         <TableCell>
                           <SourceHealthBadge source={source} />
                         </TableCell>
-                        <TableCell className="text-xs tabular-nums text-muted-foreground">
+                        <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                           {formatInterval(source.scan_interval_minutes)}
                         </TableCell>
                         <TableCell
-                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(source.last_success_at)}
                         >
                           {formatRelativeTime(source.last_success_at)}
                         </TableCell>
                         <TableCell
-                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(source.next_scan_at)}
                         >
                           {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
                         </TableCell>
-                        <TableCell className="font-mono font-semibold tabular-nums">
+                        <TableCell className="text-right font-mono font-medium tabular-nums">
                           {source.last_posting_count ?? "—"}
                         </TableCell>
                         <TableCell>
@@ -500,7 +502,7 @@ export function SourcesPage() {
                                 aria-label={`View ${source.display_name}`}
                               >
                                 View
-                                <ArrowUpRight className="h-3.5 w-3.5" />
+                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </Link>
                             </Button>
                             <Button
@@ -514,7 +516,7 @@ export function SourcesPage() {
                               {isScanning ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <Play className="h-4 w-4" />
+                                <Play className="h-4 w-4" strokeWidth={1.5} />
                               )}
                             </Button>
                             <Button
@@ -524,7 +526,10 @@ export function SourcesPage() {
                               aria-label={`Delete ${source.display_name}`}
                               onClick={() => setDeleteTarget(source)}
                             >
-                              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                              <Trash2
+                                className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                                strokeWidth={1.5}
+                              />
                             </Button>
                           </div>
                         </TableCell>
@@ -563,7 +568,7 @@ export function SourcesPage() {
           <DialogHeader>
             <DialogTitle>Periodic Schedule for All Sources</DialogTitle>
             <DialogDescription>
-              Set how often the background worker scans your tracked job sources.
+              Set how often the background worker scans your tracked job sources
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleSaveGlobalSchedule(e)} className="space-y-4">
@@ -597,7 +602,7 @@ export function SourcesPage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-surface-subtle/40 p-3">
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-subtle/40 p-3">
               <Switch
                 id="schedule-only-enabled"
                 checked={onlyEnabledSchedule}

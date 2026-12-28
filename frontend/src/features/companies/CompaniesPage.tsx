@@ -70,22 +70,27 @@ export function CompaniesPage() {
     setSearchInput(urlQuery);
   }, [urlQuery]);
 
-  // Sync debounced search input -> URL search params
+  // Functional searchParams update avoids clobbering concurrent navigation
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === urlQuery) return;
     const timer = window.setTimeout(() => {
-      if (searchInput.trim() !== urlQuery) {
-        const next = new URLSearchParams(searchParams);
-        if (searchInput.trim()) {
-          next.set("q", searchInput.trim());
-        } else {
-          next.delete("q");
-        }
-        next.set("page", "1");
-        setSearchParams(next, { replace: true });
-      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmed) {
+            next.set("q", trimmed);
+          } else {
+            next.delete("q");
+          }
+          next.set("page", "1");
+          return next;
+        },
+        { replace: true },
+      );
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [searchInput, urlQuery, searchParams, setSearchParams]);
+  }, [searchInput, urlQuery, setSearchParams]);
 
   const companiesQuery = useCompaniesQuery({ page, size: 20, q: urlQuery });
   const createCompany = useCreateCompanyMutation();
@@ -103,9 +108,11 @@ export function CompaniesPage() {
   });
 
   function handlePageChange(nextPage: number) {
-    const next = new URLSearchParams(searchParams);
-    next.set("page", String(nextPage));
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("page", String(nextPage));
+      return next;
+    });
   }
 
   async function onCreateSubmit(values: CreateCompanyForm) {
@@ -131,7 +138,7 @@ export function CompaniesPage() {
   }
 
   async function handleConfirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteCompany.isPending) return;
     try {
       await deleteCompany.mutateAsync(deleteTarget.id);
       toast.success(`Deleted ${deleteTarget.name}`);
@@ -155,10 +162,10 @@ export function CompaniesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Companies"
-        description="Track target companies, normalized domains, and aliases for job deduplication."
+        description="Track target companies, normalized domains, and aliases for job deduplication"
         actions={
           <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
             New company
           </Button>
         }
@@ -166,11 +173,14 @@ export function CompaniesPage() {
 
       <div className="flex items-center gap-3">
         <div className="relative w-full sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            strokeWidth={1.5}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search companies by name…"
+            placeholder="Search companies"
             className="pl-9 pr-9"
             aria-label="Search companies"
           />
@@ -181,7 +191,7 @@ export function CompaniesPage() {
               onClick={() => setSearchInput("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           ) : null}
         </div>
@@ -204,7 +214,7 @@ export function CompaniesPage() {
           ) : companies.length === 0 ? (
             <div className="p-4 sm:p-6">
               <EmptyState
-                icon={<Building2 className="h-5 w-5" />}
+                icon={<Building2 className="h-4 w-4" strokeWidth={1.5} />}
                 title={urlQuery ? "No matching companies" : "No companies yet"}
                 description={
                   urlQuery
@@ -214,7 +224,7 @@ export function CompaniesPage() {
                 action={
                   !urlQuery ? (
                     <Button size="sm" onClick={() => setCreateOpen(true)}>
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-4 w-4" strokeWidth={1.5} />
                       New company
                     </Button>
                   ) : undefined
@@ -222,9 +232,8 @@ export function CompaniesPage() {
               />
             </div>
           ) : isMobile ? (
-            /* Mobile Cards (< 768px) */
             <>
-              <div className="divide-y divide-border/80">
+              <div className="divide-y divide-border">
                 {companies.map((company) => (
                   <article key={company.id} className="space-y-3 p-4">
                     <div className="flex items-start gap-3">
@@ -232,7 +241,7 @@ export function CompaniesPage() {
                       <div className="min-w-0 flex-1">
                         <Link
                           to={`/companies/${company.id}`}
-                          className="block font-display text-sm font-semibold text-foreground hover:text-primary hover:underline break-words"
+                          className="block text-sm font-medium text-foreground hover:text-brand hover:underline break-words"
                         >
                           {company.name}
                         </Link>
@@ -245,7 +254,7 @@ export function CompaniesPage() {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       {company.website_domain ? (
                         <span className="inline-flex items-center gap-1">
-                          <Globe className="h-3.5 w-3.5 shrink-0" />
+                          <Globe className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                           {company.website_domain}
                         </span>
                       ) : null}
@@ -254,14 +263,14 @@ export function CompaniesPage() {
                           href={company.careers_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
                         >
                           Careers
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
                       ) : null}
                       <span
-                        className="tabular-nums"
+                        className="font-mono tabular-nums"
                         title={formatAbsoluteTime(company.created_at)}
                       >
                         Added {formatRelativeTime(company.created_at)}
@@ -288,7 +297,7 @@ export function CompaniesPage() {
                           aria-label={`View ${company.name}`}
                         >
                           View
-                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </Link>
                       </Button>
                       <Button
@@ -297,7 +306,10 @@ export function CompaniesPage() {
                         aria-label={`Delete ${company.name}`}
                         onClick={() => setDeleteTarget(company)}
                       >
-                        <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        <Trash2
+                          className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                          strokeWidth={1.5}
+                        />
                       </Button>
                     </div>
                   </article>
@@ -312,7 +324,6 @@ export function CompaniesPage() {
               />
             </>
           ) : (
-            /* Desktop Table (>= 768px) */
             <>
               <Table>
                 <TableHeader>
@@ -338,7 +349,7 @@ export function CompaniesPage() {
                           <div className="flex min-w-0 flex-col">
                             <Link
                               to={`/companies/${company.id}`}
-                              className="font-medium hover:text-primary hover:underline"
+                              className="font-medium text-foreground hover:text-brand hover:underline"
                             >
                               {company.name}
                             </Link>
@@ -373,17 +384,17 @@ export function CompaniesPage() {
                             href={company.careers_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
                           >
                             Careers
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                           </a>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell
-                        className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                        className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                         title={formatAbsoluteTime(company.created_at)}
                       >
                         {formatRelativeTime(company.created_at)}
@@ -396,7 +407,7 @@ export function CompaniesPage() {
                               aria-label={`View ${company.name}`}
                             >
                               View
-                              <ArrowUpRight className="h-3.5 w-3.5" />
+                              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                             </Link>
                           </Button>
                           <Button
@@ -405,7 +416,10 @@ export function CompaniesPage() {
                             aria-label={`Delete ${company.name}`}
                             onClick={() => setDeleteTarget(company)}
                           >
-                            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                            <Trash2
+                              className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                              strokeWidth={1.5}
+                            />
                           </Button>
                         </div>
                       </TableCell>
@@ -437,13 +451,13 @@ export function CompaniesPage() {
           <DialogHeader>
             <DialogTitle>New company</DialogTitle>
             <DialogDescription>
-              Company names and website domains are automatically normalized to avoid duplicates.
+              Company names and website domains are normalized to prevent duplicates
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit(onCreateSubmit)} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="company-name">Name</Label>
-              <Input id="company-name" placeholder="e.g. Stripe, Inc." {...register("name")} />
+              <Input id="company-name" placeholder="Stripe, Inc." {...register("name")} />
               {errors.name ? (
                 <p className="text-xs text-destructive">{errors.name.message}</p>
               ) : null}
@@ -476,13 +490,14 @@ export function CompaniesPage() {
               <Label htmlFor="company-notes">Notes (optional)</Label>
               <Textarea
                 id="company-notes"
-                placeholder="Target team, referrals, tech stack notes…"
+                placeholder="Target team, referrals, or tech stack notes"
                 {...register("notes")}
               />
             </div>
 
             <DialogFooter>
               <Button
+                type="button"
                 variant="outline"
                 onClick={() => setCreateOpen(false)}
                 disabled={isSubmitting}

@@ -4,11 +4,11 @@ import {
   CheckCircle2,
   ListPlus,
   Loader2,
-  Sparkles,
+  Radar,
   Wrench,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -68,7 +68,12 @@ export function NewSourcePage() {
   const bulkCreateSources = useBulkCreateSourcesMutation();
   const triggerScan = useTriggerScanMutation();
 
-  const [mode, setMode] = useState<WizardMode>(() => resolveInitialMode(searchParams.get("mode")));
+  const modeParam = searchParams.get("mode");
+  const [mode, setMode] = useState<WizardMode>(() => resolveInitialMode(modeParam));
+
+  useEffect(() => {
+    setMode(resolveInitialMode(modeParam));
+  }, [modeParam]);
   const [careersUrl, setCareersUrl] = useState("");
   const [detected, setDetected] = useState<DetectedSource | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
@@ -337,7 +342,7 @@ export function NewSourcePage() {
         backTo="/sources"
         backLabel="Job Sources"
         title="Add Job Source"
-        description="Auto-detect a single careers URL, bulk-import a list of company career pages, or configure an ATS manually."
+        description="Auto-detect a careers URL, bulk-import multiple pages, or configure an ATS manually"
       />
 
       {/* Mode Switcher */}
@@ -349,7 +354,7 @@ export function NewSourcePage() {
             setSubmitError(null);
           }}
         >
-          <Sparkles className="h-4 w-4" />
+          <Radar className="h-4 w-4" strokeWidth={1.5} />
           Auto-detect URL
         </Button>
         <Button
@@ -359,7 +364,7 @@ export function NewSourcePage() {
             setBulkError(null);
           }}
         >
-          <ListPlus className="h-4 w-4" />
+          <ListPlus className="h-4 w-4" strokeWidth={1.5} />
           Bulk import URLs
         </Button>
         <Button
@@ -369,7 +374,7 @@ export function NewSourcePage() {
             setSubmitError(null);
           }}
         >
-          <Wrench className="h-4 w-4" />
+          <Wrench className="h-4 w-4" strokeWidth={1.5} />
           Manual ATS config
         </Button>
       </div>

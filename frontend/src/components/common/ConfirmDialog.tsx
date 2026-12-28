@@ -1,3 +1,5 @@
+import { Loader2 } from "lucide-react";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +34,13 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (isPending && !nextOpen) return;
+        onOpenChange(nextOpen);
+      }}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
@@ -50,9 +58,12 @@ export function ConfirmDialog({
               disabled={isPending}
               onClick={(event) => {
                 event.preventDefault();
-                onConfirm();
+                if (!isPending) {
+                  onConfirm();
+                }
               }}
             >
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {isPending ? "Working…" : confirmLabel}
             </Button>
           </AlertDialogAction>

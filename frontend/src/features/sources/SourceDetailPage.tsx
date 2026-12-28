@@ -116,10 +116,11 @@ export function SourceDetailPage() {
   const companyQuery = useCompanyQuery(sourceQuery.data?.company_id ?? undefined);
 
   const triggerScan = useTriggerScanMutation();
-  const updateSource = useUpdateSourceMutation();
+  // Isolated mutations so toggling enabled doesn't affect Edit dialog submission
+  const toggleEnabledMutation = useUpdateSourceMutation();
+  const editSourceMutation = useUpdateSourceMutation();
   const deleteSource = useDeleteSourceMutation();
 
-  // Reset local view/polling state if navigating between different sources
   const prevSourceIdRef = useRef(sourceId);
   useEffect(() => {
     if (prevSourceIdRef.current !== sourceId) {
@@ -138,7 +139,6 @@ export function SourceDetailPage() {
     }
   }, [sourceId, location.state]);
 
-  // Edit form state
   const [editName, setEditName] = useState("");
   const [editInterval, setEditInterval] = useState("360");
   const [editCareersUrl, setEditCareersUrl] = useState("");
@@ -153,8 +153,6 @@ export function SourceDetailPage() {
     }
   }, [sourceQuery.data, editOpen]);
 
-  // Detect scan completion (or automatically watch a run that is already in progress)
-  // using run IDs and status transitions rather than comparing client vs server clocks.
   useEffect(() => {
     if (runsPage !== 1 || runsQuery.isPlaceholderData) return;
 
@@ -192,7 +190,6 @@ export function SourceDetailPage() {
     }
   }, [pollState, runsPage, runsQuery.data, runsQuery.isPlaceholderData, sourceId, queryClient]);
 
-  // Safety timeout so polling never runs indefinitely if the worker is offline
   useEffect(() => {
     if (pollState === null) return;
 
@@ -218,13 +215,11 @@ export function SourceDetailPage() {
 
   const chartData = useMemo(() => {
     const items = runsQuery.data?.items ?? [];
-    return [...items]
-      .reverse()
-      .map((run) => ({
-        time: formatAbsoluteTime(run.started_at).slice(0, 12),
-        postings: run.postings_seen,
-        status: run.status,
-      }));
+    return [...items].reverse().map((run) => ({
+      time: formatAbsoluteTime(run.started_at).slice(0, 12),
+      postings: run.postings_seen,
+      status: run.status,
+    }));
   }, [runsQuery.data]);
 
   if (sourceQuery.isLoading) {
@@ -258,11 +253,10 @@ export function SourceDetailPage() {
 
   const source = sourceQuery.data;
   const runs = runsQuery.data?.items ?? [];
-  const selectedRun = selectedRunId
-    ? (runs.find((r) => r.id === selectedRunId) ?? null)
-    : null;
+  const selectedRun = selectedRunId ? (runs.find((r) => r.id === selectedRunId) ?? null) : null;
 
   async function handleScanNow() {
+    if (triggerScan.isPending || isPolling) return;
     const pageOneRuns =
       runsPage === 1 && !runsQuery.isPlaceholderData
         ? runsQuery.data
@@ -291,14 +285,13 @@ export function SourceDetailPage() {
   }
 
   async function handleToggleEnabled(nextEnabled: boolean) {
+    if (toggleEnabledMutation.isPending) return;
     try {
-      await updateSource.mutateAsync({
+      await toggleEnabledMutation.mutateAsync({
         sourceId: source.id,
         body: { enabled: nextEnabled },
       });
-      toast.success(
-        nextEnabled ? "Source enabled and failure counter reset" : "Source disabled",
-      );
+      toast.success(nextEnabled ? "Source enabled and failure counter reset" : "Source disabled");
     } catch (err) {
       toast.error(toUiError(err).message);
     }
@@ -306,13 +299,14 @@ export function SourceDetailPage() {
 
   async function handleSaveEdit(event: FormEvent) {
     event.preventDefault();
+    if (editSourceMutation.isPending) return;
     const interval = Number.parseInt(editInterval, 10);
     if (Number.isNaN(interval) || interval < 15 || interval > 10080) {
-      toast.error("Interval must be between 15 and 10,080 minutes.");
+      toast.error("Interval must be between 15 and 10,080 minutes");
       return;
     }
     try {
-      await updateSource.mutateAsync({
+      await editSourceMutation.mutateAsync({
         sourceId: source.id,
         body: {
           display_name: editName.trim(),
@@ -329,6 +323,7 @@ export function SourceDetailPage() {
   }
 
   async function handleDelete() {
+    if (deleteSource.isPending) return;
     try {
       await deleteSource.mutateAsync(source.id);
       toast.success(`Deleted ${source.display_name}`);
@@ -372,7 +367,7 @@ export function SourceDetailPage() {
               <Button asChild variant="outline" size="sm">
                 <a href={source.careers_url} target="_blank" rel="noreferrer">
                   Careers
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </a>
               </Button>
             ) : null}
@@ -388,17 +383,17 @@ export function SourceDetailPage() {
                 </>
               ) : (
                 <>
-                  <Play className="h-4 w-4" />
+                  <Play className="h-4 w-4" strokeWidth={1.5} />
                   Scan now
                 </>
               )}
             </Button>
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-4 w-4" />
+              <Pencil className="h-4 w-4" strokeWidth={1.5} />
               Edit
             </Button>
             <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
               Delete
             </Button>
           </>
@@ -409,22 +404,21 @@ export function SourceDetailPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           compact
-          label="Last Success"
+          label="Last success"
           value={formatRelativeTime(source.last_success_at)}
           hint={formatAbsoluteTime(source.last_success_at)}
         />
         <StatCard
           compact
-          label="Next Scheduled Scan"
+          label="Next scheduled scan"
           value={source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "Not scheduled"}
           hint={formatAbsoluteTime(source.next_scan_at)}
         />
         <StatCard
           compact
-          label="Last Postings"
+          label="Last postings"
           value={source.last_posting_count !== null ? String(source.last_posting_count) : "—"}
           hint="Baseline for anomaly guard"
-          tone="primary"
         />
         <StatCard
           compact
@@ -436,6 +430,7 @@ export function SourceDetailPage() {
             <Switch
               aria-label="Toggle source enabled"
               checked={source.enabled}
+              disabled={toggleEnabledMutation.isPending}
               onCheckedChange={(checked) => void handleToggleEnabled(checked)}
             />
           }
@@ -444,15 +439,15 @@ export function SourceDetailPage() {
 
       {/* Last error callout */}
       {source.last_error ? (
-        <Card className="border-status-danger-border bg-status-danger-bg/35">
+        <Card className="border-status-danger-border bg-status-danger-bg/50">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm text-status-danger">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              Last Recorded Error ({formatRelativeTime(source.last_error_at)})
+              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              Last recorded error ({formatRelativeTime(source.last_error_at)})
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <pre className="overflow-x-auto rounded-lg border border-border/80 bg-card p-3 font-mono text-xs whitespace-pre-wrap break-words">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-xs whitespace-pre-wrap break-words">
               {source.last_error}
             </pre>
           </CardContent>
@@ -463,45 +458,53 @@ export function SourceDetailPage() {
       {chartData.length > 1 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Postings Seen Over Time</CardTitle>
-            <CardDescription>Recent scan runs for {source.display_name}.</CardDescription>
+            <CardTitle>Postings seen over time</CardTitle>
+            <CardDescription>Recent scan runs for {source.display_name}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-56 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
                   <CartesianGrid
-                    strokeDasharray="3 3"
+                    strokeDasharray="2 4"
                     vertical={false}
                     stroke="var(--color-border)"
                   />
                   <XAxis
                     dataKey="time"
-                    tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                    tick={{
+                      fontSize: 11,
+                      fill: "var(--color-muted-foreground)",
+                      fontFamily: "var(--font-mono)",
+                    }}
                     axisLine={{ stroke: "var(--color-border)" }}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                    tick={{
+                      fontSize: 11,
+                      fill: "var(--color-muted-foreground)",
+                      fontFamily: "var(--font-mono)",
+                    }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "var(--color-card)",
-                      border: "1px solid var(--color-border)",
-                      borderRadius: "10px",
+                      backgroundColor: "var(--color-popover)",
+                      border: "1px solid var(--color-input)",
+                      borderRadius: "8px",
                       fontSize: "12px",
-                      color: "var(--color-foreground)",
+                      color: "var(--color-popover-foreground)",
                     }}
                   />
                   <Line
                     type="monotone"
                     dataKey="postings"
-                    stroke="var(--color-primary)"
-                    strokeWidth={2.5}
-                    dot={{ r: 3.5, fill: "var(--color-primary)" }}
+                    stroke="var(--color-brand)"
+                    strokeWidth={2}
+                    dot={{ r: 3, fill: "var(--color-brand)" }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -513,10 +516,8 @@ export function SourceDetailPage() {
       {/* Scan Runs history */}
       <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle>Scan Run History</CardTitle>
-          <CardDescription>
-            Tap any run to inspect full metadata and error details.
-          </CardDescription>
+          <CardTitle>Scan run history</CardTitle>
+          <CardDescription>Select any run to inspect full metadata and errors</CardDescription>
         </CardHeader>
         {runsQuery.isLoading ? (
           <div className="space-y-2 p-4 sm:p-5">
@@ -527,34 +528,33 @@ export function SourceDetailPage() {
           <CardContent>
             <EmptyState
               title="No scan runs yet"
-              description="Click 'Scan now' above to queue the first scan with the worker."
+              description="Click Scan now above to queue the first scan with the worker."
               action={
                 <Button
                   size="sm"
                   disabled={triggerScan.isPending || isPolling}
                   onClick={() => void handleScanNow()}
                 >
-                  <Play className="h-4 w-4" />
+                  <Play className="h-4 w-4" strokeWidth={1.5} />
                   Scan now
                 </Button>
               }
             />
           </CardContent>
         ) : isMobile ? (
-          /* Mobile Run Cards (< 768px) */
           <>
-            <div className="divide-y divide-border/80">
+            <div className="divide-y divide-border">
               {runs.map((run) => (
                 <button
                   key={run.id}
                   type="button"
                   onClick={() => setSelectedRunId(run.id)}
-                  className="flex w-full flex-col gap-2 p-4 text-left transition-colors hover:bg-surface-subtle/50 cursor-pointer"
+                  className="flex w-full flex-col gap-2 p-4 text-left transition-colors duration-150 hover:bg-surface-subtle/50 cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <ScanStatusBadge status={run.status} />
                     <span
-                      className="text-xs tabular-nums text-muted-foreground"
+                      className="font-mono text-xs tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(run.started_at)}
                     >
                       {formatRelativeTime(run.started_at)}
@@ -563,14 +563,14 @@ export function SourceDetailPage() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>
                       Seen:{" "}
-                      <strong className="font-semibold tabular-nums text-foreground">
+                      <span className="font-mono font-medium tabular-nums text-foreground">
                         {run.postings_seen}
-                      </strong>
+                      </span>
                     </span>
-                    <span className="tabular-nums">
+                    <span className="font-mono tabular-nums">
                       Duration: {formatDurationMs(run.started_at, run.finished_at)}
                     </span>
-                    <span className="tabular-nums">HTTP: {run.http_requests}</span>
+                    <span className="font-mono tabular-nums">HTTP: {run.http_requests}</span>
                   </div>
                   {run.error_type ? (
                     <p className="truncate font-mono text-xs text-status-danger">
@@ -589,7 +589,6 @@ export function SourceDetailPage() {
             />
           </>
         ) : (
-          /* Desktop Runs Table (>= 768px) */
           <>
             <Table>
               <TableHeader>
@@ -597,8 +596,8 @@ export function SourceDetailPage() {
                   <TableHead>Started</TableHead>
                   <TableHead>Duration</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Seen</TableHead>
-                  <TableHead>HTTP Requests</TableHead>
+                  <TableHead className="text-right">Seen</TableHead>
+                  <TableHead className="text-right">HTTP requests</TableHead>
                   <TableHead>Error</TableHead>
                 </TableRow>
               </TableHeader>
@@ -610,21 +609,21 @@ export function SourceDetailPage() {
                     onClick={() => setSelectedRunId(run.id)}
                   >
                     <TableCell
-                      className="text-xs tabular-nums whitespace-nowrap"
+                      className="font-mono text-xs tabular-nums whitespace-nowrap"
                       title={formatAbsoluteTime(run.started_at)}
                     >
                       {formatRelativeTime(run.started_at)}
                     </TableCell>
-                    <TableCell className="text-xs tabular-nums text-muted-foreground">
+                    <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                       {formatDurationMs(run.started_at, run.finished_at)}
                     </TableCell>
                     <TableCell>
                       <ScanStatusBadge status={run.status} />
                     </TableCell>
-                    <TableCell className="font-semibold tabular-nums">
+                    <TableCell className="text-right font-mono font-medium tabular-nums">
                       {run.postings_seen}
                     </TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">
+                    <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
                       {run.http_requests}
                     </TableCell>
                     <TableCell className="max-w-xs truncate font-mono text-xs text-muted-foreground">
@@ -655,7 +654,7 @@ export function SourceDetailPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
-              Scan Run Details
+              Scan run details
               {selectedRun ? <ScanStatusBadge status={selectedRun.status} /> : null}
             </DialogTitle>
             <DialogDescription className="break-all font-mono text-xs">
@@ -667,34 +666,42 @@ export function SourceDetailPage() {
               <dl className="grid grid-cols-2 gap-3">
                 <div>
                   <dt className="text-xs text-muted-foreground">Started</dt>
-                  <dd className="tabular-nums">{formatAbsoluteTime(selectedRun.started_at)}</dd>
+                  <dd className="font-mono text-xs tabular-nums">
+                    {formatAbsoluteTime(selectedRun.started_at)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Finished</dt>
-                  <dd className="tabular-nums">{formatAbsoluteTime(selectedRun.finished_at)}</dd>
+                  <dd className="font-mono text-xs tabular-nums">
+                    {formatAbsoluteTime(selectedRun.finished_at)}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Postings Seen</dt>
-                  <dd className="font-semibold tabular-nums">{selectedRun.postings_seen}</dd>
+                  <dt className="text-xs text-muted-foreground">Postings seen</dt>
+                  <dd className="font-mono font-medium tabular-nums">
+                    {selectedRun.postings_seen}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">HTTP Requests</dt>
-                  <dd className="font-semibold tabular-nums">{selectedRun.http_requests}</dd>
+                  <dt className="text-xs text-muted-foreground">HTTP requests</dt>
+                  <dd className="font-mono font-medium tabular-nums">
+                    {selectedRun.http_requests}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Complete Scan</dt>
+                  <dt className="text-xs text-muted-foreground">Complete scan</dt>
                   <dd>{selectedRun.is_complete ? "Yes" : "No"}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Duration</dt>
-                  <dd className="tabular-nums">
+                  <dd className="font-mono text-xs tabular-nums">
                     {formatDurationMs(selectedRun.started_at, selectedRun.finished_at)}
                   </dd>
                 </div>
               </dl>
               {selectedRun.error_detail ? (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-status-danger">
+                  <p className="text-xs font-medium text-status-danger">
                     {selectedRun.error_type ?? "Error detail"}
                   </p>
                   <pre className="max-h-56 overflow-auto rounded-lg border border-border bg-surface-subtle p-3 font-mono text-xs whitespace-pre-wrap break-words">
@@ -711,9 +718,9 @@ export function SourceDetailPage() {
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Job Source</DialogTitle>
+            <DialogTitle>Edit job source</DialogTitle>
             <DialogDescription>
-              Re-enabling a paused source automatically resets its failure counter.
+              Re-enabling a paused source automatically resets its failure counter
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveEdit} className="space-y-4">
@@ -746,7 +753,7 @@ export function SourceDetailPage() {
                 id="edit-src-url"
                 value={editCareersUrl}
                 onChange={(e) => setEditCareersUrl(e.target.value)}
-                placeholder="https://…"
+                placeholder="https://..."
               />
             </div>
 
@@ -762,11 +769,11 @@ export function SourceDetailPage() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => setEditOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={updateSource.isPending}>
-                {updateSource.isPending ? "Saving…" : "Save changes"}
+              <Button type="submit" disabled={editSourceMutation.isPending}>
+                {editSourceMutation.isPending ? "Saving…" : "Save changes"}
               </Button>
             </DialogFooter>
           </form>

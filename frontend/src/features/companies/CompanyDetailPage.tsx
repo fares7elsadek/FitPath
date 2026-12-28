@@ -70,7 +70,7 @@ export function CompanyDetailPage() {
 
   const [aliasInput, setAliasInput] = useState("");
   const [aliasError, setAliasError] = useState<string | null>(null);
-  const [removingAliasId, setRemovingAliasId] = useState<string | null>(null);
+  const [removingAliasIds, setRemovingAliasIds] = useState<Set<string>>(() => new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const {
@@ -137,6 +137,7 @@ export function CompanyDetailPage() {
 
   async function handleAddAlias(event: FormEvent) {
     event.preventDefault();
+    if (addAlias.isPending) return;
     const trimmed = aliasInput.trim();
     if (!trimmed) return;
     setAliasError(null);
@@ -151,18 +152,24 @@ export function CompanyDetailPage() {
   }
 
   async function handleRemoveAlias(aliasId: string, label: string) {
-    setRemovingAliasId(aliasId);
+    if (removingAliasIds.has(aliasId)) return;
+    setRemovingAliasIds((prev) => new Set(prev).add(aliasId));
     try {
       await deleteAlias.mutateAsync(aliasId);
       toast.success(`Removed alias "${label}"`);
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setRemovingAliasId(null);
+      setRemovingAliasIds((prev) => {
+        const next = new Set(prev);
+        next.delete(aliasId);
+        return next;
+      });
     }
   }
 
   async function handleDeleteCompany() {
+    if (deleteCompany.isPending) return;
     try {
       await deleteCompany.mutateAsync(company.id);
       toast.success(`Deleted ${company.name}`);
@@ -186,18 +193,18 @@ export function CompanyDetailPage() {
               <Button asChild variant="outline" size="sm">
                 <a href={company.careers_url} target="_blank" rel="noreferrer">
                   Careers page
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </a>
               </Button>
             ) : null}
             <Button asChild size="sm">
               <Link to={`/sources/new?companyId=${company.id}`}>
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add source
               </Link>
             </Button>
             <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
               Delete
             </Button>
           </>
@@ -207,8 +214,8 @@ export function CompanyDetailPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Company Details</CardTitle>
-            <CardDescription>Edit name, canonical domain, careers URL, and notes.</CardDescription>
+            <CardTitle>Company details</CardTitle>
+            <CardDescription>Edit name, canonical domain, careers URL, and notes</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit(onSave)} className="space-y-4">
@@ -232,14 +239,14 @@ export function CompanyDetailPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="edit-careers">Careers URL</Label>
-                <Input id="edit-careers" placeholder="https://…" {...register("careers_url")} />
+                <Input id="edit-careers" placeholder="https://..." {...register("careers_url")} />
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="edit-logo">Logo URL</Label>
                 <Input
                   id="edit-logo"
-                  placeholder="https://… (leave blank to show initials)"
+                  placeholder="Leave blank to show initials"
                   {...register("logo_url")}
                 />
               </div>
@@ -263,7 +270,7 @@ export function CompanyDetailPage() {
             <CardTitle>Aliases</CardTitle>
             <CardDescription>
               Alternate names (e.g. &ldquo;Facebook&rdquo; → Meta) used when resolving company
-              identity.
+              identity
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -274,7 +281,7 @@ export function CompanyDetailPage() {
                   setAliasInput(e.target.value);
                   if (aliasError) setAliasError(null);
                 }}
-                placeholder="Add alias…"
+                placeholder="Add alias"
                 aria-label="New alias"
               />
               <Button type="submit" size="sm" disabled={addAlias.isPending || !aliasInput.trim()}>
@@ -286,22 +293,22 @@ export function CompanyDetailPage() {
             {company.aliases && company.aliases.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {company.aliases.map((alias) => (
-                  <Badge key={alias.id} variant="secondary" className="py-1 pl-3 pr-1.5">
+                  <Badge key={alias.id} variant="secondary" className="py-1 pl-2.5 pr-1">
                     <span>{alias.alias}</span>
                     <button
                       type="button"
                       aria-label={`Remove alias ${alias.alias}`}
-                      disabled={removingAliasId === alias.id}
+                      disabled={removingAliasIds.has(alias.id)}
                       onClick={() => void handleRemoveAlias(alias.id, alias.alias)}
-                      className="ml-1 flex h-6 w-6 sm:h-5 sm:w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-50 cursor-pointer"
+                      className="ml-1 flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-background hover:text-foreground disabled:opacity-50 cursor-pointer"
                     >
-                      <X className="h-3 w-3" />
+                      <X className="h-3 w-3" strokeWidth={1.5} />
                     </button>
                   </Badge>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No aliases added yet.</p>
+              <p className="text-sm text-muted-foreground">No aliases added yet</p>
             )}
           </CardContent>
         </Card>
@@ -310,12 +317,12 @@ export function CompanyDetailPage() {
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>Linked Job Sources</CardTitle>
-            <CardDescription>ATS boards and career feeds linked to {company.name}.</CardDescription>
+            <CardTitle>Linked job sources</CardTitle>
+            <CardDescription>ATS boards and career feeds linked to {company.name}</CardDescription>
           </div>
           <Button asChild size="sm" variant="outline" className="self-start sm:self-auto">
             <Link to={`/sources/new?companyId=${company.id}`}>
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
               Add source
             </Link>
           </Button>
@@ -323,7 +330,7 @@ export function CompanyDetailPage() {
         {linkedSources.length === 0 ? (
           <CardContent>
             <EmptyState
-              icon={<Radar className="h-5 w-5" />}
+              icon={<Radar className="h-4 w-4" strokeWidth={1.5} />}
               title="No sources linked yet"
               description={`Add an ATS job board (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, SmartRecruiters, or Personio) for ${company.name}.`}
               action={
@@ -334,17 +341,17 @@ export function CompanyDetailPage() {
             />
           </CardContent>
         ) : isMobile ? (
-          <div className="divide-y divide-border/80">
+          <div className="divide-y divide-border">
             {linkedSources.map((s) => (
               <div key={s.id} className="space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <Link
                     to={`/sources/${s.id}`}
-                    className="font-display text-sm font-semibold hover:text-primary hover:underline"
+                    className="text-sm font-medium text-foreground hover:text-brand hover:underline"
                   >
                     {s.display_name}
                   </Link>
-                  <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
                     {s.last_posting_count ?? "—"} postings
                   </span>
                 </div>
@@ -353,13 +360,13 @@ export function CompanyDetailPage() {
                   <SourceHealthBadge source={s} />
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
                     Last success: {formatRelativeTime(s.last_success_at)}
                   </span>
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/sources/${s.id}`} aria-label={`View ${s.display_name}`}>
                       View
-                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </Link>
                   </Button>
                 </div>
@@ -373,8 +380,8 @@ export function CompanyDetailPage() {
                 <TableHead>Source</TableHead>
                 <TableHead>Provider</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Last Success</TableHead>
-                <TableHead>Postings</TableHead>
+                <TableHead>Last success</TableHead>
+                <TableHead className="text-right">Postings</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -392,7 +399,7 @@ export function CompanyDetailPage() {
                   <TableCell>
                     <Link
                       to={`/sources/${s.id}`}
-                      className="font-medium hover:text-primary hover:underline"
+                      className="font-medium text-foreground hover:text-brand hover:underline"
                     >
                       {s.display_name}
                     </Link>
@@ -403,17 +410,17 @@ export function CompanyDetailPage() {
                   <TableCell>
                     <SourceHealthBadge source={s} />
                   </TableCell>
-                  <TableCell className="text-xs tabular-nums text-muted-foreground">
+                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                     {formatRelativeTime(s.last_success_at)}
                   </TableCell>
-                  <TableCell className="font-semibold tabular-nums">
+                  <TableCell className="text-right font-mono font-medium tabular-nums">
                     {s.last_posting_count ?? "—"}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button asChild variant="outline" size="sm">
                       <Link to={`/sources/${s.id}`} aria-label={`View ${s.display_name}`}>
                         View
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </Link>
                     </Button>
                   </TableCell>

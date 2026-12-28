@@ -10,10 +10,10 @@ export function ProtectedRoute() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3.5 bg-background px-4">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-4">
         <FitPathMark size="lg" />
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" strokeWidth={1.5} />
           <span>Restoring session…</span>
         </div>
       </div>

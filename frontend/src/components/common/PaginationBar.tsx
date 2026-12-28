@@ -14,10 +14,10 @@ export function PaginationBar({ page, pages, total, onPageChange }: PaginationBa
   const safePages = Math.max(1, pages);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border/80 bg-surface-subtle/35 px-4 py-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-center text-xs sm:text-left sm:text-sm tabular-nums">
-        Page <strong className="font-semibold text-foreground">{page}</strong> of{" "}
-        <strong className="font-semibold text-foreground">{safePages}</strong>{" "}
+    <div className="flex flex-col gap-3 border-t border-border bg-surface-subtle/30 px-4 py-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-center sm:text-left font-mono tabular-nums">
+        Page <span className="font-medium text-foreground">{page}</span> of{" "}
+        <span className="font-medium text-foreground">{safePages}</span>{" "}
         <span className="text-muted-foreground">({total} total)</span>
       </span>
       <div className="flex items-center gap-2">
@@ -28,7 +28,7 @@ export function PaginationBar({ page, pages, total, onPageChange }: PaginationBa
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
           Previous
         </Button>
         <Button
@@ -39,7 +39,7 @@ export function PaginationBar({ page, pages, total, onPageChange }: PaginationBa
           onClick={() => onPageChange(page + 1)}
         >
           Next
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
         </Button>
       </div>
     </div>
