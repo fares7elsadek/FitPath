@@ -39,6 +39,10 @@ class FitpathyJobVerdictSchema(BaseModel):
     """Minimal OpenAPI-safe schema for Gemini structured output (bounds enforced in Python)."""
 
     index: int
+    # Declared before the verdict so the model checks the gates first
+    job_function: str
+    failed_gates: list[int]
+    gate_evidence: str
     decision: Literal["relevant", "rejected"]
     match_percentage: int
     reason: str
@@ -149,12 +153,19 @@ class GeminiProvider(LLMInterface):
                 continue
 
             pct = max(0, min(100, int(item.match_percentage)))
-            if item.decision == "relevant" and pct >= ai_model.approval_min_match_pct:
+            # A failed gate rejects the job even if the model says otherwise
+            if item.failed_gates:
+                pct = min(pct, 49)
+            if not item.failed_gates and item.decision == "relevant" and pct >= ai_model.approval_min_match_pct:
                 final_decision = FilterDecision.APPROVED_BY_FITPATHY
             else:
                 final_decision = FilterDecision.REJECTED
 
-            cleaned_reason = item.reason.strip()[:400] or "Evaluated by Fitpathy."
+            cleaned_reason = item.reason.strip() or "Evaluated by Fitpathy."
+            if item.failed_gates:
+                gates = ", ".join(str(g) for g in item.failed_gates)
+                cleaned_reason = f"Gate {gates}: {item.gate_evidence.strip()[:120]} | {cleaned_reason}"
+            cleaned_reason = cleaned_reason[:400]
             verdicts[job_id] = AIEvaluationVerdict(
                 job_id=job_id,
                 decision=final_decision,
