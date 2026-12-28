@@ -19,6 +19,7 @@ from app.modules.companies.infrastructure.models.company_model import (
 )
 from app.modules.filtering.infrastructure.models.filter_model import (
     AIEvaluationBatchModel,
+    AIModel,
     FilterProfileModel,
     JobAIEvaluationModel,
     JobDecisionOverrideModel,
@@ -35,6 +36,7 @@ from app.modules.sources.infrastructure.models.source_model import JobSourceMode
 
 __all__ = [
     "AIEvaluationBatchModel",
+    "AIModel",
     "ApplicationDocumentModel",
     "ApplicationEventModel",
     "ApplicationInterviewModel",

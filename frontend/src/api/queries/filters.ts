@@ -2,12 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrapOrThrow } from "@/api/client";
 import type {
+  AIModel,
+  AIModelListResponse,
   AIStatus,
+  CreateAIModelRequest,
   FilterOptions,
   FilterPreview,
   FilterProfile,
   FilterProfilePayload,
   ReevaluateResponse,
+  UpdateAIModelRequest,
 } from "@/api/types";
 import { jobKeys } from "./jobs";
 
@@ -16,6 +20,7 @@ export const filterKeys = {
   profile: () => [...filterKeys.all, "profile"] as const,
   options: () => [...filterKeys.all, "options"] as const,
   aiStatus: () => [...filterKeys.all, "ai-status"] as const,
+  aiModels: () => [...filterKeys.all, "ai-models"] as const,
 };
 
 export function useFilterProfileQuery() {
@@ -103,7 +108,73 @@ export function useTriggerAIEvaluateMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiModels() });
       void qc.invalidateQueries({ queryKey: jobKeys.all });
+    },
+  });
+}
+
+export function useAIModelsQuery() {
+  return useQuery({
+    queryKey: filterKeys.aiModels(),
+    queryFn: async (): Promise<AIModelListResponse> => {
+      const res = await api.GET("/api/v1/filters/ai-models");
+      return unwrapOrThrow(res);
+    },
+  });
+}
+
+export function useCreateAIModelMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreateAIModelRequest): Promise<AIModel> => {
+      const res = await api.POST("/api/v1/filters/ai-models", { body });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: filterKeys.aiModels() });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
+    },
+  });
+}
+
+export function useUpdateAIModelMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      modelId,
+      body,
+    }: {
+      modelId: string;
+      body: UpdateAIModelRequest;
+    }): Promise<AIModel> => {
+      const res = await api.PATCH("/api/v1/filters/ai-models/{model_id}", {
+        params: { path: { model_id: modelId } },
+        body,
+      });
+      return unwrapOrThrow(res);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: filterKeys.aiModels() });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
+    },
+  });
+}
+
+export function useDeleteAIModelMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (modelId: string): Promise<void> => {
+      const res = await api.DELETE("/api/v1/filters/ai-models/{model_id}", {
+        params: { path: { model_id: modelId } },
+      });
+      if (res.error) {
+        unwrapOrThrow(res);
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: filterKeys.aiModels() });
+      void qc.invalidateQueries({ queryKey: filterKeys.aiStatus() });
     },
   });
 }

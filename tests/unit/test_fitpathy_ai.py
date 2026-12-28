@@ -8,12 +8,14 @@ import pytest
 from app.modules.applications.domain.entities.application_entity import ApplicationSettings
 from app.modules.filtering.application.use_cases.filter_use_cases import FilterService
 from app.modules.filtering.domain.entities.filter_entity import (
+    AIModelDataClass,
     FilterProfile,
     JobDecisionOverride,
     JobFilterEvaluation,
     RuleOutcome,
     RuleResult,
 )
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
 from app.modules.filtering.domain.services.ai_prompt_builder import (
     AI_PROMPT_VERSION,
     build_batch_prompt,
@@ -35,8 +37,14 @@ from app.modules.filtering.infrastructure.llms.GeminiProvider import (
 )
 from app.modules.jobs.domain.entities.job_entity import FilterDecision, Job, JobPosting, JobStatus
 from app.modules.jobs.domain.repository.job_repository import JobEvaluationInput
+from app.shared.infrastructure.encryption import SecretEncryptionService
 from tests.api.test_jobs_and_filters_endpoints import FakeFilterRepository, FakeJobRepository
-from tests.conftest import FakeClock, FakeUnitOfWork, make_test_settings
+from tests.conftest import (
+    TEST_ENCRYPTION_KEY,
+    FakeClock,
+    FakeUnitOfWork,
+    make_test_settings,
+)
 
 
 def _make_llm_item(
@@ -98,6 +106,36 @@ def _make_llm_item(
     )
 
 
+def _make_ai_model(
+    user_id: UUID,
+    *,
+    enc: SecretEncryptionService,
+    model_id: str = "gemini-2.5-flash-lite",
+    priority: int = 1,
+    enabled: bool = True,
+    api_key: str = "AIzaSyTestSecretKey1234",
+    jobs_batch_size: int = 10,
+    max_batches_per_run: int = 5,
+    min_seconds_between_requests: int = 0,
+    max_requests_per_day: int = 5,
+    approval_min_match_pct: int = 60,
+) -> AIModelDataClass:
+    return AIModelDataClass(
+        user_id=user_id,
+        agent_name="Fitpathy",
+        provider=AIProvider.GEMINI,
+        model_id=model_id,
+        priority=priority,
+        enabled=enabled,
+        encrypted_api_key=enc.encrypt(api_key),
+        jobs_batch_size=jobs_batch_size,
+        max_batches_per_run=max_batches_per_run,
+        min_seconds_between_requests=min_seconds_between_requests,
+        max_requests_per_day=max_requests_per_day,
+        approval_min_match_pct=approval_min_match_pct,
+    )
+
+
 def test_prompt_builder_includes_candidate_summary_base_cv_and_scales_tokens() -> None:
     profile = FilterProfile(
         user_id=uuid4(),
@@ -138,9 +176,12 @@ cv:
         output_tokens_per_job=180,
         max_output_tokens_cap=4096,
     )
-    assert compute_max_input_tokens(
-        batch_size=10, input_tokens_per_job=700, max_input_tokens_cap=16000
-    ) == 8240
+    assert (
+        compute_max_input_tokens(
+            batch_size=10, input_tokens_per_job=700, max_input_tokens_cap=16000
+        )
+        == 8240
+    )
 
 
 def test_pack_job_batches_respects_batch_size_and_token_cap() -> None:
@@ -174,13 +215,24 @@ def test_pack_job_batches_respects_batch_size_and_token_cap() -> None:
     assert sum(len(b) for b in tight_batches) == 4
 
 
-async def test_gemini_provider_parses_batch_enforces_threshold_and_handles_429() -> None:
-    profile = FilterProfile(user_id=uuid4())
+async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> None:
+    enc = SecretEncryptionService(TEST_ENCRYPTION_KEY)
+    user_id = uuid4()
+    profile = FilterProfile(user_id=user_id)
+    ai_model = _make_ai_model(
+        user_id,
+        enc=enc,
+        model_id="gemini-2.5-flash-lite",
+        api_key="AIzaSyDecryptedPlaintextKey",
+        approval_min_match_pct=60,
+    )
+
     item1 = _make_llm_item(title="Strong Python Match")
     item2 = _make_llm_item(title="Borderline Low Score")
     item3 = _make_llm_item(title="Clear Mismatch")
 
     captured_calls: list[dict[str, Any]] = []
+    seen_api_keys: list[str] = []
 
     class _FakeModels:
         async def generate_content(self, **kwargs: Any) -> Any:
@@ -223,24 +275,26 @@ async def test_gemini_provider_parses_batch_enforces_threshold_and_handles_429()
                 usage_metadata=SimpleNamespace(prompt_token_count=1500, candidates_token_count=320),
             )
 
-    fake_client = SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
+    def _fake_client_factory(plain_key: str) -> Any:
+        seen_api_keys.append(plain_key)
+        return SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
+
     provider = GeminiProvider(
-        api_key="test-key",
-        model_id="gemini-3.5-flash-lite",
-        thinking_budget=0,
-        approval_min_match_pct=60,
-        client=fake_client,
+        encryption_service=enc,
+        client_factory=_fake_client_factory,
     )
 
     result = await provider.evaluate_batch(
+        ai_model=ai_model,
         jobs=[item1, item2, item3],
         candidate_profile=profile,
     )
+    assert seen_api_keys == ["AIzaSyDecryptedPlaintextKey"]
     assert len(captured_calls) == 1
-    # Gemini 3+ must NOT receive numeric thinking_config and AFC should be disabled
+    assert captured_calls[0]["model"] == "gemini-2.5-flash-lite"
     sent_config = captured_calls[0]["config"]
-    assert sent_config.thinking_config is None
     assert sent_config.automatic_function_calling.disable is True
+    assert result.model_id == ai_model.id
     assert result.input_tokens == 1500
     assert result.output_tokens == 320
     assert result.verdicts[item1.job_input.job.id].decision == FilterDecision.APPROVED_BY_FITPATHY
@@ -255,27 +309,34 @@ async def test_gemini_provider_parses_batch_enforces_threshold_and_handles_429()
             raise RuntimeError("429 RESOURCE_EXHAUSTED: Free tier quota exceeded")
 
     rl_provider = GeminiProvider(
-        api_key="test-key",
-        model_id="gemini-2.5-flash-lite",
-        client=SimpleNamespace(aio=SimpleNamespace(models=_RateLimitedModels())),
+        encryption_service=enc,
+        client_factory=lambda _: SimpleNamespace(aio=SimpleNamespace(models=_RateLimitedModels())),
     )
     with pytest.raises(LLMRateLimitError):
-        await rl_provider.evaluate_batch(jobs=[item1], candidate_profile=profile)
+        await rl_provider.evaluate_batch(
+            ai_model=ai_model,
+            jobs=[item1],
+            candidate_profile=profile,
+        )
 
 
 class _StubLLMProvider(LLMInterface):
-    def __init__(self, *, fail_on_call: int | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        fail_on_call: int | None = None,
+        rate_limit_model_ids: set[UUID] | None = None,
+    ) -> None:
         self.calls: list[list[UUID]] = []
+        self.models_used: list[UUID] = []
         self.seen_base_cv: list[str | None] = []
         self.fail_on_call = fail_on_call
-        self.generation_model_id = "gemini-2.5-flash-lite"
-
-    def set_generation_model(self, model_id: str) -> None:
-        self.generation_model_id = model_id
+        self.rate_limit_model_ids = rate_limit_model_ids or set()
 
     async def evaluate_batch(
         self,
         *,
+        ai_model: AIModelDataClass,
         jobs: list[LLMJobEvaluationInput],
         candidate_profile: FilterProfile,
         base_cv_yaml: str | None = None,
@@ -283,8 +344,11 @@ class _StubLLMProvider(LLMInterface):
         _ = candidate_profile
         call_num = len(self.calls) + 1
         self.calls.append([j.job_input.job.id for j in jobs])
+        self.models_used.append(ai_model.id)
         self.seen_base_cv.append(base_cv_yaml)
 
+        if ai_model.id in self.rate_limit_model_ids:
+            raise LLMRateLimitError(f"429 quota exceeded on {ai_model.model_id}")
         if self.fail_on_call is not None and call_num == self.fail_on_call:
             raise LLMRateLimitError("429 quota exceeded")
 
@@ -309,7 +373,7 @@ class _StubLLMProvider(LLMInterface):
                 )
         return AIBatchEvaluationResult(
             verdicts=verdicts,
-            model_id=self.generation_model_id,
+            model_id=ai_model.id,
             prompt_version=AI_PROMPT_VERSION,
             input_tokens=900,
             output_tokens=200,
@@ -333,6 +397,8 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
     job_repo = FakeJobRepository(filter_repo)
     uow = FakeUnitOfWork()
     clock = FakeClock()
+    settings = make_test_settings()
+    enc = SecretEncryptionService(settings.encryption_key)
 
     profile = await filter_repo.get_or_create_profile(user_id)
     profile.candidate_summary = "Python/FastAPI engineer open to EU relocation."
@@ -370,13 +436,6 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
         )
     )
 
-    settings = make_test_settings(
-        llm_api_key="test-key",
-        llm_generation_model_id="gemini-2.5-flash-lite",
-        llm_jobs_batch_size=10,
-        llm_min_seconds_between_requests=0.0,
-        llm_max_requests_per_day=5,
-    )
     provider = _StubLLMProvider()
     service = FilterService(
         filter_repo=filter_repo,
@@ -386,6 +445,25 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
         llm_provider=provider,
         settings=settings,
         app_repo=_FakeAppRepo("cv:\n  name: Fares Elsadek\n"),  # type: ignore[arg-type]
+        encryption_service=enc,
+    )
+
+    # 0. Without any enabled AI model, Fitpathy must NOT run at all
+    empty_summary = await service.evaluate_ai_pending_for_user(user_id)
+    assert empty_summary.batches_sent == 0
+    assert empty_summary.evaluated_jobs == 0
+    assert empty_summary.daily_limit_reached is False
+    assert provider.calls == []
+
+    # Add an enabled model and run
+    model1 = await filter_repo.create_ai_model(
+        _make_ai_model(
+            user_id,
+            enc=enc,
+            priority=1,
+            jobs_batch_size=10,
+            max_requests_per_day=5,
+        )
     )
 
     summary = await service.evaluate_ai_pending_for_user(user_id)
@@ -394,6 +472,7 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
     assert summary.approved_jobs == 1
     assert summary.rejected_jobs == 1
     assert provider.seen_base_cv == ["cv:\n  name: Fares Elsadek\n"]
+    assert provider.models_used == [model1.id]
 
     # Hard-gated rejected and manual-overridden jobs were NEVER sent to AI
     sent_ids = set(provider.calls[0])
@@ -412,7 +491,9 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
     assert summary2.batches_sent == 0
     assert len(provider.calls) == 1
 
-    # Rate limit on batch 2 stops cleanly after committing batch 1
+    # Rate limit on batch 2 stops cleanly after committing batch 1 when no fallback model exists
+    model1.jobs_batch_size = 1
+    model1.max_requests_per_day = 10
     j_extra1, _ = job_repo.seed_job(title="Extra Python 1", decision=FilterDecision.NEEDS_REVIEW)
     j_extra2, _ = job_repo.seed_job(title="Extra Python 2", decision=FilterDecision.NEEDS_REVIEW)
     for j in (j_extra1, j_extra2):
@@ -436,15 +517,144 @@ async def test_filter_service_fitpathy_batching_hard_gate_override_and_rate_limi
         uow=uow,
         clock=clock,
         llm_provider=rl_provider,
-        settings=make_test_settings(
-            llm_api_key="test-key",
-            llm_jobs_batch_size=1,
-            llm_min_seconds_between_requests=0.0,
-            llm_max_batches_per_run=5,
-            llm_max_requests_per_day=10,
-        ),
+        settings=settings,
+        encryption_service=enc,
     )
     rl_summary = await rl_service.evaluate_ai_pending_for_user(user_id)
     assert rl_summary.rate_limited is True
     assert rl_summary.batches_sent == 1
     assert rl_summary.evaluated_jobs == 1
+
+
+async def test_multi_model_priority_daily_quota_and_429_rollover() -> None:
+    user_id = uuid4()
+    filter_repo = FakeFilterRepository()
+    job_repo = FakeJobRepository(filter_repo)
+    uow = FakeUnitOfWork()
+    clock = FakeClock()
+    settings = make_test_settings()
+    enc = SecretEncryptionService(settings.encryption_key)
+
+    profile = await filter_repo.get_or_create_profile(user_id)
+
+    # Seed 3 pending jobs with batch_size=1 so each job takes 1 batch
+    jobs = [
+        job_repo.seed_job(title=f"Python Engineer #{i}", decision=FilterDecision.NEEDS_REVIEW)[0]
+        for i in range(3)
+    ]
+    for j in jobs:
+        await filter_repo.upsert_evaluation(
+            JobFilterEvaluation(
+                job_id=j.id,
+                user_id=user_id,
+                decision=FilterDecision.NEEDS_REVIEW,
+                rule_results=[],
+                extracted_facts={},
+                profile_version=profile.version,
+                rules_version=2,
+                evaluated_at=clock.now(),
+            )
+        )
+
+    # Priority 1: disabled (must be skipped)
+    m_disabled = await filter_repo.create_ai_model(
+        _make_ai_model(
+            user_id,
+            enc=enc,
+            model_id="gemini-disabled",
+            priority=1,
+            enabled=False,
+            jobs_batch_size=1,
+            max_requests_per_day=5,
+        )
+    )
+    # Priority 2: enabled, daily limit = 1
+    m_primary = await filter_repo.create_ai_model(
+        _make_ai_model(
+            user_id,
+            enc=enc,
+            model_id="gemini-2.5-flash-lite",
+            priority=2,
+            enabled=True,
+            jobs_batch_size=1,
+            max_requests_per_day=1,
+            max_batches_per_run=5,
+        )
+    )
+    # Priority 3: enabled, hits 429
+    m_rate_limited = await filter_repo.create_ai_model(
+        _make_ai_model(
+            user_id,
+            enc=enc,
+            model_id="gemini-2.5-flash",
+            priority=3,
+            enabled=True,
+            jobs_batch_size=1,
+            max_requests_per_day=2,
+            max_batches_per_run=5,
+        )
+    )
+    # Priority 4: enabled fallback, daily limit = 2
+    m_fallback = await filter_repo.create_ai_model(
+        _make_ai_model(
+            user_id,
+            enc=enc,
+            model_id="gemini-2.0-flash",
+            priority=4,
+            enabled=True,
+            jobs_batch_size=1,
+            max_requests_per_day=2,
+            max_batches_per_run=5,
+        )
+    )
+
+    provider = _StubLLMProvider(rate_limit_model_ids={m_rate_limited.id})
+    service = FilterService(
+        filter_repo=filter_repo,
+        job_repo=job_repo,
+        uow=uow,
+        clock=clock,
+        llm_provider=provider,
+        settings=settings,
+        encryption_service=enc,
+    )
+
+    summary = await service.evaluate_ai_pending_for_user(user_id)
+    assert summary.evaluated_jobs == 3
+    assert summary.batches_sent == 3
+    assert summary.remaining_pending == 0
+    assert summary.rate_limited is False  # Fallback succeeded after m_rate_limited hit 429
+
+    # Execution sequence:
+    # 1. m_disabled skipped
+    # 2. m_primary runs 1 batch (hits daily cap = 1)
+    # 3. m_rate_limited attempted -> 429 -> rolled over
+    # 4. m_fallback handles the remaining 2 batches
+    assert m_disabled.id not in provider.models_used
+    assert provider.models_used == [
+        m_primary.id,
+        m_rate_limited.id,
+        m_fallback.id,
+        m_fallback.id,
+    ]
+
+    # Now both m_primary (1/1) and m_fallback (2/2) are at capacity; m_rate_limited has 1/2.
+    # Exhaust m_rate_limited too and verify next run refuses to execute.
+    j_extra, _ = job_repo.seed_job(title="Extra Python", decision=FilterDecision.NEEDS_REVIEW)
+    await filter_repo.upsert_evaluation(
+        JobFilterEvaluation(
+            job_id=j_extra.id,
+            user_id=user_id,
+            decision=FilterDecision.NEEDS_REVIEW,
+            rule_results=[],
+            extracted_facts={},
+            profile_version=profile.version,
+            rules_version=2,
+            evaluated_at=clock.now(),
+        )
+    )
+    m_rate_limited.max_requests_per_day = 1  # already has 1 batch logged
+    exhausted_summary = await service.evaluate_ai_pending_for_user(user_id)
+    assert exhausted_summary.batches_sent == 0
+    assert exhausted_summary.evaluated_jobs == 0
+    assert exhausted_summary.daily_limit_reached is True

@@ -4,6 +4,7 @@ from uuid import UUID
 
 from app.modules.filtering.domain.entities.filter_entity import (
     AIEvaluationBatchLog,
+    AIModelDataClass,
     FilterProfile,
     JobAIEvaluation,
     JobDecisionOverride,
@@ -50,8 +51,34 @@ class FilterRepository(Protocol):
 
     async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None: ...
 
-    async def count_ai_batches_since(self, since: datetime) -> int: ...
+    async def count_ai_batches_since(
+        self, since: datetime, user_id: UUID, model_id: UUID
+    ) -> int: ...
+
+    async def count_ai_batches_by_model_since(
+        self, user_id: UUID, since: datetime
+    ) -> dict[UUID, int]: ...
 
     async def get_latest_ai_batch(self, user_id: UUID) -> AIEvaluationBatchLog | None: ...
 
     async def is_ai_evaluation_active(self, user_id: UUID) -> bool: ...
+
+    async def get_ai_model(
+        self,
+        user_id: UUID,
+        since: datetime,
+        *,
+        exclude_model_ids: set[UUID] | None = None,
+    ) -> AIModelDataClass | None: ...
+
+    async def list_ai_models(self, user_id: UUID) -> list[AIModelDataClass]: ...
+
+    async def get_ai_model_by_id(
+        self, user_id: UUID, model_id: UUID
+    ) -> AIModelDataClass | None: ...
+
+    async def create_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass: ...
+
+    async def update_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass: ...
+
+    async def delete_ai_model(self, user_id: UUID, model_id: UUID) -> bool: ...

@@ -38,6 +38,7 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { AIModelsSection } from "@/features/filters/AIModelsSection";
 import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -709,6 +710,9 @@ export function FilterSettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* AI Models & Quota Pool */}
+          <AIModelsSection />
 
           {/* Fitpathy Candidate Context */}
           <Card className="border-agent-border">

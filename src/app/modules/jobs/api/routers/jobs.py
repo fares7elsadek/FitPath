@@ -10,6 +10,7 @@ from app.modules.filtering.api.schemas.filter_schemas import (
     RejectionRuleCount,
     RuleResultResponse,
 )
+from app.modules.filtering.domain.entities.filter_entity import JobAIEvaluation
 from app.modules.jobs.api.schemas.job_schemas import (
     BulkOverrideResponse,
     BulkSetOverrideRequest,
@@ -36,6 +37,25 @@ jobs_router = APIRouter(
     tags=["jobs"],
     dependencies=[Depends(get_current_user)],
 )
+
+
+def _to_ai_eval_response(
+    ev: JobAIEvaluation | None,
+) -> JobAIEvaluationResponse | None:
+    if ev is None:
+        return None
+    return JobAIEvaluationResponse(
+        agent_name=ev.agent_name,
+        model_id=ev.model_name or str(ev.model_id),
+        prompt_version=ev.prompt_version,
+        stage1_decision=ev.stage1_decision,
+        decision=ev.decision,
+        match_percentage=ev.match_percentage,
+        reason=ev.reason,
+        strengths=ev.strengths,
+        concerns=ev.concerns,
+        evaluated_at=ev.evaluated_at,
+    )
 
 
 @jobs_router.get(
@@ -113,11 +133,7 @@ async def list_jobs(
             has_override=row.has_override,
             override_decision=row.override_decision,
             override_note=row.override_note,
-            ai_evaluation=(
-                JobAIEvaluationResponse.model_validate(row.ai_evaluation)
-                if row.ai_evaluation is not None
-                else None
-            ),
+            ai_evaluation=_to_ai_eval_response(row.ai_evaluation),
             application_id=row.application_id,
             application_status=row.application_status,
             apply_url=row.apply_url,
@@ -213,11 +229,7 @@ async def get_job_detail(
         evaluation_decision=detail.evaluation_decision,
         override_decision=detail.override_decision,
         override_note=detail.override_note,
-        ai_evaluation=(
-            JobAIEvaluationResponse.model_validate(detail.ai_evaluation)
-            if detail.ai_evaluation is not None
-            else None
-        ),
+        ai_evaluation=_to_ai_eval_response(detail.ai_evaluation),
         application_id=detail.application_id,
         application_status=detail.application_status,
         description_html=primary.description_html if primary else None,

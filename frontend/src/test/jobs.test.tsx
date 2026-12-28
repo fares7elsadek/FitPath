@@ -206,6 +206,7 @@ describe("Jobs & Filters flows", () => {
           ],
         }),
       ),
+      http.get("/api/v1/filters/ai-models", () => HttpResponse.json({ items: [] })),
       http.post("/api/v1/filters/preview", () =>
         HttpResponse.json({
           evaluated_count: 10,
@@ -684,4 +685,128 @@ describe("Jobs & Filters flows", () => {
       { timeout: 6_000 },
     );
   }, 15_000);
+
+  it("manages multiple AI models (create, toggle, delete) in Filter Settings", async () => {
+    const user = userEvent.setup();
+    const models: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.get("/api/v1/filters/profile", () =>
+        HttpResponse.json({
+          id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          user_id: "11111111-1111-1111-1111-111111111111",
+          home_country_code: "EG",
+          target_role_families: ["backend"],
+          include_title_keywords: [],
+          exclude_title_keywords: [],
+          excluded_seniority: ["senior"],
+          years_of_experience: 1,
+          experience_tolerance_years: 1,
+          known_skills: ["python"],
+          known_languages: ["english"],
+          accepted_work_modes: ["remote"],
+          relocation_regions: ["EU"],
+          excluded_employment_types: ["internship"],
+          unknown_visa_policy: "needs_review",
+          respect_remote_scope: true,
+          version: 1,
+          created_at: "2026-12-22T00:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get("/api/v1/filters/options", () =>
+        HttpResponse.json({
+          role_families: [{ id: "backend", label: "Backend Engineering" }],
+          skills: [{ id: "python", label: "Python", category: "language", implies: [] }],
+          spoken_languages: [{ id: "english", label: "English" }],
+          countries: [{ code: "EG", name: "Egypt" }],
+          relocation_regions: [{ code: "EU", label: "European Union (EU)" }],
+          seniority_levels: [{ id: "senior", label: "Senior" }],
+          work_modes: [{ id: "remote", label: "Remote" }],
+          employment_types: [{ id: "internship", label: "Internship" }],
+          unknown_visa_policies: [{ id: "needs_review", label: "Mark as Needs Review" }],
+        }),
+      ),
+      http.get("/api/v1/filters/ai-status", () =>
+        HttpResponse.json({
+          enabled: models.some((m) => m.enabled),
+          agent_name: "Fitpathy",
+          model_id: (models.find((m) => m.enabled)?.model_id as string | undefined) ?? null,
+          batch_size: 10,
+          pending_jobs: 0,
+          batches_used_today: 0,
+          daily_batch_limit: models.reduce(
+            (sum, m) => sum + (m.enabled ? Number(m.max_requests_per_day) : 0),
+            0,
+          ),
+          enabled_models_count: models.filter((m) => m.enabled).length,
+          available_models_count: models.filter((m) => m.enabled).length,
+        }),
+      ),
+      http.get("/api/v1/filters/ai-models", () => HttpResponse.json({ items: models })),
+      http.post("/api/v1/filters/ai-models", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        const created = {
+          id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          user_id: "11111111-1111-1111-1111-111111111111",
+          agent_name: body.agent_name ?? "Fitpathy",
+          provider: body.provider ?? "gemini",
+          model_id: body.model_id,
+          priority: body.priority ?? 1,
+          enabled: body.enabled ?? true,
+          api_key_preview: "AIza••••9876",
+          jobs_batch_size: body.jobs_batch_size ?? 10,
+          input_tokens_per_job: body.input_tokens_per_job ?? 700,
+          output_tokens_per_job: body.output_tokens_per_job ?? 180,
+          max_input_tokens: body.max_input_tokens ?? 16000,
+          max_output_tokens: body.max_output_tokens ?? 4096,
+          temperature: body.temperature ?? 0.1,
+          approval_min_match_pct: body.approval_min_match_pct ?? 60,
+          max_batches_per_run: body.max_batches_per_run ?? 5,
+          min_seconds_between_requests: body.min_seconds_between_requests ?? 20,
+          max_requests_per_day: body.max_requests_per_day ?? 400,
+          batches_used_today: 0,
+          remaining_requests_today: body.max_requests_per_day ?? 400,
+          has_capacity: Boolean(body.enabled ?? true),
+          created_at: "2026-12-28T10:00:00Z",
+          updated_at: "2026-12-28T10:00:00Z",
+        };
+        models.push(created);
+        return HttpResponse.json(created, { status: 201 });
+      }),
+      http.patch("/api/v1/filters/ai-models/:modelId", async ({ params, request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        const target = models.find((m) => m.id === params.modelId);
+        if (!target) return HttpResponse.json({ detail: "Not found" }, { status: 404 });
+        Object.assign(target, body);
+        target.has_capacity = Boolean(target.enabled);
+        return HttpResponse.json(target);
+      }),
+      http.delete("/api/v1/filters/ai-models/:modelId", ({ params }) => {
+        const idx = models.findIndex((m) => m.id === params.modelId);
+        if (idx >= 0) models.splice(idx, 1);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/filters"] });
+
+    expect(await screen.findByText("No AI models configured")).toBeInTheDocument();
+
+    // Add first AI model
+    await user.click(screen.getByRole("button", { name: /Add your first AI model/i }));
+    await user.type(screen.getByLabelText(/API key/i), "AIzaSyMySuperSecretKey9876");
+    await user.click(screen.getByRole("button", { name: "Add model" }));
+
+    // Appears in pool with masked key preview and priority #1
+    expect(await screen.findByText("AIza••••9876")).toBeInTheDocument();
+    expect(screen.getByText("#1")).toBeInTheDocument();
+
+    // Delete model with confirmation
+    await user.click(screen.getByRole("button", { name: "Delete gemini-2.5-flash-lite" }));
+    expect(await screen.findByText("Delete AI model?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete model" }));
+
+    expect(await screen.findByText("No AI models configured")).toBeInTheDocument();
+  });
 });

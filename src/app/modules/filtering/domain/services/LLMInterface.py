@@ -4,7 +4,11 @@ from http import HTTPStatus
 from typing import Any
 from uuid import UUID
 
-from app.modules.filtering.domain.entities.filter_entity import FilterProfile, RuleResult
+from app.modules.filtering.domain.entities.filter_entity import (
+    AIModelDataClass,
+    FilterProfile,
+    RuleResult,
+)
 from app.modules.jobs.domain.entities.job_entity import FilterDecision
 from app.modules.jobs.domain.repository.job_repository import JobEvaluationInput
 from app.shared.domain.exceptions import AppException
@@ -54,7 +58,7 @@ class AIEvaluationVerdict:
 @dataclass(frozen=True, slots=True)
 class AIBatchEvaluationResult:
     verdicts: dict[UUID, AIEvaluationVerdict]
-    model_id: str
+    model_id: UUID
     prompt_version: int
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -64,12 +68,10 @@ class LLMInterface(ABC):
     """Provider-agnostic contract for Fitpathy batched job evaluations."""
 
     @abstractmethod
-    def set_generation_model(self, model_id: str) -> None: ...
-
-    @abstractmethod
     async def evaluate_batch(
         self,
         *,
+        ai_model: AIModelDataClass,
         jobs: list[LLMJobEvaluationInput],
         candidate_profile: FilterProfile,
         base_cv_yaml: str | None = None,

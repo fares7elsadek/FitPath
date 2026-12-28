@@ -1,9 +1,15 @@
+from cryptography.fernet import Fernet
 import psycopg.conninfo
 from pydantic import ValidationError
 import pytest
 from sqlalchemy.engine import URL
 
 from app.config import asyncpg_connect_args, normalize_asyncpg_url
+from app.shared.infrastructure.encryption import (
+    SecretDecryptionError,
+    SecretEncryptionService,
+    mask_api_key,
+)
 from tests.conftest import make_test_settings
 
 
@@ -19,6 +25,38 @@ def test_settings_accepts_strong_jwt_secret() -> None:
 def test_settings_rejects_short_jwt_secret() -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET must be at least 32 characters"):
         make_test_settings(jwt_secret="too-short")
+
+
+def test_settings_validates_encryption_key_and_has_no_single_llm_config() -> None:
+    with pytest.raises(ValidationError, match="ENCRYPTION_KEY must be at least 32 characters"):
+        make_test_settings(encryption_key="short-key")
+
+    settings = make_test_settings(encryption_key=Fernet.generate_key().decode("ascii"))
+    assert not hasattr(settings, "llm_api_key")
+    assert not hasattr(settings, "llm_generation_model_id")
+    assert not hasattr(settings, "is_llm_configured")
+
+
+def test_secret_encryption_service_roundtrip_and_masking() -> None:
+    fernet_key = Fernet.generate_key().decode("ascii")
+    svc = SecretEncryptionService(fernet_key)
+    ciphertext = svc.encrypt("AIzaSySuperSecretKey9876")
+    assert ciphertext != "AIzaSySuperSecretKey9876"
+    assert svc.decrypt(ciphertext) == "AIzaSySuperSecretKey9876"
+    assert svc.preview_encrypted(ciphertext) == "AIza••••9876"
+
+    # Also accepts any >=32 char passphrase via deterministic SHA-256 key derivation
+    passphrase_svc = SecretEncryptionService("0123456789abcdef0123456789abcdef")
+    ct2 = passphrase_svc.encrypt("sk-test-12345678")
+    assert passphrase_svc.decrypt(ct2) == "sk-test-12345678"
+
+    # Decrypting with a different key fails cleanly
+    wrong_svc = SecretEncryptionService("ffffffffffffffffffffffffffffffff")
+    with pytest.raises(SecretDecryptionError):
+        wrong_svc.decrypt(ct2)
+    assert wrong_svc.preview_encrypted(ct2) == "••••••••"
+    assert mask_api_key("short") == "••••hort"
+    assert mask_api_key("abc") == "••••"
 
 
 def test_settings_rejects_invalid_app_env() -> None:

@@ -242,17 +242,19 @@ export function useFitpathyRunner(options?: {
 
     try {
       const res = await triggerMutation.mutateAsync();
-      const now = Date.now();
-      setActiveRun({
-        initialPending: baseline,
-        lastPending: baseline,
-        startedAtMs: now,
-        lastActivityAtMs: now,
-        observedServerRunning: false,
-        triggeredLocally: true,
-      });
       if (res.enqueued) {
-        toast.success(`${agentName} started — evaluating ${baseline} job${baseline === 1 ? "" : "s"}…`);
+        const now = Date.now();
+        setActiveRun({
+          initialPending: baseline,
+          lastPending: baseline,
+          startedAtMs: now,
+          lastActivityAtMs: now,
+          observedServerRunning: false,
+          triggeredLocally: true,
+        });
+        toast.success(
+          `${agentName} started — evaluating ${baseline} job${baseline === 1 ? "" : "s"}…`,
+        );
       } else {
         toast.info(res.message);
       }
@@ -263,7 +265,12 @@ export function useFitpathyRunner(options?: {
 
   const isRunning = Boolean(aiStatus?.enabled) && (serverRunning || run !== null);
   const quotaReached = Boolean(
-    aiStatus && aiStatus.daily_batch_limit > 0 && aiStatus.batches_used_today >= aiStatus.daily_batch_limit,
+    aiStatus &&
+      aiStatus.enabled &&
+      ((typeof aiStatus.available_models_count === "number" &&
+        aiStatus.available_models_count === 0) ||
+        (aiStatus.daily_batch_limit > 0 &&
+          aiStatus.batches_used_today >= aiStatus.daily_batch_limit)),
   );
   const quotaPct =
     aiStatus && aiStatus.daily_batch_limit > 0
