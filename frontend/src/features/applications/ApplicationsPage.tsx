@@ -129,35 +129,38 @@ export function ApplicationsPage() {
   const createManual = useCreateManualApplicationMutation();
   const extractJobUrl = useExtractJobUrlMutation();
 
-  // Keep search input synchronized with URL on back/forward navigation
   useEffect(() => {
     setSearchText(queryParam);
   }, [queryParam]);
 
-  // Debounce URL `q` updates so Table mode never fires an API call on every keystroke
-  // and search persists cleanly when toggling between Board and Table views.
+  // Functional searchParams update prevents clobbering concurrent view/filter toggles
   useEffect(() => {
     const trimmed = searchText.trim();
     if (trimmed === queryParam) return;
     const timer = window.setTimeout(() => {
-      const next = new URLSearchParams(searchParams);
-      if (trimmed) next.set("q", trimmed);
-      else next.delete("q");
-      next.set("page", "1");
-      setSearchParams(next, { replace: true });
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmed) next.set("q", trimmed);
+          else next.delete("q");
+          next.set("page", "1");
+          return next;
+        },
+        { replace: true },
+      );
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [searchText, queryParam, searchParams, setSearchParams]);
+  }, [searchText, queryParam, setSearchParams]);
 
-  // Reset mobile stage page when search, stage, or closed filter changes
   useEffect(() => {
     setMobileStagePage(1);
   }, [mobileStage, searchText, showClosed]);
 
   async function handleFetchFromUrl() {
+    if (extractJobUrl.isPending) return;
     const rawUrl = manualForm.job_url.trim();
     if (!rawUrl) {
-      toast.error("Paste a job URL first.");
+      toast.error("Paste a job URL first");
       return;
     }
     setExtractStatus(null);
@@ -194,26 +197,30 @@ export function ApplicationsPage() {
   }
 
   function setParam(key: string, value: string | null) {
-    const next = new URLSearchParams(searchParams);
-    if (!value) next.delete(key);
-    else next.set(key, value);
-    if (key !== "page") next.set("page", "1");
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (!value) next.delete(key);
+      else next.set(key, value);
+      if (key !== "page") next.set("page", "1");
+      return next;
+    });
   }
 
   function openStageInTable(stage: ApplicationStatus) {
-    const next = new URLSearchParams(searchParams);
-    next.set("view", "table");
-    next.set("status", stage);
-    if (searchText.trim()) {
-      next.set("q", searchText.trim());
-    }
-    next.set("page", "1");
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("view", "table");
+      next.set("status", stage);
+      if (searchText.trim()) {
+        next.set("q", searchText.trim());
+      }
+      next.set("page", "1");
+      return next;
+    });
   }
 
   async function handleQuickStatusChange(app: ApplicationSummary, nextStatus: ApplicationStatus) {
-    if (nextStatus === app.status) return;
+    if (nextStatus === app.status || updatingAppIds.has(app.id)) return;
     setUpdatingAppIds((prev) => new Set(prev).add(app.id));
     try {
       await updateApp.mutateAsync({
@@ -234,8 +241,9 @@ export function ApplicationsPage() {
 
   async function handleCreateManual(event: FormEvent) {
     event.preventDefault();
+    if (createManual.isPending) return;
     if (!manualForm.company_name.trim() || !manualForm.job_title.trim()) {
-      toast.error("Company name and job title are required.");
+      toast.error("Company name and job title are required");
       return;
     }
     try {
@@ -338,7 +346,6 @@ export function ApplicationsPage() {
     return nonEmpty.length > 0 ? nonEmpty : columns;
   }, [columns, groupedByStatus, hideEmptyCols]);
 
-  // Mobile active stage: auto-picks the first stage with applications until user explicitly selects one
   const resolvedMobileStage = useMemo(() => {
     if (mobileStage && (mobileStage === "all" || columns.some((c) => c.value === mobileStage))) {
       return mobileStage;
@@ -390,25 +397,25 @@ export function ApplicationsPage() {
     return (
       <article
         key={app.id}
-        className="fp-surface-interactive group rounded-xl border border-border/80 bg-card p-3 shadow-2xs space-y-2.5"
+        className="fp-surface-interactive rounded-lg border border-border bg-card p-3 space-y-2.5"
       >
         <div className="flex items-start gap-2.5">
           <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
           <div className="min-w-0 flex-1">
             <Link
               to={`/applications/${app.id}`}
-              className="line-clamp-2 font-display text-[13px] font-bold leading-snug text-foreground hover:text-primary hover:underline break-words"
+              className="line-clamp-2 text-[13px] font-medium leading-5 text-foreground hover:text-brand hover:underline break-words"
             >
               {app.job_title}
             </Link>
-            <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="truncate">
                 {app.company_name}
                 {app.location_summary ? ` · ${app.location_summary}` : ""}
               </span>
               {timestamp ? (
                 <span
-                  className="shrink-0 tabular-nums text-[10px] text-muted-foreground/80"
+                  className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground"
                   title={formatAbsoluteTime(timestamp)}
                 >
                   {formatRelativeTime(timestamp)}
@@ -419,38 +426,38 @@ export function ApplicationsPage() {
         </div>
 
         {hasMetaChips ? (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {showStageBadge ? <ApplicationStatusBadge status={app.status} /> : null}
             {app.has_cv_yaml ? (
-              <Badge variant="success" className="gap-1 px-2 py-0 text-[10px]">
-                <FileText className="h-2.5 w-2.5" />
+              <Badge variant="success" className="gap-1">
+                <FileText className="h-3 w-3" strokeWidth={1.5} />
                 CV
               </Badge>
             ) : null}
             {app.has_cover_letter_yaml ? (
-              <Badge variant="info" className="gap-1 px-2 py-0 text-[10px]">
-                <FileText className="h-2.5 w-2.5" />
+              <Badge variant="info" className="gap-1">
+                <FileText className="h-3 w-3" strokeWidth={1.5} />
                 CL
               </Badge>
             ) : null}
             {app.interview_count > 0 ? (
-              <Badge variant="secondary" className="px-2 py-0 text-[10px]">
+              <Badge variant="secondary">
                 {app.interview_count} round{app.interview_count > 1 ? "s" : ""}
               </Badge>
             ) : null}
             {app.next_follow_up_at ? (
               <span
-                className="inline-flex items-center gap-1 font-medium text-status-warning"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-status-warning"
                 title={formatAbsoluteTime(app.next_follow_up_at)}
               >
-                <CalendarClock className="h-3 w-3" />
+                <CalendarClock className="h-3 w-3" strokeWidth={1.5} />
                 {formatRelativeTime(app.next_follow_up_at)}
               </span>
             ) : null}
           </div>
         ) : null}
 
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
           <Select
             compact
             aria-label={`Move ${app.job_title} status`}
@@ -470,7 +477,7 @@ export function ApplicationsPage() {
           <Button asChild variant="outline" size="sm" className="px-2.5">
             <Link to={`/applications/${app.id}`} aria-label={`Open ${app.job_title}`}>
               Open
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
             </Link>
           </Button>
         </div>
@@ -479,15 +486,15 @@ export function ApplicationsPage() {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title="Job Applications"
-        description="Prepare tailored RenderCV & Cover Letter PDFs and track every application from Applied to Hired."
+        description="Prepare tailored CV and cover letter PDFs and track every stage through offer"
         actions={
           <>
             <Button asChild variant="outline" size="sm">
               <Link to="/applications/settings">
-                <Settings2 className="h-4 w-4" />
+                <Settings2 className="h-4 w-4" strokeWidth={1.5} />
                 Prompt &amp; CV Settings
               </Link>
             </Button>
@@ -498,20 +505,20 @@ export function ApplicationsPage() {
                 setManualOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
               Add from link / manual
             </Button>
           </>
         }
       />
 
-      {/* KPI Strip: sleek scrollable ribbon on phones, balanced grid on tablet/desktop */}
+      {/* KPI Strip */}
       {isMobile ? (
         <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-0.5 -mx-1 px-1">
           {[
-            { label: "Preparing", val: counts.preparing ?? 0, tone: "text-status-warning" },
-            { label: "Applied", val: counts.applied ?? 0, tone: "text-status-info" },
-            { label: "Interview", val: interviewTotal, tone: "text-primary" },
+            { label: "Preparing", val: counts.preparing ?? 0, tone: "text-foreground" },
+            { label: "Applied", val: counts.applied ?? 0, tone: "text-foreground" },
+            { label: "Interviews", val: interviewTotal, tone: "text-brand" },
             { label: "Offers", val: offersHired, tone: "text-status-success" },
             {
               label: "Follow-ups",
@@ -521,14 +528,10 @@ export function ApplicationsPage() {
           ].map((kpi) => (
             <div
               key={kpi.label}
-              className="flex min-w-[92px] shrink-0 flex-col rounded-xl border border-border/80 bg-card px-3 py-2"
+              className="flex min-w-[96px] shrink-0 flex-col rounded-lg border border-border bg-card px-3 py-2"
             >
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {kpi.label}
-              </span>
-              <span
-                className={cn("mt-0.5 font-display text-lg font-extrabold tabular-nums", kpi.tone)}
-              >
+              <span className="text-xs text-muted-foreground">{kpi.label}</span>
+              <span className={cn("mt-1 text-lg font-medium leading-none tabular-nums", kpi.tone)}>
                 {boardQuery.isLoading ? "…" : kpi.val}
               </span>
             </div>
@@ -540,29 +543,26 @@ export function ApplicationsPage() {
             compact
             label="Preparing"
             value={boardQuery.isLoading ? null : (counts.preparing ?? 0)}
-            tone="warning"
           />
           <StatCard
             compact
             label="Applied"
             value={boardQuery.isLoading ? null : (counts.applied ?? 0)}
-            tone="info"
           />
           <StatCard
             compact
-            label="In Interview"
+            label="In interview"
             value={boardQuery.isLoading ? null : interviewTotal}
-            tone="primary"
           />
           <StatCard
             compact
-            label="Offers / Hired"
+            label="Offers & hired"
             value={boardQuery.isLoading ? null : offersHired}
-            tone="success"
+            tone={offersHired > 0 ? "success" : "default"}
           />
           <StatCard
             compact
-            label="Follow-ups Due"
+            label="Follow-ups due"
             value={boardQuery.isLoading ? null : overdueFollowUps}
             tone={overdueFollowUps > 0 ? "danger" : "muted"}
           />
@@ -570,14 +570,17 @@ export function ApplicationsPage() {
       )}
 
       {/* Controls Bar */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative w-full sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search
+              strokeWidth={1.5}
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search role or company…"
+              placeholder="Search applications"
               aria-label="Search applications"
               className="pl-9 pr-9"
             />
@@ -588,7 +591,7 @@ export function ApplicationsPage() {
                 onClick={() => setSearchText("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             ) : null}
           </div>
@@ -624,7 +627,7 @@ export function ApplicationsPage() {
                 size="sm"
                 onClick={() => setHideEmptyCols((prev) => !prev)}
               >
-                <EyeOff className="h-3.5 w-3.5" />
+                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} />
                 {hideEmptyCols ? "Hiding empty" : "Hide empty"}
               </Button>
             ) : null}
@@ -634,32 +637,32 @@ export function ApplicationsPage() {
         <div
           role="group"
           aria-label="Application view mode"
-          className="inline-flex self-start rounded-xl border border-border bg-card p-1 sm:self-auto"
+          className="inline-flex self-start rounded-lg border border-border bg-card p-1 sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setParam("view", "board")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
               view === "board"
-                ? "bg-primary text-primary-foreground shadow-2xs"
+                ? "fp-nav-active font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Kanban className="h-3.5 w-3.5" />
+            <Kanban className="h-3.5 w-3.5" strokeWidth={1.5} />
             Board
           </button>
           <button
             type="button"
             onClick={() => setParam("view", "table")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
               view === "table"
-                ? "bg-primary text-primary-foreground shadow-2xs"
+                ? "fp-nav-active font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <TableIcon className="h-3.5 w-3.5" />
+            <TableIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
             Table
           </button>
         </div>
@@ -683,9 +686,9 @@ export function ApplicationsPage() {
         ) : (boardQuery.data?.items.length ?? 0) === 0 ? (
           <Card className="p-4 sm:p-8">
             <EmptyState
-              icon={<ClipboardList className="h-5 w-5" />}
+              icon={<ClipboardList className="h-4 w-4" strokeWidth={1.5} />}
               title="No applications tracked yet"
-              description="Open any relevant job in Discovered Jobs and click 'Prepare & Apply', or create a manual application."
+              description="Open any relevant job in Discovered Jobs and click Prepare & Apply, or add an application from a link."
               action={
                 <>
                   <Button asChild size="sm" variant="outline">
@@ -698,7 +701,7 @@ export function ApplicationsPage() {
                       setManualOpen(true);
                     }}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4" strokeWidth={1.5} />
                     Add from link / manual
                   </Button>
                 </>
@@ -706,12 +709,12 @@ export function ApplicationsPage() {
             />
           </Card>
         ) : isMobile ? (
-          /* Mobile Responsive Board (< 768px): Safe-area-aware Sticky Stage Switcher + Bounded Paginated Deck */
+          /* Mobile Responsive Board (< 768px) */
           <div className="space-y-3">
             <div
               role="tablist"
               aria-label="Application stages"
-              className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20 -mx-4 border-y border-border/75 bg-background/95 px-4 py-2 backdrop-blur-md"
+              className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20 -mx-4 border-y border-border bg-background/95 px-4 py-2 backdrop-blur-md"
             >
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
                 <button
@@ -720,21 +723,14 @@ export function ApplicationsPage() {
                   aria-selected={resolvedMobileStage === "all"}
                   onClick={() => setMobileStage("all")}
                   className={cn(
-                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                     resolvedMobileStage === "all"
-                      ? "bg-primary text-primary-foreground shadow-2xs"
-                      : "border border-border bg-card text-muted-foreground",
+                      ? "fp-nav-active border-border font-medium text-foreground"
+                      : "border-transparent bg-card text-muted-foreground",
                   )}
                 >
                   All
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
-                      resolvedMobileStage === "all"
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-surface-subtle text-muted-foreground",
-                    )}
-                  >
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {filteredBoardTotal}
                   </span>
                 </button>
@@ -749,28 +745,18 @@ export function ApplicationsPage() {
                       aria-selected={active}
                       onClick={() => setMobileStage(col.value)}
                       className={cn(
-                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer",
+                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                         active
-                          ? "bg-primary text-primary-foreground shadow-2xs"
-                          : "border border-border bg-card text-muted-foreground",
+                          ? "fp-nav-active border-border font-medium text-foreground"
+                          : "border-transparent bg-card text-muted-foreground",
                       )}
                     >
                       <span
                         aria-hidden="true"
-                        className={cn(
-                          "h-2 w-2 rounded-full",
-                          active ? "bg-primary-foreground" : col.dotClass,
-                        )}
+                        className={cn("h-2 w-2 rounded-full", col.dotClass)}
                       />
                       {col.label}
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
-                          active
-                            ? "bg-primary-foreground/20 text-primary-foreground"
-                            : "bg-surface-subtle text-muted-foreground",
-                        )}
-                      >
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                         {count}
                       </span>
                     </button>
@@ -779,26 +765,25 @@ export function ApplicationsPage() {
               </div>
             </div>
 
-            {/* Active stage panel with prev/next stage controls & bounded pagination */}
             <Card className="overflow-hidden">
-              <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-surface-subtle/45 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
                   {resolvedMobileStage !== "all" ? (
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "h-2.5 w-2.5 shrink-0 rounded-full",
+                        "h-2 w-2 shrink-0 rounded-full",
                         getStatusMeta(resolvedMobileStage).dotClass,
                       )}
                     />
                   ) : null}
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-sm font-bold text-foreground">
+                    <h2 className="truncate text-sm font-medium text-foreground">
                       {resolvedMobileStage === "all"
                         ? "All Applications"
                         : getStatusMeta(resolvedMobileStage).label}
                     </h2>
-                    <p className="text-[11px] tabular-nums text-muted-foreground">
+                    <p className="font-mono text-xs tabular-nums text-muted-foreground">
                       {mobileStageItems.length === 0
                         ? "0 applications"
                         : `Showing ${(safeMobilePage - 1) * MOBILE_STAGE_PAGE_SIZE + 1}–${Math.min(
@@ -818,7 +803,7 @@ export function ApplicationsPage() {
                       className="px-2 text-xs"
                       onClick={() => openStageInTable(resolvedMobileStage as ApplicationStatus)}
                     >
-                      <TableIcon className="h-3.5 w-3.5" />
+                      <TableIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
                       Table
                     </Button>
                   ) : null}
@@ -835,7 +820,7 @@ export function ApplicationsPage() {
                           if (prev) setMobileStage(prev.value);
                         }}
                       >
-                        <ChevronLeft className="h-4 w-4" />
+                        <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
                       </Button>
                       <Button
                         variant="outline"
@@ -851,7 +836,7 @@ export function ApplicationsPage() {
                           if (next) setMobileStage(next.value);
                         }}
                       >
-                        <ChevronRight className="h-4 w-4" />
+                        <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
                       </Button>
                     </>
                   ) : null}
@@ -861,7 +846,7 @@ export function ApplicationsPage() {
               {mobilePagedItems.length === 0 ? (
                 <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                   No applications in this stage
-                  {searchText.trim() ? ` matching "${searchText.trim()}"` : ""}.
+                  {searchText.trim() ? ` matching "${searchText.trim()}"` : ""}
                 </div>
               ) : (
                 <div className="space-y-2.5 p-3">
@@ -881,7 +866,7 @@ export function ApplicationsPage() {
                     try {
                       window.scrollTo?.({ top: 0, behavior: "smooth" });
                     } catch {
-                      // ignore in non-browser test environments
+                      // ignore in jsdom
                     }
                   }}
                 />
@@ -889,10 +874,10 @@ export function ApplicationsPage() {
             </Card>
           </div>
         ) : (
-          /* Desktop Natural-Flow Horizontal Kanban Board (>= 768px) — Smooth scrolling without trapping page wheel */
+          /* Desktop Horizontal Kanban Board (>= 768px) */
           <div className="space-y-3">
-            {/* Stage Quick-Jump Bar + Horizontal Scroll Controls */}
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card px-3 py-2">
+            {/* Stage Quick-Jump Bar */}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
               <div
                 aria-label="Jump to board stage"
                 className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
@@ -906,11 +891,11 @@ export function ApplicationsPage() {
                       type="button"
                       onClick={() => jumpToColumn(col.value)}
                       className={cn(
-                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer",
+                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                         count > 0
-                          ? "border-border/85 bg-surface-subtle/60 text-foreground hover:border-primary/45 hover:bg-surface-elevated"
+                          ? "border-border bg-surface-subtle/60 font-medium text-foreground hover:border-input hover:bg-surface-elevated"
                           : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-subtle/50",
-                        isCollapsed && "opacity-65",
+                        isCollapsed && "opacity-60",
                       )}
                     >
                       <span
@@ -918,15 +903,13 @@ export function ApplicationsPage() {
                         className={cn("h-2 w-2 rounded-full", col.dotClass)}
                       />
                       <span>{col.label}</span>
-                      <span className="font-mono tabular-nums text-[11px] text-muted-foreground">
-                        {count}
-                      </span>
+                      <span className="font-mono tabular-nums text-muted-foreground">{count}</span>
                     </button>
                   );
                 })}
               </div>
 
-              <div className="flex shrink-0 items-center gap-1 border-l border-border/75 pl-2">
+              <div className="flex shrink-0 items-center gap-1 border-l border-border pl-2">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -934,7 +917,7 @@ export function ApplicationsPage() {
                   aria-label="Scroll board left"
                   onClick={() => scrollBoardBy(-320)}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
                 </Button>
                 <Button
                   variant="ghost"
@@ -943,15 +926,15 @@ export function ApplicationsPage() {
                   aria-label="Scroll board right"
                   onClick={() => scrollBoardBy(320)}
                 >
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
                 </Button>
               </div>
             </div>
 
-            {/* Viewport-contained horizontal board frame with independent column vertical scrolling */}
+            {/* Viewport-contained horizontal board frame */}
             <div
               ref={boardScrollRef}
-              className="board-scroll flex h-[clamp(460px,calc(100dvh-20rem),720px)] snap-x snap-proximity gap-3.5 overflow-x-auto overflow-y-hidden pb-3"
+              className="board-scroll flex h-[clamp(460px,calc(100dvh-20rem),720px)] snap-x snap-proximity gap-3 overflow-x-auto overflow-y-hidden pb-3"
             >
               {visibleDesktopColumns.map((col) => {
                 const cards = groupedByStatus[col.value] ?? [];
@@ -967,7 +950,7 @@ export function ApplicationsPage() {
                       ref={(el) => {
                         columnRefs.current[col.value] = el;
                       }}
-                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-2xl border border-border/80 bg-surface-subtle/45 py-3 transition-colors hover:border-primary/40 hover:bg-surface-subtle/75"
+                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-xl border border-border bg-surface-subtle/40 py-3 transition-colors duration-150 hover:border-input hover:bg-surface-subtle/70"
                     >
                       <button
                         type="button"
@@ -976,18 +959,18 @@ export function ApplicationsPage() {
                         title={`Expand ${col.label} (${cards.length})`}
                         className="flex h-full w-full flex-col items-center gap-2.5 cursor-pointer"
                       >
-                        <PanelLeftOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <PanelLeftOpen
+                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          strokeWidth={1.5}
+                        />
                         <span
                           aria-hidden="true"
-                          className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
+                          className={cn("h-2 w-2 shrink-0 rounded-full", col.dotClass)}
                         />
-                        <Badge
-                          variant="muted"
-                          className="px-1.5 py-0 font-mono text-[10px] tabular-nums"
-                        >
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
                           {cards.length}
-                        </Badge>
-                        <span className="mt-1 font-display text-xs font-semibold tracking-wide text-muted-foreground [writing-mode:vertical-rl]">
+                        </span>
+                        <span className="mt-1 text-xs font-medium text-muted-foreground [writing-mode:vertical-rl]">
                           {col.label}
                         </span>
                       </button>
@@ -1002,24 +985,21 @@ export function ApplicationsPage() {
                       columnRefs.current[col.value] = el as HTMLDivElement | null;
                     }}
                     aria-label={`${col.label} stage`}
-                    className="flex h-full min-h-0 w-78 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border/85 bg-surface-subtle/40"
+                    className="flex h-full min-h-0 w-80 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/35"
                   >
                     {/* Column Header */}
-                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/85 px-3.5 py-2.5">
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2.5">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           aria-hidden="true"
-                          className={cn("h-2.5 w-2.5 shrink-0 rounded-full", col.dotClass)}
+                          className={cn("h-2 w-2 shrink-0 rounded-full", col.dotClass)}
                         />
-                        <span className="truncate font-display text-sm font-bold">
+                        <span className="truncate text-sm font-medium text-foreground">
                           {col.label}
                         </span>
-                        <Badge
-                          variant="muted"
-                          className="px-2 py-0 font-mono text-[11px] tabular-nums"
-                        >
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
                           {cards.length}
-                        </Badge>
+                        </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         {cards.length > DESKTOP_COLUMN_BATCH ? (
@@ -1031,7 +1011,7 @@ export function ApplicationsPage() {
                             aria-label={`View ${col.label} in table`}
                             onClick={() => openStageInTable(col.value)}
                           >
-                            <TableIcon className="h-3.5 w-3.5" />
+                            <TableIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
                           </Button>
                         ) : null}
                         <Button
@@ -1042,7 +1022,7 @@ export function ApplicationsPage() {
                           aria-label={`Collapse ${col.label} column`}
                           onClick={() => toggleCollapseColumn(col.value)}
                         >
-                          <PanelLeftClose className="h-3.5 w-3.5" />
+                          <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </Button>
                       </div>
                     </div>
@@ -1050,7 +1030,7 @@ export function ApplicationsPage() {
                     {/* Independent Vertical Scroll Area */}
                     <div className="board-scroll flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-y-contain p-2.5">
                       {visibleCards.length === 0 ? (
-                        <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-border/70 text-xs text-muted-foreground">
+                        <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
                           Empty
                         </div>
                       ) : (
@@ -1058,11 +1038,13 @@ export function ApplicationsPage() {
                           {visibleCards.map((app) => renderApplicationCard(app))}
 
                           {remaining > 0 || limit > DESKTOP_COLUMN_BATCH ? (
-                            <div className="space-y-2 rounded-xl border border-border/75 bg-card/85 p-2.5 text-center">
-                              <p className="text-[11px] tabular-nums text-muted-foreground">
+                            <div className="space-y-2 rounded-lg border border-border bg-card p-2.5 text-center">
+                              <p className="font-mono text-xs tabular-nums text-muted-foreground">
                                 Showing{" "}
-                                <strong className="text-foreground">{visibleCards.length}</strong> of{" "}
-                                <strong className="text-foreground">{cards.length}</strong>
+                                <span className="font-medium text-foreground">
+                                  {visibleCards.length}
+                                </span>{" "}
+                                of <span className="font-medium text-foreground">{cards.length}</span>
                               </p>
                               <div className="flex flex-wrap items-center justify-center gap-1.5">
                                 {remaining > 0 ? (
@@ -1079,7 +1061,7 @@ export function ApplicationsPage() {
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-7 px-2 text-xs text-primary"
+                                    className="h-7 px-2 text-xs text-brand"
                                     onClick={() => openStageInTable(col.value)}
                                   >
                                     Open in Table
@@ -1114,7 +1096,7 @@ export function ApplicationsPage() {
           onRetry={() => void listQuery.refetch()}
         />
       ) : (
-        /* Table View (Mobile cards below md, Table at md+) */
+        /* Table View */
         <Card className="overflow-hidden">
           {listQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
@@ -1124,7 +1106,7 @@ export function ApplicationsPage() {
           ) : (listQuery.data?.items.length ?? 0) === 0 ? (
             <div className="p-4 sm:p-6">
               <EmptyState
-                icon={<ClipboardList className="h-5 w-5" />}
+                icon={<ClipboardList className="h-4 w-4" strokeWidth={1.5} />}
                 title="No matching applications"
                 description="Try clearing your filters or start an application from Discovered Jobs."
               />
@@ -1146,7 +1128,7 @@ export function ApplicationsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Role &amp; Company</TableHead>
+                    <TableHead>Role &amp; company</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Documents</TableHead>
                     <TableHead>Applied</TableHead>
@@ -1173,7 +1155,7 @@ export function ApplicationsPage() {
                             <div className="min-w-0">
                               <Link
                                 to={`/applications/${app.id}`}
-                                className="font-semibold hover:text-primary hover:underline"
+                                className="font-medium text-foreground hover:text-brand hover:underline"
                               >
                                 {app.job_title}
                               </Link>
@@ -1215,13 +1197,13 @@ export function ApplicationsPage() {
                           </div>
                         </TableCell>
                         <TableCell
-                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(app.applied_at)}
                         >
                           {app.applied_at ? formatRelativeTime(app.applied_at) : "—"}
                         </TableCell>
                         <TableCell
-                          className="text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(app.next_follow_up_at)}
                         >
                           {app.next_follow_up_at ? formatRelativeTime(app.next_follow_up_at) : "—"}
@@ -1233,7 +1215,7 @@ export function ApplicationsPage() {
                               aria-label={`Open ${app.job_title}`}
                             >
                               Open
-                              <ArrowUpRight className="h-3.5 w-3.5" />
+                              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                             </Link>
                           </Button>
                         </TableCell>
@@ -1263,10 +1245,10 @@ export function ApplicationsPage() {
       >
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Add Job from Link or Manually</DialogTitle>
+            <DialogTitle>Add job from link or manually</DialogTitle>
             <DialogDescription>
-              Paste any external job link (LinkedIn, company career page, Greenhouse, Lever, Ashby)
-              to auto-fill the details, or enter them manually if the site blocks fetching.
+              Paste an external job link to auto-fill details, or enter them manually if the site
+              blocks automated fetching.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleCreateManual(e)} className="space-y-4">
@@ -1277,7 +1259,7 @@ export function ApplicationsPage() {
                   id="manual-url"
                   value={manualForm.job_url}
                   onChange={(e) => setManualForm({ ...manualForm, job_url: e.target.value })}
-                  placeholder="https://www.linkedin.com/jobs/view/... or company careers URL"
+                  placeholder="https://company.com/jobs/..."
                 />
                 <Button
                   type="button"
@@ -1289,7 +1271,7 @@ export function ApplicationsPage() {
                   {extractJobUrl.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Link2 className="h-4 w-4" />
+                    <Link2 className="h-4 w-4" strokeWidth={1.5} />
                   )}
                   {extractJobUrl.isPending ? "Fetching…" : "Fetch details"}
                 </Button>
@@ -1300,16 +1282,16 @@ export function ApplicationsPage() {
               <div
                 role="status"
                 className={cn(
-                  "flex items-start gap-2 rounded-xl border p-3 text-xs",
+                  "flex items-start gap-2 rounded-lg border p-3 text-xs",
                   extractStatus.kind === "success"
                     ? "border-status-success-border bg-status-success-bg text-status-success"
                     : "border-status-warning-border bg-status-warning-bg text-status-warning",
                 )}
               >
                 {extractStatus.kind === "success" ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
                 ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
                 )}
                 <span>{extractStatus.message}</span>
               </div>
@@ -1323,7 +1305,7 @@ export function ApplicationsPage() {
                   required
                   value={manualForm.company_name}
                   onChange={(e) => setManualForm({ ...manualForm, company_name: e.target.value })}
-                  placeholder="e.g. Stripe"
+                  placeholder="Stripe"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1333,7 +1315,7 @@ export function ApplicationsPage() {
                   required
                   value={manualForm.job_title}
                   onChange={(e) => setManualForm({ ...manualForm, job_title: e.target.value })}
-                  placeholder="e.g. Backend Engineer"
+                  placeholder="Backend Engineer"
                 />
               </div>
             </div>
@@ -1347,7 +1329,7 @@ export function ApplicationsPage() {
                   onChange={(e) =>
                     setManualForm({ ...manualForm, location_summary: e.target.value })
                   }
-                  placeholder="e.g. Remote / Berlin"
+                  placeholder="Remote / Berlin"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1367,9 +1349,7 @@ export function ApplicationsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="manual-jd">
-                Job description (injected into [job_description] in your prompt)
-              </Label>
+              <Label htmlFor="manual-jd">Job description (used for [job_description])</Label>
               <Textarea
                 id="manual-jd"
                 rows={6}
@@ -1377,7 +1357,7 @@ export function ApplicationsPage() {
                 onChange={(e) =>
                   setManualForm({ ...manualForm, job_description: e.target.value })
                 }
-                placeholder="Auto-filled on fetch, or paste the job description manually…"
+                placeholder="Paste the job description"
               />
             </div>
 

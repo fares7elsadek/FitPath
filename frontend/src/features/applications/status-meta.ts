@@ -45,13 +45,13 @@ export const APPLICATION_STATUS_LIST: StatusMeta[] = [
     value: "interview",
     label: "Interview",
     badgeVariant: "default",
-    dotClass: "bg-primary",
+    dotClass: "bg-brand",
   },
   {
     value: "final_interview",
     label: "Final Round",
     badgeVariant: "default",
-    dotClass: "bg-primary",
+    dotClass: "bg-brand",
   },
   {
     value: "offer",

@@ -14,7 +14,7 @@ import {
   ThumbsUp,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -48,10 +48,16 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function RuleIcon({ outcome }: { outcome: string }) {
-  if (outcome === "pass") return <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success" />;
-  if (outcome === "reject") return <XCircle className="h-4 w-4 shrink-0 text-status-danger" />;
-  if (outcome === "unknown") return <HelpCircle className="h-4 w-4 shrink-0 text-status-warning" />;
-  return <MinusCircle className="h-4 w-4 shrink-0 text-muted-foreground" />;
+  if (outcome === "pass") {
+    return <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success" strokeWidth={1.5} />;
+  }
+  if (outcome === "reject") {
+    return <XCircle className="h-4 w-4 shrink-0 text-status-danger" strokeWidth={1.5} />;
+  }
+  if (outcome === "unknown") {
+    return <HelpCircle className="h-4 w-4 shrink-0 text-status-warning" strokeWidth={1.5} />;
+  }
+  return <MinusCircle className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />;
 }
 
 function RuleOutcomeBadge({ outcome }: { outcome: string }) {
@@ -63,18 +69,14 @@ function RuleOutcomeBadge({ outcome }: { outcome: string }) {
         : outcome === "unknown"
           ? "warning"
           : "muted";
-  return (
-    <Badge variant={variant} className="uppercase text-[10px]">
-      {outcome}
-    </Badge>
-  );
+  const label = outcome.charAt(0).toUpperCase() + outcome.slice(1);
+  return <Badge variant={variant}>{label}</Badge>;
 }
 
 function ruleContainerTone(outcome: string): string {
-  if (outcome === "reject") return "border-status-danger-border/70 bg-status-danger-bg/30";
-  if (outcome === "unknown") return "border-status-warning-border/70 bg-status-warning-bg/30";
-  if (outcome === "pass") return "border-border/80 bg-surface-subtle/40";
-  return "border-border/70 bg-surface-subtle/25";
+  if (outcome === "reject") return "border-status-danger-border bg-status-danger-bg/50";
+  if (outcome === "unknown") return "border-status-warning-border bg-status-warning-bg/50";
+  return "border-border bg-surface-subtle/40";
 }
 
 export function JobDetailPage() {
@@ -90,9 +92,10 @@ export function JobDetailPage() {
   const [overrideNote, setOverrideNote] = useState("");
   const [pendingDecision, setPendingDecision] = useState<FilterDecision | null>(null);
   const [unmergingPostingId, setUnmergingPostingId] = useState<string | null>(null);
+  const activeJobIdRef = useRef(jobId);
 
-  // Reset local form inputs when switching between jobs
   useEffect(() => {
+    activeJobIdRef.current = jobId;
     setOverrideNote("");
     setPendingDecision(null);
     setUnmergingPostingId(null);
@@ -110,7 +113,7 @@ export function JobDetailPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <EmptyState
-        icon={<AlertCircle className="h-5 w-5" />}
+        icon={<AlertCircle className="h-4 w-4" strokeWidth={1.5} />}
         title="Job not found"
         description="This job may have been removed or the link is invalid."
         action={
@@ -125,23 +128,30 @@ export function JobDetailPage() {
   const job = detailQuery.data;
 
   async function handleOverride(decision: FilterDecision) {
+    if (setOverride.isPending) return;
+    const currentId = job.id;
     setPendingDecision(decision);
     try {
       await setOverride.mutateAsync({
-        jobId: job.id,
+        jobId: currentId,
         decision,
         note: overrideNote.trim() || null,
       });
-      setOverrideNote("");
+      if (activeJobIdRef.current === currentId) {
+        setOverrideNote("");
+      }
       toast.success(`Marked job as ${decision}`);
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setPendingDecision(null);
+      if (activeJobIdRef.current === currentId) {
+        setPendingDecision(null);
+      }
     }
   }
 
   async function handleClearOverride() {
+    if (deleteOverride.isPending) return;
     try {
       await deleteOverride.mutateAsync(job.id);
       toast.success("Manual override cleared");
@@ -151,6 +161,7 @@ export function JobDetailPage() {
   }
 
   async function handleStartApply() {
+    if (startApplication.isPending) return;
     try {
       const res = await startApplication.mutateAsync(job.id);
       navigate(`/applications/${res.application_id}`);
@@ -160,15 +171,19 @@ export function JobDetailPage() {
   }
 
   async function handleUnmerge(postingId: string) {
+    if (unmergingPostingId !== null) return;
+    const currentId = job.id;
     setUnmergingPostingId(postingId);
     try {
-      const res = await unmergePosting.mutateAsync({ jobId: job.id, postingId });
+      const res = await unmergePosting.mutateAsync({ jobId: currentId, postingId });
       toast.success("Posting split into a separate canonical job");
       navigate(`/jobs/${res.new_job_id}`);
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setUnmergingPostingId(null);
+      if (activeJobIdRef.current === currentId) {
+        setUnmergingPostingId(null);
+      }
     }
   }
 
@@ -241,7 +256,7 @@ export function JobDetailPage() {
                 {startApplication.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Send className="h-3.5 w-3.5" />
+                  <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                 )}
                 {startApplication.isPending ? "Opening…" : "Prepare & Apply"}
               </Button>
@@ -250,7 +265,7 @@ export function JobDetailPage() {
               <Button asChild variant="outline" size="sm">
                 <a href={job.apply_url} target="_blank" rel="noreferrer">
                   Job portal
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </a>
               </Button>
             ) : null}
@@ -263,7 +278,7 @@ export function JobDetailPage() {
         {job.company_id && job.company_name ? (
           <Link
             to={`/companies/${job.company_id}`}
-            className="font-semibold text-foreground hover:text-primary hover:underline"
+            className="font-medium text-foreground hover:text-brand hover:underline"
           >
             {job.company_name}
           </Link>
@@ -283,41 +298,43 @@ export function JobDetailPage() {
             {job.employment_type.replace("_", " ")}
           </Badge>
         ) : null}
-        <span className="text-xs tabular-nums" title={formatAbsoluteTime(job.first_seen_at)}>
+        <span
+          className="font-mono text-xs tabular-nums"
+          title={formatAbsoluteTime(job.first_seen_at)}
+        >
           · First seen {formatRelativeTime(job.first_seen_at)}
         </span>
       </div>
 
       {job.locations_raw.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <MapPin className="h-4 w-4 text-muted-foreground shrink-0" strokeWidth={1.5} />
           {job.locations_raw.map((loc, idx) => (
-            <Badge key={idx} variant="outline" className="text-xs">
+            <Badge key={idx} variant="outline">
               {String(loc.raw ?? "")}
             </Badge>
           ))}
         </div>
       ) : null}
 
-      {/* Main grid: Fitpathy AI, Rule breakdown & Description (left) + Overrides, Facts & Postings (right) */}
+      {/* Main grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2 min-w-0">
-          {/* Fitpathy AI Agent Verdict Card */}
+          {/* Fitpathy Evaluation Card — Moment #2 */}
           {job.ai_evaluation ? (
-            <Card className="border-agent-border/80 bg-card overflow-hidden">
-              <CardHeader className="border-b border-border/60 bg-agent-bg/30">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
+            <Card className="border-agent-border overflow-hidden">
+              <CardHeader className="border-b border-border">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
                     <FitpathyAvatar size="md" state="active" />
-                    <div>
+                    <div className="min-w-0">
                       <CardTitle>{job.ai_evaluation.agent_name} AI Evaluation</CardTitle>
                       <CardDescription>
-                        Second-stage AI verification against your filter profile and candidate
-                        background.
+                        Compatibility assessment against your filter profile and background
                       </CardDescription>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <Badge
                       variant={
                         job.ai_evaluation.decision === "approved_by_fitpathy"
@@ -329,15 +346,15 @@ export function JobDetailPage() {
                         ? `Approved by ${job.ai_evaluation.agent_name}`
                         : `Rejected by ${job.ai_evaluation.agent_name}`}
                     </Badge>
-                    <span className="font-mono text-xl font-bold tabular-nums text-foreground">
+                    <span className="font-mono text-2xl font-medium tabular-nums text-foreground">
                       {job.ai_evaluation.match_percentage}%
                     </span>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-4 pt-4 sm:pt-5">
+              <CardContent className="space-y-4 pt-5">
                 <div
-                  className="h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle"
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
                   role="progressbar"
                   aria-valuenow={job.ai_evaluation.match_percentage}
                   aria-valuemin={0}
@@ -346,7 +363,7 @@ export function JobDetailPage() {
                 >
                   <div
                     className={cn(
-                      "h-full rounded-full transition-all",
+                      "h-full rounded-full transition-[width] duration-300",
                       job.ai_evaluation.match_percentage >= 80
                         ? "bg-status-success"
                         : job.ai_evaluation.match_percentage >= 60
@@ -357,7 +374,7 @@ export function JobDetailPage() {
                   />
                 </div>
 
-                <p className="text-sm leading-relaxed text-foreground/95 break-words">
+                <p className="text-sm leading-6 text-foreground break-words">
                   {job.ai_evaluation.reason}
                 </p>
 
@@ -365,14 +382,15 @@ export function JobDetailPage() {
                 job.ai_evaluation.concerns.length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {job.ai_evaluation.strengths.length > 0 ? (
-                      <div className="rounded-xl border border-status-success-border/60 bg-status-success-bg/30 p-3.5 space-y-1.5">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-status-success">
-                          Strengths
-                        </p>
-                        <ul className="space-y-1.5 text-xs text-foreground/90">
+                      <div className="rounded-lg border border-status-success-border bg-status-success-bg/50 p-3.5 space-y-2">
+                        <p className="text-xs font-medium text-status-success">Strengths</p>
+                        <ul className="space-y-1.5 text-xs leading-5 text-foreground">
                           {job.ai_evaluation.strengths.map((item, idx) => (
-                            <li key={idx} className="flex items-start gap-1.5 break-words">
-                              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-success" />
+                            <li key={idx} className="flex items-start gap-2 break-words">
+                              <CheckCircle2
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-success"
+                                strokeWidth={1.5}
+                              />
                               <span>{item}</span>
                             </li>
                           ))}
@@ -381,14 +399,17 @@ export function JobDetailPage() {
                     ) : null}
 
                     {job.ai_evaluation.concerns.length > 0 ? (
-                      <div className="rounded-xl border border-status-warning-border/60 bg-status-warning-bg/30 p-3.5 space-y-1.5">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-status-warning">
-                          Concerns &amp; Gaps
+                      <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/50 p-3.5 space-y-2">
+                        <p className="text-xs font-medium text-status-warning">
+                          Concerns &amp; gaps
                         </p>
-                        <ul className="space-y-1.5 text-xs text-foreground/90">
+                        <ul className="space-y-1.5 text-xs leading-5 text-foreground">
                           {job.ai_evaluation.concerns.map((item, idx) => (
-                            <li key={idx} className="flex items-start gap-1.5 break-words">
-                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-warning" />
+                            <li key={idx} className="flex items-start gap-2 break-words">
+                              <AlertTriangle
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-warning"
+                                strokeWidth={1.5}
+                              />
                               <span>{item}</span>
                             </li>
                           ))}
@@ -398,15 +419,12 @@ export function JobDetailPage() {
                   </div>
                 ) : null}
 
-                <p className="text-[11px] text-muted-foreground">
-                  Model: <span className="font-mono">{job.ai_evaluation.model_id}</span> · Evaluated{" "}
+                <p className="font-mono text-xs text-muted-foreground">
+                  {job.ai_evaluation.model_id} · Evaluated{" "}
                   <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
                     {formatRelativeTime(job.ai_evaluation.evaluated_at)}
                   </span>{" "}
-                  · Stage-1 was{" "}
-                  <span className="font-medium text-foreground">
-                    {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
-                  </span>
+                  · Stage 1: {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
                 </p>
               </CardContent>
             </Card>
@@ -417,15 +435,14 @@ export function JobDetailPage() {
             <CardHeader>
               <CardTitle>Rule Evaluation</CardTitle>
               <CardDescription>
-                Deterministic explanation for why this job is{" "}
+                Deterministic decision:{" "}
                 <span className="font-medium text-foreground">{job.filter_decision}</span>
                 {job.profile_version
-                  ? ` (Profile v${job.profile_version}, Rules v${job.rules_version ?? 1})`
+                  ? ` · Profile v${job.profile_version}, Rules v${job.rules_version ?? 1}`
                   : ""}
-                .
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-2.5">
               {job.rule_results.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Pending evaluation — the background worker will classify this job shortly.
@@ -434,25 +451,22 @@ export function JobDetailPage() {
                 job.rule_results.map((r: RuleResult) => (
                   <div
                     key={r.rule}
-                    className={cn(
-                      "rounded-xl border p-3.5 space-y-1.5",
-                      ruleContainerTone(r.outcome),
-                    )}
+                    className={cn("rounded-lg border p-3.5 space-y-1.5", ruleContainerTone(r.outcome))}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <RuleIcon outcome={r.outcome} />
-                        <span className="text-sm font-semibold capitalize">
+                        <span className="text-sm font-medium capitalize text-foreground">
                           {r.rule.replace(/_/g, " ")}
                         </span>
                       </div>
                       <RuleOutcomeBadge outcome={r.outcome} />
                     </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground pl-6 break-words">
+                    <p className="pl-6 text-xs leading-5 text-foreground-secondary break-words">
                       {r.message}
                     </p>
                     {r.evidence ? (
-                      <blockquote className="ml-6 border-l-2 border-border pl-2.5 text-xs italic text-muted-foreground break-words">
+                      <blockquote className="ml-6 border-l-2 border-input pl-2.5 text-xs leading-5 text-muted-foreground break-words">
                         “{r.evidence}”
                       </blockquote>
                     ) : null}
@@ -465,18 +479,18 @@ export function JobDetailPage() {
           {/* Job description */}
           <Card>
             <CardHeader>
-              <CardTitle>Job Description</CardTitle>
+              <CardTitle>Job description</CardTitle>
               <CardDescription>
-                Normalized text extracted from the primary ATS posting.
+                Normalized text extracted from the primary ATS posting
               </CardDescription>
             </CardHeader>
             <CardContent>
               {job.description_text ? (
-                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
+                <div className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
                   {job.description_text}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">No description text provided.</p>
+                <p className="text-sm text-muted-foreground">No description text provided</p>
               )}
             </CardContent>
           </Card>
@@ -486,17 +500,17 @@ export function JobDetailPage() {
           {/* Manual Override */}
           <Card>
             <CardHeader>
-              <CardTitle>Manual Override</CardTitle>
+              <CardTitle>Manual override</CardTitle>
               <CardDescription>
-                Overrides always win over deterministic rules and Fitpathy AI, and persist across
-                re-evaluations.
+                Overrides persist across rule and Fitpathy re-evaluations
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {job.override_decision ? (
-                <div className="rounded-xl border border-border bg-surface-subtle/70 p-3 text-xs space-y-1">
-                  <p className="font-semibold">
-                    Active override: <span className="uppercase">{job.override_decision}</span>
+                <div className="rounded-lg border border-border bg-surface-subtle p-3 text-xs space-y-1">
+                  <p className="font-medium text-foreground">
+                    Active override:{" "}
+                    <span className="capitalize">{job.override_decision.replace(/_/g, " ")}</span>
                   </p>
                   {job.override_note ? (
                     <p className="text-muted-foreground break-words">Note: {job.override_note}</p>
@@ -506,7 +520,7 @@ export function JobDetailPage() {
               <Input
                 value={overrideNote}
                 onChange={(e) => setOverrideNote(e.target.value)}
-                placeholder="Optional note (e.g. Referral available)…"
+                placeholder="Optional note (e.g. Referral available)"
                 aria-label="Override note"
               />
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -519,7 +533,7 @@ export function JobDetailPage() {
                   {pendingDecision === "relevant" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <ThumbsUp className="h-3.5 w-3.5" />
+                    <ThumbsUp className="h-3.5 w-3.5" strokeWidth={1.5} />
                   )}
                   Mark Relevant
                 </Button>
@@ -532,7 +546,7 @@ export function JobDetailPage() {
                   {pendingDecision === "rejected" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <ThumbsDown className="h-3.5 w-3.5" />
+                    <ThumbsDown className="h-3.5 w-3.5" strokeWidth={1.5} />
                   )}
                   Mark Rejected
                 </Button>
@@ -544,7 +558,7 @@ export function JobDetailPage() {
                     disabled={deleteOverride.isPending}
                     onClick={() => void handleClearOverride()}
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Reset
                   </Button>
                 ) : null}
@@ -555,23 +569,19 @@ export function JobDetailPage() {
           {/* Extracted Facts */}
           <Card>
             <CardHeader>
-              <CardTitle>Extracted Facts</CardTitle>
-              <CardDescription>Structured signals extracted from the posting.</CardDescription>
+              <CardTitle>Extracted facts</CardTitle>
+              <CardDescription>Structured signals parsed from the posting</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3.5 text-xs">
+            <CardContent className="space-y-4 text-xs">
               <div>
-                <p className="mb-1 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                  Experience
-                </p>
-                <p className="text-sm font-semibold text-foreground">
+                <p className="mb-1 text-xs text-muted-foreground">Experience</p>
+                <p className="text-sm font-medium text-foreground">
                   {minYears !== null ? `${minYears}+ years required` : "Not specified"}
                 </p>
               </div>
               {reqLangs.length > 0 ? (
                 <div>
-                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                    Required Languages
-                  </p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Required languages</p>
                   <div className="flex flex-wrap gap-1.5">
                     {reqLangs.map((s) => (
                       <Badge key={s} variant="default">
@@ -583,9 +593,7 @@ export function JobDetailPage() {
               ) : null}
               {reqFrameworks.length > 0 ? (
                 <div>
-                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                    Frameworks
-                  </p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Frameworks</p>
                   <div className="flex flex-wrap gap-1.5">
                     {reqFrameworks.map((s) => (
                       <Badge key={s} variant="outline">
@@ -597,9 +605,7 @@ export function JobDetailPage() {
               ) : null}
               {reqOther.length > 0 ? (
                 <div>
-                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                    Tools &amp; Databases
-                  </p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Tools &amp; databases</p>
                   <div className="flex flex-wrap gap-1.5">
                     {reqOther.map((s) => (
                       <Badge key={s} variant="muted">
@@ -611,9 +617,7 @@ export function JobDetailPage() {
               ) : null}
               {niceToHave.length > 0 ? (
                 <div>
-                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                    Nice to Have
-                  </p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Nice to have</p>
                   <div className="flex flex-wrap gap-1.5">
                     {niceToHave.map((s) => (
                       <Badge key={s} variant="muted">
@@ -625,9 +629,7 @@ export function JobDetailPage() {
               ) : null}
               {spokenReq.length > 0 ? (
                 <div>
-                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                    Required Spoken Languages
-                  </p>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Required spoken languages</p>
                   <div className="flex flex-wrap gap-1.5">
                     {spokenReq.map((lang) => (
                       <Badge key={lang} variant="warning" className="capitalize">
@@ -640,12 +642,12 @@ export function JobDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Linked Postings (Deduplication) */}
+          {/* Linked Postings */}
           <Card>
             <CardHeader>
-              <CardTitle>Linked Postings ({job.postings.length})</CardTitle>
+              <CardTitle>Linked postings ({job.postings.length})</CardTitle>
               <CardDescription>
-                All ATS postings deduplicated into this canonical job.
+                ATS postings deduplicated into this canonical job
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -654,7 +656,7 @@ export function JobDetailPage() {
                 return (
                   <div
                     key={p.id}
-                    className="rounded-xl border border-border/80 bg-surface-subtle/40 p-3 text-xs space-y-2"
+                    className="rounded-lg border border-border bg-surface-subtle/40 p-3 text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
@@ -663,14 +665,14 @@ export function JobDetailPage() {
                         ) : null}
                         <Link
                           to={`/sources/${p.source_id}`}
-                          className="truncate font-medium hover:text-primary hover:underline"
+                          className="truncate font-medium text-foreground hover:text-brand hover:underline"
                         >
                           {p.source_display_name ?? "Source"}
                         </Link>
                       </div>
                       <Badge variant={p.status === "open" ? "success" : "muted"}>{p.status}</Badge>
                     </div>
-                    <p className="break-all font-mono text-[11px] text-muted-foreground">
+                    <p className="break-all font-mono text-xs text-muted-foreground">
                       ID: {p.external_id}
                       {p.requisition_id ? ` · Req: ${p.requisition_id}` : ""}
                     </p>
@@ -679,10 +681,10 @@ export function JobDetailPage() {
                         href={p.posting_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
                       >
                         Open original
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                       </a>
                       {job.postings.length > 1 ? (
                         <Button
@@ -694,7 +696,7 @@ export function JobDetailPage() {
                           {isUnmerging ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           ) : (
-                            <GitBranch className="h-3 w-3" />
+                            <GitBranch className="h-3 w-3" strokeWidth={1.5} />
                           )}
                           {isUnmerging ? "Splitting…" : "Unmerge"}
                         </Button>

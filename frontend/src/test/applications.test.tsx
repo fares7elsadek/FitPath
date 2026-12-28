@@ -413,4 +413,105 @@ describe("Applications & RenderCV Studio flows", () => {
       anchorClickSpy.mockRestore();
     }
   });
+
+  it("keeps CV dirty state isolated from Cover Letter and clears Unsaved after CV PDF generation", async () => {
+    const user = userEvent.setup();
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:http://localhost/mock-pdf");
+    URL.revokeObjectURL = vi.fn();
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      server.use(
+        http.get(`/api/v1/applications/${APP_ID}`, () =>
+          HttpResponse.json({
+            id: APP_ID,
+            job_id: null,
+            company_id: null,
+            company_name: "Linear",
+            company_logo_url: null,
+            job_title: "Backend Engineer",
+            job_url: null,
+            location_summary: "Remote",
+            work_mode: "remote",
+            job_description: "Build APIs",
+            status: "preparing",
+            applied_at: null,
+            next_follow_up_at: null,
+            recruiter_name: null,
+            recruiter_email: null,
+            recruiter_url: null,
+            salary_expected: null,
+            salary_offered: null,
+            notes: null,
+            status_changed_at: "2026-12-23T00:00:00Z",
+            created_at: "2026-12-23T00:00:00Z",
+            updated_at: "2026-12-23T00:00:00Z",
+            cv_document: {
+              id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+              application_id: APP_ID,
+              doc_type: "cv",
+              yaml_content: "cv:\n  name: Fares\n",
+              version: 1,
+              last_generated_at: null,
+              created_at: "2026-12-23T00:05:00Z",
+              updated_at: "2026-12-23T00:05:00Z",
+            },
+            cover_letter_document: {
+              id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+              application_id: APP_ID,
+              doc_type: "cover_letter",
+              yaml_content: "Dear Team,",
+              version: 1,
+              last_generated_at: null,
+              created_at: "2026-12-23T00:05:00Z",
+              updated_at: "2026-12-23T00:05:00Z",
+            },
+            interviews: [],
+            events: [],
+          }),
+        ),
+        http.get(`/api/v1/applications/${APP_ID}/prompt`, () =>
+          HttpResponse.json({
+            application_id: APP_ID,
+            rendered_prompt: "Tailor CV",
+            placeholders: ["[job_description]"],
+          }),
+        ),
+        http.post(`/api/v1/applications/${APP_ID}/documents/cv/pdf`, () =>
+          new HttpResponse(new Blob(["%PDF-1.4"], { type: "application/pdf" }), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/pdf",
+              "X-Document-Filename": "CV.pdf",
+            },
+          }),
+        ),
+      );
+
+      renderWithProviders(<AppRoutes />, { initialEntries: [`/applications/${APP_ID}`] });
+
+      const cvInput = await screen.findByLabelText("CV YAML");
+      const clInput = screen.getByLabelText("Cover Letter Text");
+
+      await user.type(cvInput, "  location: Berlin");
+      await user.type(clInput, " Excited to apply.");
+
+      expect(screen.getAllByText("Unsaved")).toHaveLength(2);
+
+      await user.click(screen.getByRole("button", { name: "Generate & Download CV PDF" }));
+
+      // Only CV's Unsaved badge clears; Cover Letter remains Unsaved
+      await waitFor(() => {
+        expect(screen.getAllByText("Unsaved")).toHaveLength(1);
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+      anchorClickSpy.mockRestore();
+    }
+  });
 });

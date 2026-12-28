@@ -26,7 +26,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1",
+        "no-scrollbar flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1",
         className,
       )}
     >
@@ -40,20 +40,18 @@ export function SegmentedTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              "inline-flex min-h-10 sm:min-h-0 sm:h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               active
-                ? "bg-primary text-primary-foreground shadow-xs font-semibold"
-                : "border border-border/80 bg-card text-muted-foreground hover:border-primary/35 hover:bg-surface-subtle hover:text-foreground",
+                ? "fp-nav-active border border-border font-medium text-foreground"
+                : "border border-transparent font-normal text-muted-foreground hover:bg-surface-subtle hover:text-foreground",
             )}
           >
             <span>{item.label}</span>
             {item.count !== undefined ? (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums",
-                  active
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-surface-subtle text-muted-foreground",
+                  "font-mono text-xs tabular-nums",
+                  active ? "text-foreground-secondary" : "text-muted-foreground",
                 )}
               >
                 {item.count}

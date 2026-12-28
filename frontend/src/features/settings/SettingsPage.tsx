@@ -36,6 +36,7 @@ export function SettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleLogout(allDevices: boolean) {
+    if (signingOut) return;
     setSigningOut(true);
     try {
       await logout({ allDevices });
@@ -50,7 +51,7 @@ export function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Account profile, session management, appearance, Fitpathy agent status, and backend health."
+        description="Account profile, session management, appearance, and backend status"
       />
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -58,22 +59,22 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Account</CardTitle>
             <CardDescription>
-              Loaded from your authenticated profile (
-              <code className="font-mono text-xs">/api/v1/auth/me</code>).
+              Loaded from your authenticated session (
+              <code className="font-mono text-xs">/api/v1/auth/me</code>)
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex flex-col gap-0.5 border-b border-border pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Name</span>
               <span className="font-medium break-words">
                 {user ? `${user.firstname} ${user.lastname}` : "—"}
               </span>
             </div>
-            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex flex-col gap-0.5 border-b border-border pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Username</span>
               <span className="font-mono text-xs break-all">{user?.username ?? "—"}</span>
             </div>
-            <div className="flex flex-col gap-0.5 border-b border-border/75 pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex flex-col gap-0.5 border-b border-border pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Email</span>
               <span className="font-medium break-all">{user?.email ?? "—"}</span>
             </div>
@@ -89,7 +90,7 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Appearance</CardTitle>
-            <CardDescription>Choose your preferred workspace color theme.</CardDescription>
+            <CardDescription>Choose your preferred workspace color theme</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-3 gap-2">
@@ -103,7 +104,7 @@ export function SettingsPage() {
                     onClick={() => setTheme(opt.value)}
                     className="justify-center"
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4" strokeWidth={1.5} />
                     {opt.label}
                   </Button>
                 );
@@ -116,7 +117,7 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle>Sessions</CardTitle>
             <CardDescription>
-              Revoke the current device&apos;s token family or sign out everywhere.
+              Revoke the current device&apos;s token family or sign out everywhere
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -125,7 +126,7 @@ export function SettingsPage() {
               disabled={signingOut}
               onClick={() => void handleLogout(false)}
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-4 w-4" strokeWidth={1.5} />
               Sign out this device
             </Button>
             <Button
@@ -133,7 +134,7 @@ export function SettingsPage() {
               disabled={signingOut}
               onClick={() => void handleLogout(true)}
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-4 w-4" strokeWidth={1.5} />
               Sign out all devices
             </Button>
           </CardContent>
@@ -142,26 +143,26 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Server className="h-4 w-4 text-primary" />
-              Backend &amp; Agent Health
+              <Server className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+              Backend &amp; Fitpathy status
             </CardTitle>
             <CardDescription>
-              Live API liveness, PostgreSQL readiness, and Fitpathy AI engine status.
+              Live API liveness, PostgreSQL readiness, and Fitpathy engine status
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">API Liveness</span>
+              <span className="text-muted-foreground">API liveness</span>
               {liveness.isLoading ? (
                 <Skeleton className="h-6 w-20" />
               ) : liveness.data?.status === "healthy" ? (
                 <Badge variant="success">
-                  <CheckCircle2 className="h-3 w-3" />
+                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Healthy
                 </Badge>
               ) : (
                 <Badge variant="danger">
-                  <XCircle className="h-3 w-3" />
+                  <XCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Unavailable
                 </Badge>
               )}
@@ -172,25 +173,25 @@ export function SettingsPage() {
                 <Skeleton className="h-6 w-20" />
               ) : readiness.data?.ok ? (
                 <Badge variant="success">
-                  <CheckCircle2 className="h-3 w-3" />
+                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Ready
                 </Badge>
               ) : (
                 <Badge variant="danger">
-                  <XCircle className="h-3 w-3" />
+                  <XCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
                   {readiness.data?.detail ?? "Unready"}
                 </Badge>
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border/75 pt-2.5">
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
               <span className="inline-flex items-center gap-2 text-muted-foreground">
                 <FitpathyAvatar size="xs" state={aiStatus.data?.enabled ? "active" : "offline"} />
-                {aiStatus.data?.agent_name ?? "Fitpathy"} AI Engine
+                {aiStatus.data?.agent_name ?? "Fitpathy"} engine
               </span>
               {aiStatus.isLoading ? (
                 <Skeleton className="h-6 w-24" />
               ) : aiStatus.data?.enabled ? (
-                <Badge variant="fitpathy">
+                <Badge variant="fitpathy" className="font-mono tabular-nums">
                   Active · {aiStatus.data.batches_used_today}/{aiStatus.data.daily_batch_limit}
                 </Badge>
               ) : (

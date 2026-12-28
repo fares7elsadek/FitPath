@@ -56,6 +56,7 @@ import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
 import { useIsCompactViewport } from "@/lib/use-media-query";
+import { cn } from "@/lib/utils";
 
 type DecisionTab = "approved_by_fitpathy" | "relevant" | "needs_review" | "rejected" | "all";
 
@@ -86,22 +87,36 @@ export function MatchScorePill({
   percentage: number;
   agentName?: string;
 }) {
-  const variant =
+  const toneClass =
     percentage >= 80
-      ? "success"
+      ? "text-status-success"
       : percentage >= 65
-        ? "fitpathy"
+        ? "text-agent"
         : percentage >= 50
-          ? "warning"
-          : "muted";
+          ? "text-status-warning"
+          : "text-muted-foreground";
+  const barClass =
+    percentage >= 80
+      ? "bg-status-success"
+      : percentage >= 65
+        ? "bg-agent"
+        : percentage >= 50
+          ? "bg-status-warning"
+          : "bg-muted-foreground";
+
   return (
-    <Badge
-      variant={variant}
-      className="font-mono tabular-nums text-[11px]"
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-xs tabular-nums"
       aria-label={`${agentName} match score ${percentage}%`}
     >
-      {percentage}% match
-    </Badge>
+      <span className="h-1.5 w-6 overflow-hidden rounded-full bg-background/80" aria-hidden="true">
+        <span
+          className={cn("block h-full rounded-full", barClass)}
+          style={{ width: `${Math.min(100, Math.max(8, percentage))}%` }}
+        />
+      </span>
+      <span className={cn("font-medium", toneClass)}>{percentage}% match</span>
+    </span>
   );
 }
 
@@ -189,7 +204,6 @@ function getSignalHint(job: JobSummary): string | null {
 
 export function JobsPage() {
   const navigate = useNavigate();
-  // Use card layout below lg (< 1024px) so narrow/tablet viewports never force horizontal table scrolling
   const isCompact = useIsCompactViewport();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -204,34 +218,39 @@ export function JobsPage() {
 
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [rejectingJobId, setRejectingJobId] = useState<string | null>(null);
-  const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
+  const [rejectingJobIds, setRejectingJobIds] = useState<Set<string>>(() => new Set());
+  const [applyingJobIds, setApplyingJobIds] = useState<Set<string>>(() => new Set());
   const [deleteRejectedOpen, setDeleteRejectedOpen] = useState(false);
 
   useEffect(() => {
     setSearchInput(urlQuery);
   }, [urlQuery]);
 
-  // Clear selection whenever the list scope changes
   useEffect(() => {
     setSelectedIds([]);
   }, [tab, page, statusParam, workModeParam, rejectedByParam, sortParam, urlQuery]);
 
+  // Functional searchParams updater so debounced search never clobbers concurrent tab/filter edits
   useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === urlQuery) return;
     const timer = window.setTimeout(() => {
-      if (searchInput.trim() !== urlQuery) {
-        const next = new URLSearchParams(searchParams);
-        if (searchInput.trim()) {
-          next.set("q", searchInput.trim());
-        } else {
-          next.delete("q");
-        }
-        next.set("page", "1");
-        setSearchParams(next, { replace: true });
-      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmed) {
+            next.set("q", trimmed);
+          } else {
+            next.delete("q");
+          }
+          next.set("page", "1");
+          return next;
+        },
+        { replace: true },
+      );
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [searchInput, urlQuery, searchParams, setSearchParams]);
+  }, [searchInput, urlQuery, setSearchParams]);
 
   const statsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
   const fitpathy = useFitpathyRunner();
@@ -253,17 +272,19 @@ export function JobsPage() {
   });
 
   function updateParam(key: string, value: string) {
-    const next = new URLSearchParams(searchParams);
-    if (!value) {
-      next.delete(key);
-    } else {
-      next.set(key, value);
-    }
-    if (key === "decision" && value !== "rejected") {
-      next.delete("rejected_by");
-    }
-    next.set("page", "1");
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (!value) {
+        next.delete(key);
+      } else {
+        next.set(key, value);
+      }
+      if (key === "decision" && value !== "rejected") {
+        next.delete("rejected_by");
+      }
+      next.set("page", "1");
+      return next;
+    });
   }
 
   function handleResetFilters() {
@@ -274,25 +295,33 @@ export function JobsPage() {
   }
 
   function handlePageChange(nextPage: number) {
-    const next = new URLSearchParams(searchParams);
-    next.set("page", String(nextPage));
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("page", String(nextPage));
+      return next;
+    });
   }
 
   async function handleStartApply(jobId: string) {
-    setApplyingJobId(jobId);
+    if (applyingJobIds.has(jobId)) return;
+    setApplyingJobIds((prev) => new Set(prev).add(jobId));
     try {
       const res = await startApplication.mutateAsync(jobId);
       navigate(`/applications/${res.application_id}`);
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setApplyingJobId(null);
+      setApplyingJobIds((prev) => {
+        const next = new Set(prev);
+        next.delete(jobId);
+        return next;
+      });
     }
   }
 
   async function handleQuickReject(job: JobSummary) {
-    setRejectingJobId(job.id);
+    if (rejectingJobIds.has(job.id)) return;
+    setRejectingJobIds((prev) => new Set(prev).add(job.id));
     try {
       await setOverride.mutateAsync({
         jobId: job.id,
@@ -313,12 +342,16 @@ export function JobsPage() {
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setRejectingJobId(null);
+      setRejectingJobIds((prev) => {
+        const next = new Set(prev);
+        next.delete(job.id);
+        return next;
+      });
     }
   }
 
   async function handleBulkReject() {
-    if (selectedIds.length === 0) return;
+    if (selectedIds.length === 0 || bulkSetOverride.isPending) return;
     try {
       const res = await bulkSetOverride.mutateAsync({
         jobIds: selectedIds,
@@ -332,14 +365,15 @@ export function JobsPage() {
   }
 
   async function handleDeleteAllRejected() {
+    if (deleteRejected.isPending) return;
     try {
       const res = await deleteRejected.mutateAsync(undefined);
       setDeleteRejectedOpen(false);
       if (res.deleted_jobs === 0 && res.deleted_postings === 0) {
-        toast.info("No deletable rejected jobs found.");
+        toast.info("No deletable rejected jobs found");
       } else {
         toast.success(
-          `Deleted ${res.deleted_jobs} rejected job${res.deleted_jobs === 1 ? "" : "s"} and ${res.deleted_postings} posting${res.deleted_postings === 1 ? "" : "s"}.`,
+          `Deleted ${res.deleted_jobs} rejected job${res.deleted_jobs === 1 ? "" : "s"} and ${res.deleted_postings} posting${res.deleted_postings === 1 ? "" : "s"}`,
         );
       }
     } catch (err) {
@@ -402,7 +436,7 @@ export function JobsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Discovered Jobs"
-        description="Deduplicated canonical job postings filtered against your criteria and verified by Fitpathy AI."
+        description="Deduplicated postings filtered by deterministic rules and verified by Fitpathy"
         actions={
           <>
             <FitpathyRunButton runner={fitpathy} />
@@ -413,15 +447,15 @@ export function JobsPage() {
                 size="sm"
                 disabled={deleteRejected.isPending}
                 onClick={() => setDeleteRejectedOpen(true)}
-                className="border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+                className="border-status-danger-border text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                 Delete all rejected
               </Button>
             ) : null}
             <Button asChild variant="outline" size="sm">
               <Link to="/filters">
-                <SlidersHorizontal className="h-4 w-4" />
+                <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
                 Filter settings
               </Link>
             </Button>
@@ -429,10 +463,8 @@ export function JobsPage() {
         }
       />
 
-      {/* Live Fitpathy running / pause status banner */}
       <FitpathyLiveBanner runner={fitpathy} />
 
-      {/* Decision Tabs */}
       <SegmentedTabs
         items={tabItems}
         value={tab}
@@ -441,13 +473,16 @@ export function JobsPage() {
       />
 
       {/* Filters toolbar */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="relative w-full sm:min-w-[240px] sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            strokeWidth={1.5}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search job title or company…"
+            placeholder="Search jobs"
             aria-label="Search jobs"
             className="pl-9 pr-9"
           />
@@ -458,7 +493,7 @@ export function JobsPage() {
               onClick={() => setSearchInput("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           ) : null}
         </div>
@@ -531,7 +566,7 @@ export function JobsPage() {
         <div
           role="region"
           aria-label="Bulk job actions"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-danger-border/60 bg-status-danger-bg/40 px-3.5 py-2.5 text-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-4 py-2.5 text-sm"
         >
           <span className="font-medium text-foreground">
             {selectedIds.length} job{selectedIds.length === 1 ? "" : "s"} selected
@@ -551,7 +586,7 @@ export function JobsPage() {
               disabled={bulkSetOverride.isPending}
               onClick={() => void handleBulkReject()}
             >
-              <ThumbsDown className="h-3.5 w-3.5" />
+              <ThumbsDown className="h-3.5 w-3.5" strokeWidth={1.5} />
               {bulkSetOverride.isPending
                 ? "Rejecting…"
                 : `Reject selected (${selectedIds.length})`}
@@ -571,18 +606,18 @@ export function JobsPage() {
         <Card className="overflow-hidden">
           {jobsQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
             </div>
           ) : jobs.length === 0 ? (
             <div className="p-4 sm:p-6">
               <EmptyState
-                icon={<Briefcase className="h-5 w-5" />}
+                icon={<Briefcase className="h-4 w-4" strokeWidth={1.5} />}
                 title="No jobs match this view"
                 description={
                   tab === "relevant"
-                    ? "No un-applied relevant open jobs yet. Trigger a scan on your job sources, check Application Tracker for applied roles, or tune your filter settings."
+                    ? "No un-applied relevant open jobs yet. Run a scan on your job sources, check Applications for tracked roles, or adjust your filter settings."
                     : "Try adjusting your search or filter criteria."
                 }
                 action={
@@ -598,17 +633,17 @@ export function JobsPage() {
               />
             </div>
           ) : isCompact ? (
-            /* Mobile & Tablet Card Feed (< 1024px) — Zero horizontal overflow */
+            /* Mobile & Tablet Card Feed (< 1024px) */
             <>
               {showBulkSelect ? (
-                <div className="flex items-center justify-between border-b border-border/80 bg-surface-subtle/40 px-4 py-2.5 text-xs">
+                <div className="flex items-center justify-between border-b border-border bg-surface-subtle/40 px-4 py-2.5 text-xs">
                   <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-muted-foreground">
                     <input
                       type="checkbox"
                       checked={allRejectableSelected}
                       onChange={toggleSelectAll}
                       aria-label="Select all rejectable jobs on this page"
-                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                      className="h-4 w-4 rounded border-input accent-brand cursor-pointer"
                     />
                     Select all on page
                   </label>
@@ -617,15 +652,21 @@ export function JobsPage() {
                   </span>
                 </div>
               ) : null}
-              <div className="divide-y divide-border/80">
+              <div className="divide-y divide-border">
                 {jobs.map((job) => {
                   const signalHint = getSignalHint(job);
                   const canReject = job.filter_decision !== "rejected";
                   const isSelected = selectedIds.includes(job.id);
-                  const isRejecting = rejectingJobId === job.id;
-                  const isApplying = applyingJobId === job.id;
+                  const isRejecting = rejectingJobIds.has(job.id);
+                  const isApplying = applyingJobIds.has(job.id);
                   return (
-                    <article key={job.id} className="space-y-3 p-4">
+                    <article
+                      key={job.id}
+                      className={cn(
+                        "space-y-3 p-4 transition-colors duration-150",
+                        isSelected && "bg-brand-subtle",
+                      )}
+                    >
                       <div className="flex items-start gap-3">
                         {showBulkSelect && canReject ? (
                           <input
@@ -633,7 +674,7 @@ export function JobsPage() {
                             checked={isSelected}
                             onChange={() => toggleSelectJob(job.id)}
                             aria-label={`Select ${job.title}`}
-                            className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer"
+                            className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-brand cursor-pointer"
                           />
                         ) : null}
                         <CompanyLogo
@@ -641,15 +682,15 @@ export function JobsPage() {
                           logoUrl={job.company_logo_url}
                           size="md"
                         />
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-0.5">
                           <Link
                             to={`/jobs/${job.id}`}
-                            className="block font-display text-sm font-bold leading-snug text-foreground hover:text-primary hover:underline break-words"
+                            className="block text-sm font-medium leading-5 text-foreground hover:text-brand hover:underline break-words"
                           >
                             {job.title}
                           </Link>
                           <p className="text-xs text-muted-foreground">
-                            <span className="font-medium text-foreground/85">
+                            <span className="text-foreground-secondary">
                               {job.company_name ?? "Unknown company"}
                             </span>
                             {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
@@ -681,7 +722,7 @@ export function JobsPage() {
                         ) : null}
                         {job.posting_count > 1 ? (
                           <Badge variant="secondary" className="gap-1">
-                            <Layers className="h-3 w-3" />
+                            <Layers className="h-3 w-3" strokeWidth={1.5} />
                             {job.posting_count} sources
                           </Badge>
                         ) : null}
@@ -690,11 +731,11 @@ export function JobsPage() {
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                         <span className="inline-flex min-w-0 items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                           <span className="truncate">{formatLocationSummary(job)}</span>
                         </span>
                         <span
-                          className="shrink-0 tabular-nums"
+                          className="shrink-0 font-mono tabular-nums"
                           title={formatAbsoluteTime(job.first_seen_at)}
                         >
                           {formatRelativeTime(job.first_seen_at)}
@@ -702,12 +743,12 @@ export function JobsPage() {
                       </div>
 
                       {signalHint ? (
-                        <p className="rounded-lg border border-border/60 bg-surface-subtle/60 px-2.5 py-2 text-xs leading-relaxed text-muted-foreground break-words">
+                        <p className="rounded-lg border border-border bg-surface-subtle/50 px-3 py-2 text-xs leading-5 text-muted-foreground break-words">
                           {signalHint}
                         </p>
                       ) : null}
 
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         {job.application_id && job.application_status ? (
                           <Button asChild variant="secondary" size="sm" className="flex-1">
                             <Link to={`/applications/${job.application_id}`}>
@@ -725,7 +766,7 @@ export function JobsPage() {
                             {isApplying ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Send className="h-3.5 w-3.5" />
+                              <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                             )}
                             {isApplying ? "Opening…" : "Apply"}
                           </Button>
@@ -737,12 +778,12 @@ export function JobsPage() {
                             aria-label={`Reject ${job.title}`}
                             disabled={isRejecting || bulkSetOverride.isPending}
                             onClick={() => void handleQuickReject(job)}
-                            className="border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+                            className="border-status-danger-border text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
                           >
                             {isRejecting ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <ThumbsDown className="h-3.5 w-3.5" />
+                              <ThumbsDown className="h-3.5 w-3.5" strokeWidth={1.5} />
                             )}
                             Reject
                           </Button>
@@ -750,7 +791,7 @@ export function JobsPage() {
                         <Button asChild variant="outline" size="sm">
                           <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                             View
-                            <ArrowUpRight className="h-3.5 w-3.5" />
+                            <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                           </Link>
                         </Button>
                       </div>
@@ -767,7 +808,7 @@ export function JobsPage() {
               />
             </>
           ) : (
-            /* Desktop Fixed-Layout Table (>= 1024px) — Actions ALWAYS visible without horizontal scroll */
+            /* Desktop Fixed-Layout Table (>= 1024px) */
             <>
               <Table className="table-fixed">
                 <TableHeader>
@@ -779,15 +820,15 @@ export function JobsPage() {
                           checked={allRejectableSelected}
                           onChange={toggleSelectAll}
                           aria-label="Select all rejectable jobs on this page"
-                          className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                          className="h-4 w-4 rounded border-input accent-brand cursor-pointer"
                         />
                       </TableHead>
                     ) : null}
-                    <TableHead className="w-[38%]">Role &amp; Company</TableHead>
-                    <TableHead className="w-[19%]">Location &amp; Mode</TableHead>
-                    <TableHead className="w-[17%]">Decision</TableHead>
-                    <TableHead className="hidden xl:table-cell w-[104px]">Discovered</TableHead>
-                    <TableHead className="w-[216px] xl:w-[236px] text-right">Actions</TableHead>
+                    <TableHead>Role &amp; company</TableHead>
+                    <TableHead className="w-[168px]">Location &amp; mode</TableHead>
+                    <TableHead className="w-[212px]">Decision</TableHead>
+                    <TableHead className="hidden xl:table-cell w-[132px]">Discovered</TableHead>
+                    <TableHead className="w-[260px] text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -795,12 +836,14 @@ export function JobsPage() {
                     const signalHint = getSignalHint(job);
                     const canReject = job.filter_decision !== "rejected";
                     const isSelected = selectedIds.includes(job.id);
-                    const isRejecting = rejectingJobId === job.id;
-                    const isApplying = applyingJobId === job.id;
+                    const isRejecting = rejectingJobIds.has(job.id);
+                    const isApplying = applyingJobIds.has(job.id);
                     const locSummary = formatLocationSummary(job);
+
                     return (
                       <TableRow
                         key={job.id}
+                        data-selected={isSelected ? "true" : undefined}
                         className="cursor-pointer"
                         onClick={(event) => handleRowClick(event, job.id)}
                       >
@@ -812,7 +855,7 @@ export function JobsPage() {
                                 checked={isSelected}
                                 onChange={() => toggleSelectJob(job.id)}
                                 aria-label={`Select ${job.title}`}
-                                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                                className="h-4 w-4 rounded border-input accent-brand cursor-pointer"
                               />
                             ) : null}
                           </TableCell>
@@ -829,27 +872,23 @@ export function JobsPage() {
                                 <Link
                                   to={`/jobs/${job.id}`}
                                   title={job.title}
-                                  className="line-clamp-2 font-semibold leading-snug text-foreground underline-offset-4 hover:text-primary hover:underline break-words"
+                                  className="line-clamp-2 font-medium leading-5 text-foreground underline-offset-4 hover:text-brand hover:underline break-words"
                                 >
                                   {job.title}
                                 </Link>
                                 {job.posting_count > 1 ? (
-                                  <Badge variant="secondary" className="gap-1 text-[10px]">
-                                    <Layers className="h-3 w-3" />
+                                  <Badge variant="secondary" className="gap-1">
+                                    <Layers className="h-3 w-3" strokeWidth={1.5} />
                                     {job.posting_count} sources
                                   </Badge>
                                 ) : null}
-                                {job.is_repost ? (
-                                  <Badge variant="muted" className="text-[10px]">
-                                    Repost
-                                  </Badge>
-                                ) : null}
+                                {job.is_repost ? <Badge variant="muted">Repost</Badge> : null}
                               </div>
                               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                                 {job.company_name ?? "Unknown company"}
                                 {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
                                 <span
-                                  className="xl:hidden tabular-nums"
+                                  className="xl:hidden font-mono tabular-nums"
                                   title={formatAbsoluteTime(job.first_seen_at)}
                                 >
                                   {" "}
@@ -861,11 +900,11 @@ export function JobsPage() {
                         </TableCell>
                         <TableCell className="min-w-0">
                           <div className="space-y-1">
-                            <p className="truncate text-sm" title={locSummary}>
+                            <p className="truncate text-sm text-foreground-secondary" title={locSummary}>
                               {locSummary}
                             </p>
                             {job.work_mode ? (
-                              <Badge variant="outline" className="text-[10px] capitalize">
+                              <Badge variant="outline" className="capitalize">
                                 {job.work_mode}
                               </Badge>
                             ) : null}
@@ -873,7 +912,7 @@ export function JobsPage() {
                         </TableCell>
                         <TableCell className="min-w-0">
                           <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <DecisionBadge
                                 decision={job.filter_decision}
                                 hasOverride={job.has_override}
@@ -902,7 +941,7 @@ export function JobsPage() {
                           </div>
                         </TableCell>
                         <TableCell
-                          className="hidden xl:table-cell text-xs tabular-nums text-muted-foreground whitespace-nowrap"
+                          className="hidden xl:table-cell truncate font-mono text-xs tabular-nums text-muted-foreground"
                           title={formatAbsoluteTime(job.first_seen_at)}
                         >
                           {formatRelativeTime(job.first_seen_at)}
@@ -927,7 +966,7 @@ export function JobsPage() {
                                 {isApplying ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <Send className="h-3.5 w-3.5" />
+                                  <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 )}
                                 Apply
                               </Button>
@@ -940,12 +979,12 @@ export function JobsPage() {
                                 aria-label={`Reject ${job.title}`}
                                 disabled={isRejecting || bulkSetOverride.isPending}
                                 onClick={() => void handleQuickReject(job)}
-                                className="px-2 xl:px-2.5 border-status-danger-border/60 text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg/60 hover:text-status-danger"
+                                className="px-2 xl:px-2.5 border-status-danger-border text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
                               >
                                 {isRejecting ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <ThumbsDown className="h-3.5 w-3.5" />
+                                  <ThumbsDown className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 )}
                                 <span className="hidden xl:inline">Reject</span>
                               </Button>
@@ -953,7 +992,7 @@ export function JobsPage() {
                             <Button asChild variant="outline" size="sm" className="px-2.5">
                               <Link to={`/jobs/${job.id}`} aria-label={`View ${job.title}`}>
                                 View
-                                <ArrowUpRight className="h-3.5 w-3.5" />
+                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </Link>
                             </Button>
                           </div>

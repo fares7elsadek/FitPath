@@ -10,9 +10,9 @@ interface CompanyLogoProps {
 }
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
-  sm: "h-7 w-7 text-[11px] rounded-lg",
-  md: "h-10 w-10 text-xs rounded-xl",
-  lg: "h-12 w-12 text-sm rounded-2xl",
+  sm: "h-7 w-7 text-[11px] rounded-md",
+  md: "h-9 w-9 text-xs rounded-lg",
+  lg: "h-11 w-11 text-sm rounded-xl",
 };
 
 function getInitials(name: string): string {
@@ -34,7 +34,7 @@ export function CompanyLogo({ name, logoUrl, size = "md", className }: CompanyLo
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden border border-border/80 bg-surface-subtle font-display font-bold text-foreground/85 select-none",
+        "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-surface-subtle font-medium text-foreground-secondary select-none",
         SIZE_CLASSES[size],
         className,
       )}

@@ -49,6 +49,7 @@ export function ApplicationSettingsPage() {
   );
   const [promptTemplate, setPromptTemplate] = useState("");
   const [baseCvYaml, setBaseCvYaml] = useState("");
+  const [testCvError, setTestCvError] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export function ApplicationSettingsPage() {
       baseCvYaml !== (settingsQuery.data?.base_cv_yaml ?? ""));
 
   async function handleSave() {
+    if (updateSettings.isPending || !isDirty) return;
     try {
       const saved = await updateSettings.mutateAsync({
         candidate_name: candidateName,
@@ -77,7 +79,6 @@ export function ApplicationSettingsPage() {
         prompt_template: promptTemplate,
         base_cv_yaml: baseCvYaml.trim() ? baseCvYaml : null,
       });
-      // Re-sync local state with server-normalized values so dirty indicator clears reliably
       setCandidateName(saved.candidate_name ?? "");
       setFilenamePattern(saved.filename_pattern ?? "");
       setPromptTemplate(saved.prompt_template ?? "");
@@ -89,16 +90,20 @@ export function ApplicationSettingsPage() {
   }
 
   async function handleTestBaseCv() {
+    if (testBaseCv.isPending) return;
     if (!baseCvYaml.trim()) {
-      toast.error("Paste a Base RenderCV YAML first.");
+      toast.error("Paste a Base RenderCV YAML first");
       return;
     }
+    setTestCvError(null);
     try {
       const { blob, filename } = await testBaseCv.mutateAsync(baseCvYaml);
       triggerBlobDownload(blob, filename);
       toast.success(`Rendered test PDF: ${filename}`);
     } catch (err) {
-      toast.error(toUiError(err).message);
+      const msg = toUiError(err).message;
+      setTestCvError(msg);
+      toast.error("Base CV PDF compilation failed");
     }
   }
 
@@ -138,7 +143,7 @@ export function ApplicationSettingsPage() {
         backTo="/applications"
         backLabel="Applications"
         title="Prompt & CV Settings"
-        description="Configure your AI prompt template ([job_description]), Base RenderCV YAML, and PDF download filenames."
+        description="Configure your AI prompt template, Base RenderCV YAML, and PDF download filenames"
         badge={isDirty ? <Badge variant="warning">Unsaved changes</Badge> : undefined}
         actions={
           <Button
@@ -149,7 +154,7 @@ export function ApplicationSettingsPage() {
             {updateSettings.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Save className="h-4 w-4" />
+              <Save className="h-4 w-4" strokeWidth={1.5} />
             )}
             {updateSettings.isPending ? "Saving…" : "Save settings"}
           </Button>
@@ -159,9 +164,9 @@ export function ApplicationSettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>PDF Filename Configuration</CardTitle>
+            <CardTitle>PDF filename configuration</CardTitle>
             <CardDescription>
-              Controls the filename of downloaded CV and Cover Letter PDFs.
+              Controls the filename of downloaded CV and cover letter PDFs
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -171,7 +176,7 @@ export function ApplicationSettingsPage() {
                 id="cand-name"
                 value={candidateName}
                 onChange={(e) => setCandidateName(e.target.value)}
-                placeholder="e.g. Alex Rivera"
+                placeholder="Alex Rivera"
               />
             </div>
             <div className="space-y-1.5">
@@ -182,17 +187,15 @@ export function ApplicationSettingsPage() {
                 onChange={(e) => setFilenamePattern(e.target.value)}
                 className="font-mono text-xs"
               />
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-5 text-muted-foreground">
                 Tokens: <code className="font-mono">{"{candidate_name}"}</code>,{" "}
                 <code className="font-mono">{"{job_title}"}</code>,{" "}
                 <code className="font-mono">{"{company_name}"}</code>,{" "}
                 <code className="font-mono">{"{doc_type}"}</code>
               </p>
             </div>
-            <div className="rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 text-xs space-y-1.5">
-              <p className="font-semibold uppercase tracking-wider text-[11px] text-muted-foreground">
-                Live preview
-              </p>
+            <div className="rounded-lg border border-border bg-surface-subtle/50 p-3.5 text-xs space-y-1.5">
+              <p className="font-medium text-muted-foreground">Live preview</p>
               <p className="break-all font-mono text-foreground">
                 {previewFilename(filenamePattern, candidateName, "CV")}
               </p>
@@ -205,10 +208,10 @@ export function ApplicationSettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Base RenderCV YAML (Optional)</CardTitle>
+            <CardTitle>Base RenderCV YAML (optional)</CardTitle>
             <CardDescription>
               Injected whenever your prompt uses <code className="font-mono">[base_cv_yaml]</code>{" "}
-              and pre-filled into new applications.
+              and pre-filled into new applications
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -216,10 +219,21 @@ export function ApplicationSettingsPage() {
               aria-label="Base CV YAML"
               rows={10}
               value={baseCvYaml}
-              onChange={(e) => setBaseCvYaml(e.target.value)}
+              onChange={(e) => {
+                setBaseCvYaml(e.target.value);
+                if (testCvError) setTestCvError(null);
+              }}
               placeholder={"cv:\n  name: Your Name\n  sections:\n    experience: ..."}
-              className="font-mono text-xs leading-relaxed"
+              className="font-mono text-xs leading-5"
             />
+            {testCvError ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+              >
+                {testCvError}
+              </div>
+            ) : null}
             <div className="flex justify-end">
               <Button
                 variant="outline"
@@ -230,7 +244,7 @@ export function ApplicationSettingsPage() {
                 {testBaseCv.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                 )}
                 {testBaseCv.isPending ? "Compiling…" : "Test Render Base CV PDF"}
               </Button>
@@ -241,11 +255,10 @@ export function ApplicationSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>AI Prompt Template (Combined CV + Cover Letter)</CardTitle>
+          <CardTitle>AI prompt template (CV &amp; cover letter)</CardTitle>
           <CardDescription>
-            Tap any placeholder chip to append it. FitPath replaces{" "}
-            <code className="font-mono">[job_description]</code> and other tokens automatically for
-            each application.
+            Click any placeholder to append it. FitPath replaces{" "}
+            <code className="font-mono">[job_description]</code> and other tokens automatically.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -257,7 +270,7 @@ export function ApplicationSettingsPage() {
                 onClick={() =>
                   setPromptTemplate((prev) => `${prev}${prev.endsWith("\n") ? "" : "\n"}${ph}`)
                 }
-                className="min-h-9 sm:min-h-0 rounded-lg border border-border bg-surface-subtle/60 px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:border-primary/50 hover:bg-accent cursor-pointer"
+                className="min-h-9 sm:min-h-0 rounded-md border border-border bg-surface-subtle/60 px-2.5 py-1 font-mono text-xs text-foreground transition-colors duration-150 hover:border-input hover:bg-surface-elevated cursor-pointer"
               >
                 {ph}
               </button>
@@ -268,7 +281,7 @@ export function ApplicationSettingsPage() {
             rows={16}
             value={promptTemplate}
             onChange={(e) => setPromptTemplate(e.target.value)}
-            className="font-mono text-xs leading-relaxed"
+            className="font-mono text-xs leading-5"
           />
         </CardContent>
       </Card>

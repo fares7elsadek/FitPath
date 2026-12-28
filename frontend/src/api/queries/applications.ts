@@ -269,7 +269,9 @@ export function useUpdateApplicationMutation() {
         return {};
       }
       const nextStatus = vars.body.status;
-      await qc.cancelQueries({ queryKey: applicationKeys.all });
+      await qc.cancelQueries({ queryKey: [...applicationKeys.all, "board"] });
+      await qc.cancelQueries({ queryKey: applicationKeys.lists() });
+      await qc.cancelQueries({ queryKey: applicationKeys.detail(vars.applicationId) });
 
       const prevBoards = qc.getQueriesData<ApplicationBoard>({
         queryKey: [...applicationKeys.all, "board"],
@@ -280,6 +282,7 @@ export function useUpdateApplicationMutation() {
       const prevDetail = qc.getQueryData<ApplicationDetail>(
         applicationKeys.detail(vars.applicationId),
       );
+      const nowIso = new Date().toISOString();
 
       for (const [key, board] of prevBoards) {
         if (!board) continue;
@@ -287,20 +290,38 @@ export function useUpdateApplicationMutation() {
         if (!target || target.status === nextStatus) continue;
 
         const prevStatus = target.status;
+        const wasClosed = CLOSED_APPLICATION_STATUSES.has(prevStatus);
+        const willBeClosed = CLOSED_APPLICATION_STATUSES.has(nextStatus);
+
         const nextCounts = { ...board.counts_by_status };
         nextCounts[prevStatus] = Math.max(0, (nextCounts[prevStatus] ?? 1) - 1);
         nextCounts[nextStatus] = (nextCounts[nextStatus] ?? 0) + 1;
 
+        let nextTotalActive = board.total_active;
+        if (!wasClosed && willBeClosed) {
+          nextTotalActive = Math.max(0, nextTotalActive - 1);
+        } else if (wasClosed && !willBeClosed) {
+          nextTotalActive += 1;
+        }
+
         const includeClosed = Boolean(key[2]);
         const nextItems =
-          !includeClosed && CLOSED_APPLICATION_STATUSES.has(nextStatus)
+          !includeClosed && willBeClosed
             ? board.items.filter((item) => item.id !== vars.applicationId)
             : board.items.map((item) =>
-                item.id === vars.applicationId ? { ...item, status: nextStatus } : item,
+                item.id === vars.applicationId
+                  ? {
+                      ...item,
+                      status: nextStatus,
+                      applied_at:
+                        nextStatus === "applied" && !item.applied_at ? nowIso : item.applied_at,
+                    }
+                  : item,
               );
 
         qc.setQueryData<ApplicationBoard>(key, {
           ...board,
+          total_active: nextTotalActive,
           counts_by_status: nextCounts,
           items: nextItems,
         });
@@ -312,7 +333,14 @@ export function useUpdateApplicationMutation() {
         qc.setQueryData<PageApplicationSummary>(key, {
           ...list,
           items: list.items.map((item) =>
-            item.id === vars.applicationId ? { ...item, status: nextStatus } : item,
+            item.id === vars.applicationId
+              ? {
+                  ...item,
+                  status: nextStatus,
+                  applied_at:
+                    nextStatus === "applied" && !item.applied_at ? nowIso : item.applied_at,
+                }
+              : item,
           ),
         });
       }
@@ -321,6 +349,8 @@ export function useUpdateApplicationMutation() {
         qc.setQueryData<ApplicationDetail>(applicationKeys.detail(vars.applicationId), {
           ...prevDetail,
           status: nextStatus,
+          applied_at:
+            nextStatus === "applied" && !prevDetail.applied_at ? nowIso : prevDetail.applied_at,
         });
       }
 
@@ -343,7 +373,8 @@ export function useUpdateApplicationMutation() {
     },
     onSuccess: (updated) => {
       qc.setQueryData(applicationKeys.detail(updated.id), updated);
-      void qc.invalidateQueries({ queryKey: applicationKeys.all });
+      void qc.invalidateQueries({ queryKey: [...applicationKeys.all, "board"] });
+      void qc.invalidateQueries({ queryKey: applicationKeys.lists() });
       void qc.invalidateQueries({ queryKey: jobKeys.all });
     },
   });
@@ -384,9 +415,18 @@ export function useSaveDocumentYamlMutation() {
       });
       return unwrapOrThrow(res);
     },
-    onSuccess: (_doc, vars) => {
-      void qc.invalidateQueries({ queryKey: applicationKeys.detail(vars.applicationId) });
-      void qc.invalidateQueries({ queryKey: applicationKeys.all });
+    onSuccess: (savedDoc, vars) => {
+      qc.setQueryData<ApplicationDetail | undefined>(
+        applicationKeys.detail(vars.applicationId),
+        (prev) => {
+          if (!prev) return prev;
+          return vars.docType === "cv"
+            ? { ...prev, cv_document: savedDoc }
+            : { ...prev, cover_letter_document: savedDoc };
+        },
+      );
+      void qc.invalidateQueries({ queryKey: [...applicationKeys.all, "board"] });
+      void qc.invalidateQueries({ queryKey: applicationKeys.lists() });
     },
   });
 }
@@ -421,8 +461,41 @@ export function useGenerateDocumentPdfMutation() {
       return { blob: res.data, filename, docType: vars.docType };
     },
     onSuccess: (_result, vars) => {
+      const nowIso = new Date().toISOString();
+      qc.setQueryData<ApplicationDetail | undefined>(
+        applicationKeys.detail(vars.applicationId),
+        (prev) => {
+          if (!prev) return prev;
+          if (vars.docType === "cv" && prev.cv_document) {
+            return {
+              ...prev,
+              cv_document: {
+                ...prev.cv_document,
+                ...(vars.yamlContent && vars.saveYaml !== false
+                  ? { yaml_content: vars.yamlContent }
+                  : {}),
+                last_generated_at: nowIso,
+              },
+            };
+          }
+          if (vars.docType === "cover_letter" && prev.cover_letter_document) {
+            return {
+              ...prev,
+              cover_letter_document: {
+                ...prev.cover_letter_document,
+                ...(vars.yamlContent && vars.saveYaml !== false
+                  ? { yaml_content: vars.yamlContent }
+                  : {}),
+                last_generated_at: nowIso,
+              },
+            };
+          }
+          return prev;
+        },
+      );
       void qc.invalidateQueries({ queryKey: applicationKeys.detail(vars.applicationId) });
-      void qc.invalidateQueries({ queryKey: applicationKeys.all });
+      void qc.invalidateQueries({ queryKey: [...applicationKeys.all, "board"] });
+      void qc.invalidateQueries({ queryKey: applicationKeys.lists() });
     },
   });
 }

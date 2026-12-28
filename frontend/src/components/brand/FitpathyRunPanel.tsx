@@ -19,42 +19,42 @@ export function FitpathyStatusBadge({ runner }: { runner: FitpathyRunnerState })
     case "running":
       return (
         <Badge variant="fitpathy">
-          <Loader2 className="h-3 w-3 animate-spin" />
+          <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
           Running
         </Badge>
       );
     case "paused_rate_limit":
       return (
         <Badge variant="warning">
-          <PauseCircle className="h-3 w-3" />
+          <PauseCircle className="h-3 w-3" strokeWidth={1.5} />
           Rate limited
         </Badge>
       );
     case "paused_quota":
       return (
         <Badge variant="warning">
-          <PauseCircle className="h-3 w-3" />
+          <PauseCircle className="h-3 w-3" strokeWidth={1.5} />
           Daily cap
         </Badge>
       );
     case "paused_error":
       return (
         <Badge variant="danger">
-          <AlertTriangle className="h-3 w-3" />
+          <AlertTriangle className="h-3 w-3" strokeWidth={1.5} />
           Paused
         </Badge>
       );
     case "pending":
       return (
         <Badge variant="fitpathy">
-          <Clock className="h-3 w-3" />
+          <Clock className="h-3 w-3" strokeWidth={1.5} />
           {runner.pendingJobs} queued
         </Badge>
       );
     case "synced":
       return (
         <Badge variant="success">
-          <CheckCircle2 className="h-3 w-3" />
+          <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
           Up to date
         </Badge>
       );
@@ -103,11 +103,11 @@ export function FitpathyRunButton({
       }
     >
       {busy ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
       ) : pendingJobs > 0 && !quotaReached ? (
         <FitpathyAvatar size="xs" state="active" />
       ) : (
-        <CheckCircle2 className="h-3.5 w-3.5 text-status-success" />
+        <CheckCircle2 className="h-3.5 w-3.5 text-status-success" strokeWidth={1.5} />
       )}
       <span>{label}</span>
     </Button>
@@ -115,8 +115,8 @@ export function FitpathyRunButton({
 }
 
 /**
- * Live Fitpathy execution banner — shown automatically on Jobs / Dashboard while
- * Fitpathy is actively draining the queue or paused on rate limit / error.
+ * Live Fitpathy execution banner — shown automatically while Fitpathy is
+ * draining the evaluation queue or paused on rate limit / error.
  */
 export function FitpathyLiveBanner({
   runner,
@@ -125,8 +125,17 @@ export function FitpathyLiveBanner({
   runner: FitpathyRunnerState;
   className?: string;
 }) {
-  const { aiStatus, agentName, phase, isRunning, pendingJobs, evaluatedInRun, initialPending, progressPct, runFitpathy } =
-    runner;
+  const {
+    aiStatus,
+    agentName,
+    phase,
+    isRunning,
+    pendingJobs,
+    evaluatedInRun,
+    initialPending,
+    progressPct,
+    runFitpathy,
+  } = runner;
 
   if (!aiStatus?.enabled) return null;
   const showBanner =
@@ -145,10 +154,10 @@ export function FitpathyLiveBanner({
       role="status"
       aria-live="polite"
       className={cn(
-        "rounded-2xl border p-3.5 sm:p-4 transition-colors",
-        isRunning && "border-agent-border/85 bg-agent-bg/40",
-        isWarning && "border-status-warning-border bg-status-warning-bg/35",
-        isDanger && "border-status-danger-border bg-status-danger-bg/35",
+        "rounded-xl border p-4 transition-colors duration-150",
+        isRunning && "border-agent-border bg-agent-bg",
+        isWarning && "border-status-warning-border bg-status-warning-bg",
+        isDanger && "border-status-danger-border bg-status-danger-bg",
         className,
       )}
     >
@@ -161,17 +170,17 @@ export function FitpathyLiveBanner({
           />
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-sm font-bold text-foreground">
+              <span className="text-sm font-medium text-foreground">
                 {agentName} AI Evaluation
               </span>
               <FitpathyStatusBadge runner={runner} />
               {aiStatus.model_id ? (
-                <span className="rounded-md border border-border/75 bg-card/80 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                <span className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {aiStatus.model_id}
                 </span>
               ) : null}
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground break-words">
+            <p className="text-xs leading-5 text-muted-foreground break-words">
               {runner.statusMessage}
             </p>
           </div>
@@ -179,7 +188,7 @@ export function FitpathyLiveBanner({
 
         <div className="flex shrink-0 items-center gap-2">
           {isRunning ? (
-            <span className="font-mono text-xs font-semibold tabular-nums text-agent">
+            <span className="font-mono text-xs font-medium tabular-nums text-agent">
               {evaluatedInRun > 0 && initialPending > 0
                 ? `${evaluatedInRun}/${initialPending}`
                 : `${pendingJobs} left`}
@@ -192,9 +201,9 @@ export function FitpathyLiveBanner({
               onClick={() => void runFitpathy()}
             >
               {phase === "paused_error" ? (
-                <RotateCw className="h-3.5 w-3.5" />
+                <RotateCw className="h-3.5 w-3.5" strokeWidth={1.5} />
               ) : (
-                <Play className="h-3.5 w-3.5" />
+                <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
               )}
               Resume ({pendingJobs})
             </Button>
@@ -202,11 +211,10 @@ export function FitpathyLiveBanner({
         </div>
       </div>
 
-      {/* Live real-progress track while running */}
       {isRunning ? (
         <div className="mt-3 space-y-1.5">
           <div
-            className="h-2 w-full overflow-hidden rounded-full bg-background/70"
+            className="h-1.5 w-full overflow-hidden rounded-full bg-background/80"
             role="progressbar"
             aria-label={`${agentName} evaluation progress`}
             aria-valuenow={progressPct ?? 0}
@@ -214,17 +222,14 @@ export function FitpathyLiveBanner({
             aria-valuemax={100}
           >
             <div
-              className={cn(
-                "h-full rounded-full bg-agent transition-all duration-500",
-                progressPct === 0 && "w-1/6 animate-pulse",
-              )}
-              style={progressPct && progressPct > 0 ? { width: `${Math.max(6, progressPct)}%` } : undefined}
+              className="h-full rounded-full bg-agent transition-[width] duration-300"
+              style={{
+                width: `${progressPct && progressPct > 0 ? Math.max(6, progressPct) : 16}%`,
+              }}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-            <span>
-              Auto-updating every 3s · new matches appear automatically as each batch completes
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Polling every 3s · new matches appear as batches commit</span>
             <span className="font-mono tabular-nums">
               Quota: {aiStatus.batches_used_today}/{aiStatus.daily_batch_limit} batches
             </span>

@@ -15,7 +15,7 @@ import {
   Settings2,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -97,7 +97,9 @@ export function ApplicationDetailPage() {
   const detailQuery = useApplicationDetailQuery(applicationId);
   const promptQuery = useApplicationPromptQuery(applicationId);
 
-  const updateApp = useUpdateApplicationMutation();
+  // Separate mutation instances so status updates never freeze tracking form or vice versa
+  const updateStatus = useUpdateApplicationMutation();
+  const updateTracking = useUpdateApplicationMutation();
   const deleteApp = useDeleteApplicationMutation();
 
   // Strictly isolated mutation instances per document so CV and Cover Letter
@@ -112,9 +114,10 @@ export function ApplicationDetailPage() {
   const deleteInterview = useDeleteInterviewMutation();
   const addNote = useAddNoteMutation();
 
-  // In-flight guards to prevent double-click duplicate requests per document
+  // Per-document in-flight guards + active application ref to prevent stale cross-route writes
   const cvBusyRef = useRef(false);
   const clBusyRef = useRef(false);
+  const activeAppIdRef = useRef(applicationId);
   const copyTimerRef = useRef<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab | null>(null);
@@ -122,6 +125,8 @@ export function ApplicationDetailPage() {
 
   const [cvYaml, setCvYaml] = useState("");
   const [clYaml, setClYaml] = useState("");
+  const [cvSavedBaseline, setCvSavedBaseline] = useState("");
+  const [clSavedBaseline, setClSavedBaseline] = useState("");
   const [cvError, setCvError] = useState<string | null>(null);
   const [clError, setClError] = useState<string | null>(null);
   const [initializedAppId, setInitializedAppId] = useState<string | null>(null);
@@ -137,7 +142,7 @@ export function ApplicationDetailPage() {
     meeting_url: "",
     notes: "",
   });
-  const [updatingInterviewId, setUpdatingInterviewId] = useState<string | null>(null);
+  const [updatingInterviewIds, setUpdatingInterviewIds] = useState<Set<string>>(() => new Set());
   const [deleteInterviewTarget, setDeleteInterviewTarget] = useState<ApplicationInterview | null>(
     null,
   );
@@ -145,16 +150,19 @@ export function ApplicationDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmMarkApplied, setConfirmMarkApplied] = useState(false);
 
-  // Cleanly reset local editor state whenever navigating to a different application
   useEffect(() => {
+    activeAppIdRef.current = applicationId;
     setActiveTab(null);
     setCvYaml("");
     setClYaml("");
+    setCvSavedBaseline("");
+    setClSavedBaseline("");
     setCvError(null);
     setClError(null);
     setInitializedAppId(null);
     setTrackingForm(EMPTY_TRACKING_FORM);
     setTrackingDirty(false);
+    setUpdatingInterviewIds(new Set());
     setNoteInput("");
     setDeleteInterviewTarget(null);
     setConfirmDelete(false);
@@ -177,9 +185,13 @@ export function ApplicationDetailPage() {
     if (!app) return;
 
     if (initializedAppId !== app.id) {
+      const initialCv = app.cv_document?.yaml_content ?? "";
+      const initialCl = app.cover_letter_document?.yaml_content ?? "";
       setActiveTab(app.status === "preparing" ? "prepare" : "tracking");
-      setCvYaml(app.cv_document?.yaml_content ?? "");
-      setClYaml(app.cover_letter_document?.yaml_content ?? "");
+      setCvYaml(initialCv);
+      setClYaml(initialCl);
+      setCvSavedBaseline(initialCv);
+      setClSavedBaseline(initialCl);
       setTrackingForm({
         recruiter_name: app.recruiter_name ?? "",
         recruiter_email: app.recruiter_email ?? "",
@@ -207,7 +219,7 @@ export function ApplicationDetailPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <EmptyState
-        icon={<AlertCircle className="h-5 w-5" />}
+        icon={<AlertCircle className="h-4 w-4" strokeWidth={1.5} />}
         title="Application not found"
         description="This application may have been deleted."
         action={
@@ -221,9 +233,8 @@ export function ApplicationDetailPage() {
 
   const app = detailQuery.data;
   const currentTab: WorkspaceTab = activeTab ?? "prepare";
-  const isCvDirty = initializedAppId === app.id && cvYaml !== (app.cv_document?.yaml_content ?? "");
-  const isClDirty =
-    initializedAppId === app.id && clYaml !== (app.cover_letter_document?.yaml_content ?? "");
+  const isCvDirty = initializedAppId === app.id && cvYaml !== cvSavedBaseline;
+  const isClDirty = initializedAppId === app.id && clYaml !== clSavedBaseline;
 
   async function handleCopyPrompt() {
     const text = promptQuery.data?.rendered_prompt;
@@ -234,123 +245,157 @@ export function ApplicationDetailPage() {
       return;
     }
     setCopiedPrompt(true);
-    toast.success("Prompt copied — paste it into your AI assistant");
+    toast.success("Prompt copied");
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
     }
     copyTimerRef.current = window.setTimeout(() => setCopiedPrompt(false), 2000);
   }
 
-  async function handleSaveCv() {
+  async function handleSaveCv(event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation();
     if (cvBusyRef.current) return;
     if (!cvYaml.trim()) {
-      toast.error("Paste your CV YAML first.");
+      toast.error("Paste your CV YAML first");
       return;
     }
+    const targetAppId = app.id;
     setCvError(null);
     cvBusyRef.current = true;
     try {
       const saved = await saveCvYaml.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         docType: "cv",
         yamlContent: cvYaml,
       });
-      setCvYaml(saved.yaml_content);
+      if (activeAppIdRef.current === targetAppId) {
+        setCvYaml(saved.yaml_content);
+        setCvSavedBaseline(saved.yaml_content);
+      }
       toast.success(`Saved CV YAML (v${saved.version})`);
     } catch (err) {
-      setCvError(toUiError(err).message);
+      if (activeAppIdRef.current === targetAppId) {
+        setCvError(toUiError(err).message);
+      }
       toast.error("CV YAML validation failed");
     } finally {
       cvBusyRef.current = false;
     }
   }
 
-  async function handleSaveCoverLetter() {
+  async function handleSaveCoverLetter(event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation();
     if (clBusyRef.current) return;
     if (!clYaml.trim()) {
-      toast.error("Paste your Cover Letter text first.");
+      toast.error("Paste your Cover Letter text first");
       return;
     }
+    const targetAppId = app.id;
     setClError(null);
     clBusyRef.current = true;
     try {
       const saved = await saveCoverLetter.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         docType: "cover_letter",
         yamlContent: clYaml,
       });
-      setClYaml(saved.yaml_content);
+      if (activeAppIdRef.current === targetAppId) {
+        setClYaml(saved.yaml_content);
+        setClSavedBaseline(saved.yaml_content);
+      }
       toast.success(`Saved Cover Letter (v${saved.version})`);
     } catch (err) {
-      setClError(toUiError(err).message);
+      if (activeAppIdRef.current === targetAppId) {
+        setClError(toUiError(err).message);
+      }
       toast.error("Cover letter validation failed");
     } finally {
       clBusyRef.current = false;
     }
   }
 
-  async function handleDownloadCvPdf() {
+  async function handleDownloadCvPdf(event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation();
     if (cvBusyRef.current) return;
     if (!cvYaml.trim()) {
-      toast.error("Paste your CV YAML first.");
+      toast.error("Paste your CV YAML first");
       return;
     }
+    const targetAppId = app.id;
+    const contentSnapshot = cvYaml;
     setCvError(null);
     cvBusyRef.current = true;
     try {
       const { blob, filename } = await generateCvPdf.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         docType: "cv",
-        yamlContent: cvYaml,
+        yamlContent: contentSnapshot,
         saveYaml: true,
       });
       triggerBlobDownload(blob, filename);
+      if (activeAppIdRef.current === targetAppId) {
+        setCvSavedBaseline(contentSnapshot);
+      }
       toast.success(`Downloaded CV: ${filename}`);
     } catch (err) {
-      setCvError(toUiError(err).message);
+      if (activeAppIdRef.current === targetAppId) {
+        setCvError(toUiError(err).message);
+      }
       toast.error("CV PDF generation failed — check error details below the editor");
     } finally {
       cvBusyRef.current = false;
     }
   }
 
-  async function handleDownloadCoverLetterPdf() {
+  async function handleDownloadCoverLetterPdf(event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation();
     if (clBusyRef.current) return;
     if (!clYaml.trim()) {
-      toast.error("Paste your Cover Letter text first.");
+      toast.error("Paste your Cover Letter text first");
       return;
     }
+    const targetAppId = app.id;
+    const contentSnapshot = clYaml;
     setClError(null);
     clBusyRef.current = true;
     try {
       const { blob, filename } = await generateCoverLetterPdf.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         docType: "cover_letter",
-        yamlContent: clYaml,
+        yamlContent: contentSnapshot,
         saveYaml: true,
       });
       triggerBlobDownload(blob, filename);
+      if (activeAppIdRef.current === targetAppId) {
+        setClSavedBaseline(contentSnapshot);
+      }
       toast.success(`Downloaded Cover Letter: ${filename}`);
     } catch (err) {
-      setClError(toUiError(err).message);
+      if (activeAppIdRef.current === targetAppId) {
+        setClError(toUiError(err).message);
+      }
       toast.error("Cover Letter PDF generation failed — check error details below the editor");
     } finally {
       clBusyRef.current = false;
     }
   }
 
-  async function handleStatusChange(nextStatus: ApplicationStatus) {
+  async function handleStatusChange(nextStatus: ApplicationStatus): Promise<boolean> {
+    if (updateStatus.isPending) return false;
+    const targetAppId = app.id;
     try {
-      await updateApp.mutateAsync({
-        applicationId: app.id,
+      await updateStatus.mutateAsync({
+        applicationId: targetAppId,
         body: { status: nextStatus },
       });
       toast.success(`Status updated to ${nextStatus.replace(/_/g, " ")}`);
-      if (nextStatus === "applied") {
+      if (activeAppIdRef.current === targetAppId && nextStatus === "applied") {
         setActiveTab("tracking");
       }
+      return true;
     } catch (err) {
       toast.error(toUiError(err).message);
+      return false;
     }
   }
 
@@ -366,9 +411,11 @@ export function ApplicationDetailPage() {
 
   async function handleSaveTracking(event: FormEvent) {
     event.preventDefault();
+    if (updateTracking.isPending || !trackingDirty) return;
+    const targetAppId = app.id;
     try {
-      const updated = await updateApp.mutateAsync({
-        applicationId: app.id,
+      const updated = await updateTracking.mutateAsync({
+        applicationId: targetAppId,
         body: {
           recruiter_name: trackingForm.recruiter_name || null,
           recruiter_email: trackingForm.recruiter_email || null,
@@ -381,16 +428,18 @@ export function ApplicationDetailPage() {
           notes: trackingForm.notes || null,
         },
       });
-      setTrackingForm({
-        recruiter_name: updated.recruiter_name ?? "",
-        recruiter_email: updated.recruiter_email ?? "",
-        recruiter_url: updated.recruiter_url ?? "",
-        salary_expected: updated.salary_expected ?? "",
-        salary_offered: updated.salary_offered ?? "",
-        next_follow_up_at: isoToLocalDatetimeInput(updated.next_follow_up_at),
-        notes: updated.notes ?? "",
-      });
-      setTrackingDirty(false);
+      if (activeAppIdRef.current === targetAppId) {
+        setTrackingForm({
+          recruiter_name: updated.recruiter_name ?? "",
+          recruiter_email: updated.recruiter_email ?? "",
+          recruiter_url: updated.recruiter_url ?? "",
+          salary_expected: updated.salary_expected ?? "",
+          salary_offered: updated.salary_offered ?? "",
+          next_follow_up_at: isoToLocalDatetimeInput(updated.next_follow_up_at),
+          notes: updated.notes ?? "",
+        });
+        setTrackingDirty(false);
+      }
       toast.success("Tracking details saved");
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -399,10 +448,11 @@ export function ApplicationDetailPage() {
 
   async function handleAddInterview(event: FormEvent) {
     event.preventDefault();
-    if (!newInterview.round_name.trim()) return;
+    if (createInterview.isPending || !newInterview.round_name.trim()) return;
+    const targetAppId = app.id;
     try {
       await createInterview.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         body: {
           round_name: newInterview.round_name.trim(),
           kind: newInterview.kind,
@@ -415,25 +465,32 @@ export function ApplicationDetailPage() {
           notes: newInterview.notes.trim() || null,
         },
       });
-      setNewInterview({
-        round_name: "",
-        kind: "technical",
-        scheduled_at: "",
-        interviewer_name: "",
-        meeting_url: "",
-        notes: "",
-      });
+      if (activeAppIdRef.current === targetAppId) {
+        setNewInterview({
+          round_name: "",
+          kind: "technical",
+          scheduled_at: "",
+          interviewer_name: "",
+          meeting_url: "",
+          notes: "",
+        });
+      }
       toast.success("Interview round added");
     } catch (err) {
       toast.error(toUiError(err).message);
     }
   }
 
-  async function handleUpdateInterviewOutcome(interview: ApplicationInterview, outcome: InterviewOutcome) {
-    setUpdatingInterviewId(interview.id);
+  async function handleUpdateInterviewOutcome(
+    interview: ApplicationInterview,
+    outcome: InterviewOutcome,
+  ) {
+    if (updatingInterviewIds.has(interview.id)) return;
+    const targetAppId = app.id;
+    setUpdatingInterviewIds((prev) => new Set(prev).add(interview.id));
     try {
       await updateInterview.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         interviewId: interview.id,
         body: { outcome },
       });
@@ -441,19 +498,28 @@ export function ApplicationDetailPage() {
     } catch (err) {
       toast.error(toUiError(err).message);
     } finally {
-      setUpdatingInterviewId(null);
+      if (activeAppIdRef.current === targetAppId) {
+        setUpdatingInterviewIds((prev) => {
+          const next = new Set(prev);
+          next.delete(interview.id);
+          return next;
+        });
+      }
     }
   }
 
   async function handleConfirmDeleteInterview() {
-    if (!deleteInterviewTarget) return;
+    if (!deleteInterviewTarget || deleteInterview.isPending) return;
     const target = deleteInterviewTarget;
+    const targetAppId = app.id;
     try {
       await deleteInterview.mutateAsync({
-        applicationId: app.id,
+        applicationId: targetAppId,
         interviewId: target.id,
       });
-      setDeleteInterviewTarget(null);
+      if (activeAppIdRef.current === targetAppId) {
+        setDeleteInterviewTarget(null);
+      }
       toast.success(`Removed interview round "${target.round_name}"`);
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -462,10 +528,13 @@ export function ApplicationDetailPage() {
 
   async function handleAddNote(event: FormEvent) {
     event.preventDefault();
-    if (!noteInput.trim()) return;
+    if (addNote.isPending || !noteInput.trim()) return;
+    const targetAppId = app.id;
     try {
-      await addNote.mutateAsync({ applicationId: app.id, message: noteInput.trim() });
-      setNoteInput("");
+      await addNote.mutateAsync({ applicationId: targetAppId, message: noteInput.trim() });
+      if (activeAppIdRef.current === targetAppId) {
+        setNoteInput("");
+      }
       toast.success("Timeline note added");
     } catch (err) {
       toast.error(toUiError(err).message);
@@ -473,6 +542,7 @@ export function ApplicationDetailPage() {
   }
 
   async function handleDeleteApp() {
+    if (deleteApp.isPending) return;
     try {
       await deleteApp.mutateAsync(app.id);
       toast.success("Application deleted");
@@ -505,7 +575,7 @@ export function ApplicationDetailPage() {
         backLabel="Applications"
         trailingBreadcrumb={
           app.job_id ? (
-            <Link to={`/jobs/${app.job_id}`} className="font-medium text-primary hover:underline">
+            <Link to={`/jobs/${app.job_id}`} className="font-medium text-brand hover:underline">
               View canonical job →
             </Link>
           ) : null
@@ -519,7 +589,7 @@ export function ApplicationDetailPage() {
             <Select
               aria-label="Application status"
               value={app.status}
-              disabled={updateApp.isPending}
+              disabled={updateStatus.isPending}
               onChange={(e) => void handleStatusChange(e.target.value as ApplicationStatus)}
             >
               {APPLICATION_STATUS_LIST.map((s) => (
@@ -533,14 +603,14 @@ export function ApplicationDetailPage() {
               <Button asChild variant="outline" size="sm">
                 <a href={app.job_url} target="_blank" rel="noreferrer">
                   Open Job Link
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </a>
               </Button>
             ) : null}
 
             {app.status === "preparing" ? (
-              <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateApp.isPending}>
-                <Send className="h-3.5 w-3.5" />
+              <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateStatus.isPending}>
+                <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                 Mark as Applied
               </Button>
             ) : null}
@@ -551,7 +621,10 @@ export function ApplicationDetailPage() {
               aria-label="Delete application"
               onClick={() => setConfirmDelete(true)}
             >
-              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+              <Trash2
+                className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                strokeWidth={1.5}
+              />
             </Button>
           </>
         }
@@ -573,30 +646,30 @@ export function ApplicationDetailPage() {
         ]}
       />
 
-      {/* TAB 1: Prepare & Independent Ephemeral PDF Studio */}
+      {/* TAB 1: Prepare & Strictly Independent PDF Studio */}
       {currentTab === "prepare" ? (
         <div className="space-y-6">
           {/* Step 1: Copy AI Prompt */}
-          <Card className="border-agent-border/60">
+          <Card>
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
                 <FitpathyAvatar size="sm" state="active" className="mt-0.5" />
                 <div className="space-y-1">
                   <CardTitle>Step 1 — Copy AI Prompt</CardTitle>
                   <CardDescription>
-                    Your prompt template with{" "}
+                    Template with{" "}
                     <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-foreground">
                       [job_description]
                     </code>{" "}
-                    already filled in. Paste this into ChatGPT or Claude to generate your CV YAML
-                    &amp; Cover Letter text.
+                    pre-filled. Paste into your AI assistant to draft CV YAML and cover letter
+                    text.
                   </CardDescription>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <Button asChild variant="outline" size="sm">
                   <Link to="/applications/settings">
-                    <Settings2 className="h-3.5 w-3.5" />
+                    <Settings2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Edit template
                   </Link>
                 </Button>
@@ -605,7 +678,11 @@ export function ApplicationDetailPage() {
                   disabled={promptQuery.isLoading || !promptQuery.data?.rendered_prompt}
                   onClick={() => void handleCopyPrompt()}
                 >
-                  {copiedPrompt ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copiedPrompt ? (
+                    <Check className="h-4 w-4" strokeWidth={1.5} />
+                  ) : (
+                    <Copy className="h-4 w-4" strokeWidth={1.5} />
+                  )}
                   {copiedPrompt ? "Copied" : "Copy prompt"}
                 </Button>
               </div>
@@ -618,40 +695,36 @@ export function ApplicationDetailPage() {
                   Could not render prompt template. Check your Application Settings.
                 </p>
               ) : (
-                <pre className="max-h-60 overflow-auto rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">
+                <pre className="max-h-60 overflow-auto rounded-lg border border-border bg-surface-subtle/50 p-3.5 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground-secondary">
                   {promptQuery.data?.rendered_prompt ?? ""}
                 </pre>
               )}
             </CardContent>
           </Card>
 
-          {/* Step 2: Strictly Independent CV YAML & Cover Letter Editors */}
+          {/* Step 2: Independent CV YAML & Cover Letter Editors */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* CV YAML Card */}
             <Card className="flex flex-col">
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileCode2 className="h-4 w-4 text-primary" />
+                    <FileCode2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
                     CV YAML (RenderCV)
                   </CardTitle>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {isCvDirty ? (
-                      <Badge variant="warning" className="text-[10px]">
-                        Unsaved
-                      </Badge>
-                    ) : null}
+                    {isCvDirty ? <Badge variant="warning">Unsaved</Badge> : null}
                     {app.cv_document?.last_generated_at ? (
-                      <Badge variant="success" className="gap-1 text-[10px]">
-                        <CheckCircle2 className="h-3 w-3" />
+                      <Badge variant="success" className="gap-1">
+                        <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
                         PDF {formatRelativeTime(app.cv_document.last_generated_at)}
                       </Badge>
                     ) : null}
                   </div>
                 </div>
                 <CardDescription>
-                  Paste the <code className="font-mono text-xs text-foreground">cv:</code> YAML
-                  from your AI assistant. Compiles only your CV PDF ephemerally on click.
+                  Paste <code className="font-mono text-xs text-foreground">cv:</code> YAML.
+                  Compiles only your CV PDF on demand.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3">
@@ -664,12 +737,12 @@ export function ApplicationDetailPage() {
                     if (cvError) setCvError(null);
                   }}
                   placeholder={"cv:\n  name: Your Name\n  sections:\n    experience: ..."}
-                  className="flex-1 font-mono text-xs leading-relaxed"
+                  className="flex-1 font-mono text-xs leading-5"
                 />
                 {cvError ? (
                   <div
                     role="alert"
-                    className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {cvError}
                   </div>
@@ -680,12 +753,12 @@ export function ApplicationDetailPage() {
                     variant="outline"
                     size="sm"
                     disabled={saveCvYaml.isPending || generateCvPdf.isPending}
-                    onClick={() => void handleSaveCv()}
+                    onClick={(e) => void handleSaveCv(e)}
                   >
                     {saveCvYaml.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Save className="h-3.5 w-3.5" />
+                      <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
                     )}
                     {saveCvYaml.isPending ? "Saving CV…" : "Save CV YAML"}
                   </Button>
@@ -693,12 +766,12 @@ export function ApplicationDetailPage() {
                     type="button"
                     size="sm"
                     disabled={generateCvPdf.isPending || saveCvYaml.isPending}
-                    onClick={() => void handleDownloadCvPdf()}
+                    onClick={(e) => void handleDownloadCvPdf(e)}
                   >
                     {generateCvPdf.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     )}
                     {generateCvPdf.isPending ? "Generating CV…" : "Generate & Download CV PDF"}
                   </Button>
@@ -711,26 +784,22 @@ export function ApplicationDetailPage() {
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-status-info" />
+                    <FileText className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
                     Cover Letter Text
                   </CardTitle>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {isClDirty ? (
-                      <Badge variant="warning" className="text-[10px]">
-                        Unsaved
-                      </Badge>
-                    ) : null}
+                    {isClDirty ? <Badge variant="warning">Unsaved</Badge> : null}
                     {app.cover_letter_document?.last_generated_at ? (
-                      <Badge variant="info" className="gap-1 text-[10px]">
-                        <CheckCircle2 className="h-3 w-3" />
+                      <Badge variant="info" className="gap-1">
+                        <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
                         PDF {formatRelativeTime(app.cover_letter_document.last_generated_at)}
                       </Badge>
                     ) : null}
                   </div>
                 </div>
                 <CardDescription>
-                  Paste your plain-text cover letter (header, body, closing). Compiles only your
-                  Cover Letter PDF ephemerally on click.
+                  Plain-text cover letter (header, body, closing). Compiles only your Cover Letter
+                  PDF on demand.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3">
@@ -745,12 +814,12 @@ export function ApplicationDetailPage() {
                   placeholder={
                     "Your Name\nyour.email@example.com · City, Country\n\nDear Hiring Team,\n\nI am writing to express my interest in the role...\n\nBest regards,\nYour Name"
                   }
-                  className="flex-1 text-sm leading-relaxed"
+                  className="flex-1 text-sm leading-6"
                 />
                 {clError ? (
                   <div
                     role="alert"
-                    className="rounded-xl border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {clError}
                   </div>
@@ -761,12 +830,12 @@ export function ApplicationDetailPage() {
                     variant="outline"
                     size="sm"
                     disabled={saveCoverLetter.isPending || generateCoverLetterPdf.isPending}
-                    onClick={() => void handleSaveCoverLetter()}
+                    onClick={(e) => void handleSaveCoverLetter(e)}
                   >
                     {saveCoverLetter.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Save className="h-3.5 w-3.5" />
+                      <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
                     )}
                     {saveCoverLetter.isPending ? "Saving…" : "Save Cover Letter"}
                   </Button>
@@ -774,12 +843,12 @@ export function ApplicationDetailPage() {
                     type="button"
                     size="sm"
                     disabled={generateCoverLetterPdf.isPending || saveCoverLetter.isPending}
-                    onClick={() => void handleDownloadCoverLetterPdf()}
+                    onClick={(e) => void handleDownloadCoverLetterPdf(e)}
                   >
                     {generateCoverLetterPdf.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     )}
                     {generateCoverLetterPdf.isPending
                       ? "Generating Letter…"
@@ -791,16 +860,14 @@ export function ApplicationDetailPage() {
           </div>
 
           {/* Step 3: Submit & Confirm Applied */}
-          <Card className="border-primary/35 bg-primary/[0.06]">
+          <Card className="border-input bg-surface-subtle/35">
             <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
               <div className="space-y-1">
-                <p className="font-display font-bold text-foreground">
+                <p className="text-sm font-medium text-foreground">
                   Step 3 — Submit on the company portal &amp; confirm
                 </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Upload your downloaded PDFs on the job portal, then click{" "}
-                  <strong className="text-foreground">Mark as Applied</strong> to move this role
-                  into your Applied pipeline.
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Upload your downloaded PDFs on the job portal, then mark this role as Applied.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -808,17 +875,23 @@ export function ApplicationDetailPage() {
                   <Button asChild variant="outline" size="sm">
                     <a href={app.job_url} target="_blank" rel="noreferrer">
                       Open Application Page
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </a>
                   </Button>
                 ) : null}
                 {app.status === "preparing" ? (
-                  <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateApp.isPending}>
-                    <Send className="h-3.5 w-3.5" />
+                  <Button
+                    size="sm"
+                    onClick={handleMarkAppliedClick}
+                    disabled={updateStatus.isPending}
+                  >
+                    <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                     I&apos;ve Applied — Move to Applied
                   </Button>
                 ) : (
-                  <Badge variant="success">Already tracked as {app.status.replace(/_/g, " ")}</Badge>
+                  <Badge variant="success">
+                    Tracked as {app.status.replace(/_/g, " ")}
+                  </Badge>
                 )}
               </div>
             </CardContent>
@@ -834,27 +907,27 @@ export function ApplicationDetailPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <CalendarPlus className="h-4 w-4 text-primary" />
-                  Interviews &amp; Assessments
+                  <CalendarPlus className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                  Interviews &amp; assessments
                 </CardTitle>
                 <CardDescription>
-                  Track screenings, coding tests, technical rounds, and outcomes.
+                  Track screenings, coding tests, technical rounds, and outcomes
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {app.interviews.length > 0 ? (
                   <div className="space-y-2.5">
                     {app.interviews.map((iv) => {
-                      const isRowBusy = updatingInterviewId === iv.id;
+                      const isRowBusy = updatingInterviewIds.has(iv.id);
                       return (
                         <div
                           key={iv.id}
-                          className="rounded-xl border border-border/80 bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
+                          className="rounded-lg border border-border bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-foreground">{iv.round_name}</span>
-                              <Badge variant="outline" className="capitalize text-[10px]">
+                              <span className="font-medium text-foreground">{iv.round_name}</span>
+                              <Badge variant="outline" className="capitalize">
                                 {iv.kind}
                               </Badge>
                             </div>
@@ -883,13 +956,16 @@ export function ApplicationDetailPage() {
                                 disabled={deleteInterview.isPending}
                                 onClick={() => setDeleteInterviewTarget(iv)}
                               >
-                                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                                <Trash2
+                                  className="h-4 w-4 text-muted-foreground hover:text-destructive"
+                                  strokeWidth={1.5}
+                                />
                               </Button>
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                             {iv.scheduled_at ? (
-                              <span className="tabular-nums">
+                              <span className="font-mono tabular-nums">
                                 Scheduled: {formatAbsoluteTime(iv.scheduled_at)}
                               </span>
                             ) : null}
@@ -901,14 +977,14 @@ export function ApplicationDetailPage() {
                                 href={iv.meeting_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="font-medium text-primary hover:underline"
+                                className="font-medium text-brand hover:underline"
                               >
                                 Meeting link
                               </a>
                             ) : null}
                           </div>
                           {iv.notes ? (
-                            <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                            <p className="text-xs leading-5 text-muted-foreground whitespace-pre-wrap break-words">
                               {iv.notes}
                             </p>
                           ) : null}
@@ -917,15 +993,15 @@ export function ApplicationDetailPage() {
                     })}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No interview rounds recorded yet.</p>
+                  <p className="text-sm text-muted-foreground">No interview rounds recorded yet</p>
                 )}
 
                 <form
                   onSubmit={(e) => void handleAddInterview(e)}
-                  className="space-y-3 rounded-xl border border-dashed border-border bg-surface-subtle/30 p-3.5"
+                  className="space-y-3 rounded-lg border border-dashed border-input bg-surface-subtle/25 p-4"
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Add interview / assessment round
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Add interview or assessment round
                   </p>
                   <div className="grid gap-2.5 sm:grid-cols-3">
                     <Input
@@ -966,14 +1042,14 @@ export function ApplicationDetailPage() {
                       onChange={(e) =>
                         setNewInterview({ ...newInterview, interviewer_name: e.target.value })
                       }
-                      placeholder="Interviewer / recruiter name (optional)"
+                      placeholder="Interviewer or recruiter (optional)"
                     />
                     <Input
                       value={newInterview.meeting_url}
                       onChange={(e) =>
                         setNewInterview({ ...newInterview, meeting_url: e.target.value })
                       }
-                      placeholder="Meeting / assessment link (optional)"
+                      placeholder="Meeting or assessment link (optional)"
                     />
                   </div>
                   <Input
@@ -983,7 +1059,7 @@ export function ApplicationDetailPage() {
                   />
                   <div className="flex justify-end">
                     <Button type="submit" size="sm" disabled={createInterview.isPending}>
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                       {createInterview.isPending ? "Adding…" : "Add round"}
                     </Button>
                   </div>
@@ -994,7 +1070,7 @@ export function ApplicationDetailPage() {
             {/* Recruiter, Compensation, Follow-up & Notes */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2">
-                <CardTitle>Details, Contacts &amp; Follow-up</CardTitle>
+                <CardTitle>Contacts, compensation &amp; follow-up</CardTitle>
                 {trackingDirty ? <Badge variant="warning">Unsaved changes</Badge> : null}
               </CardHeader>
               <CardContent>
@@ -1031,7 +1107,7 @@ export function ApplicationDetailPage() {
                       <Label htmlFor="sal-exp">Expected salary</Label>
                       <Input
                         id="sal-exp"
-                        placeholder="e.g. €65k–€75k"
+                        placeholder="€65k–€75k"
                         value={trackingForm.salary_expected}
                         onChange={(e) => updateTrackingField("salary_expected", e.target.value)}
                       />
@@ -1067,9 +1143,17 @@ export function ApplicationDetailPage() {
                   </div>
 
                   <div className="flex justify-end">
-                    <Button type="submit" size="sm" disabled={updateApp.isPending || !trackingDirty}>
-                      <Save className="h-3.5 w-3.5" />
-                      {updateApp.isPending ? "Saving…" : "Save details"}
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={updateTracking.isPending || !trackingDirty}
+                    >
+                      {updateTracking.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      )}
+                      {updateTracking.isPending ? "Saving…" : "Save details"}
                     </Button>
                   </div>
                 </form>
@@ -1080,15 +1164,15 @@ export function ApplicationDetailPage() {
           {/* Right: Activity Timeline */}
           <Card className="h-fit">
             <CardHeader>
-              <CardTitle>Activity History</CardTitle>
-              <CardDescription>Complete audit trail of status changes and notes.</CardDescription>
+              <CardTitle>Activity history</CardTitle>
+              <CardDescription>Audit trail of status changes and notes</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <form onSubmit={(e) => void handleAddNote(e)} className="flex gap-2">
                 <Input
                   value={noteInput}
                   onChange={(e) => setNoteInput(e.target.value)}
-                  placeholder="Add a quick note…"
+                  placeholder="Add a note"
                   aria-label="Timeline note"
                 />
                 <Button type="submit" size="sm" disabled={addNote.isPending || !noteInput.trim()}>
@@ -1096,18 +1180,18 @@ export function ApplicationDetailPage() {
                 </Button>
               </form>
 
-              <ul className="relative space-y-3.5 border-l-2 border-border/80 pl-4">
+              <ul className="relative space-y-3.5 border-l border-border pl-4">
                 {app.events.map((ev) => (
                   <li key={ev.id} className="relative space-y-0.5 text-xs">
                     <span
                       aria-hidden="true"
-                      className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary"
+                      className="absolute -left-[20.5px] top-1.5 h-2 w-2 rounded-full bg-brand"
                     />
                     <p className="font-medium text-foreground break-words">
                       {ev.message || ev.event_type.replace(/_/g, " ")}
                     </p>
                     <p
-                      className="text-[11px] tabular-nums text-muted-foreground"
+                      className="font-mono text-[11px] tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(ev.created_at)}
                     >
                       {formatRelativeTime(ev.created_at)}
@@ -1124,34 +1208,34 @@ export function ApplicationDetailPage() {
       {currentTab === "description" ? (
         <Card>
           <CardHeader>
-            <CardTitle>Saved Job Description</CardTitle>
+            <CardTitle>Saved job description</CardTitle>
             <CardDescription>
-              Snapshot captured when you started this application (used for [job_description]).
+              Snapshot captured when you started this application (used for [job_description])
             </CardDescription>
           </CardHeader>
           <CardContent>
             {app.job_description ? (
-              <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
+              <div className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
                 {app.job_description}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No job description saved.</p>
+              <p className="text-sm text-muted-foreground">No job description saved</p>
             )}
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Soft confirmation warning when marking Applied before downloading CV PDF */}
       <ConfirmDialog
         open={confirmMarkApplied}
         onOpenChange={setConfirmMarkApplied}
         title="Mark as Applied without generating a CV PDF?"
         description="You haven't downloaded a tailored CV PDF for this application yet. If you already applied (e.g. Quick Apply), you can still mark it as Applied."
         confirmLabel="Yes, mark as Applied"
-        isPending={updateApp.isPending}
+        isPending={updateStatus.isPending}
         onConfirm={() => {
-          setConfirmMarkApplied(false);
-          void handleStatusChange("applied");
+          void handleStatusChange("applied").then((ok) => {
+            if (ok) setConfirmMarkApplied(false);
+          });
         }}
       />
 
