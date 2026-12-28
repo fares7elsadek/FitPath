@@ -18,7 +18,7 @@ export function DialogContent({
       <DialogPrimitive.Overlay className="fp-overlay-enter fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
         className={cn(
-          "fp-modal-enter fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-input bg-popover p-5 sm:p-6 text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,0.28)] focus:outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
+          "fp-modal-enter board-scroll fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-input bg-popover p-5 sm:p-6 text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,0.28)] focus:outline-none max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
           className,
         )}
         {...props}
