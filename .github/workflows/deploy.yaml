@@ -197,7 +197,6 @@ jobs:
           key: ${{ secrets.VM_SSH_KEY }}
           envs: IMAGE_TAG
           script: |
-            sudo -i
             set -euo pipefail
 
             cd /opt/fitpath
@@ -206,11 +205,11 @@ jobs:
               -u "${{ github.actor }}" \
               --password-stdin
 
-            # Update or insert ENCRYPTION_KEY without creating duplicates
-            if grep -q '^ENCRYPTION_KEY=' .env; then
-              sed -i "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}|" .env
+            # Update ENCRYPTION_KEY without creating duplicates
+            if sudo grep -q '^ENCRYPTION_KEY=' .env; then
+              sudo sed -i "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}|" .env
             else
-              echo "ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}" >> .env
+              echo "ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}" | sudo tee -a .env > /dev/null
             fi
 
             docker compose pull api worker
