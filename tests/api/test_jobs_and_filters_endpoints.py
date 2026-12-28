@@ -19,6 +19,7 @@ from app.modules.filtering.domain.entities.filter_entity import (
     JobFilterEvaluation,
 )
 from app.modules.filtering.domain.enums.AIProvider import AIProvider
+from app.modules.filtering.domain.services.ai_prompt_builder import AI_PROMPT_VERSION
 from app.modules.filtering.infrastructure.dependencies.infrastructure_dependencies import (
     get_filter_repository,
     get_filtering_queue,
@@ -859,7 +860,7 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 agent_name="Fitpathy",
                 model_id=ai_model.id,
                 model_name=ai_model.model_id,
-                prompt_version=1,
+                prompt_version=AI_PROMPT_VERSION,
                 stage1_decision=FilterDecision.RELEVANT,
                 decision=FilterDecision.APPROVED_BY_FITPATHY,
                 match_percentage=92,
@@ -876,7 +877,7 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 agent_name="Fitpathy",
                 model_id=ai_model.id,
                 model_name=ai_model.model_id,
-                prompt_version=1,
+                prompt_version=AI_PROMPT_VERSION,
                 stage1_decision=FilterDecision.NEEDS_REVIEW,
                 decision=FilterDecision.APPROVED_BY_FITPATHY,
                 match_percentage=74,
@@ -893,7 +894,7 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 agent_name="Fitpathy",
                 model_id=ai_model.id,
                 model_name=ai_model.model_id,
-                prompt_version=1,
+                prompt_version=AI_PROMPT_VERSION,
                 stage1_decision=FilterDecision.RELEVANT,
                 decision=FilterDecision.REJECTED,
                 match_percentage=28,
