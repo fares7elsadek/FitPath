@@ -167,13 +167,14 @@ cv:
         output_tokens_per_job=180,
         max_output_tokens_cap=4096,
     )
-    assert "CANDIDATE BIO / MINI CV" in built.user_prompt
+    assert "CANDIDATE SCREENING RULES" in built.system_instruction
+    assert "Backend engineer specializing in Python" in built.system_instruction
     assert "CANDIDATE BASE CV SUMMARY" in built.user_prompt
     assert "Visa sponsorship not mentioned" in built.user_prompt
     assert len(built.index_to_job_id) == 5
     assert built.max_output_tokens == compute_max_output_tokens(
         actual_batch_len=5,
-        output_tokens_per_job=180,
+        output_tokens_per_job=300,
         max_output_tokens_cap=4096,
     )
     assert (
@@ -230,6 +231,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
     item1 = _make_llm_item(title="Strong Python Match")
     item2 = _make_llm_item(title="Borderline Low Score")
     item3 = _make_llm_item(title="Clear Mismatch")
+    item4 = _make_llm_item(title="Failed Gate Override")
 
     captured_calls: list[dict[str, Any]] = []
     seen_api_keys: list[str] = []
@@ -241,6 +243,9 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                 parsed=[
                     FitpathyJobVerdictSchema(
                         index=1,
+                        job_function="Backend API development in Python",
+                        failed_gates=[],
+                        gate_evidence="",
                         decision="relevant",
                         match_percentage=88,
                         reason="Strong Python/FastAPI match.",
@@ -250,6 +255,9 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     # Below approval_min_match_pct (60) -> downgraded to REJECTED
                     FitpathyJobVerdictSchema(
                         index=2,
+                        job_function="Systems programming in Go/Rust",
+                        failed_gates=[],
+                        gate_evidence="",
                         decision="relevant",
                         match_percentage=45,
                         reason="Weak overlap with core stack.",
@@ -258,15 +266,33 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     ),
                     FitpathyJobVerdictSchema(
                         index=3,
+                        job_function="Senior backend engineering",
+                        failed_gates=[3, 4],
+                        gate_evidence="6+ years experience, fluent German required",
                         decision="rejected",
                         match_percentage=22,
                         reason="Requires 6+ years and fluent German.",
                         strengths=[],
                         concerns=["6+ YoE", "German C1"],
                     ),
+                    # Failed gate forces REJECTED and caps match_percentage <= 49 even if model says relevant
+                    FitpathyJobVerdictSchema(
+                        index=4,
+                        job_function="Operations analyst writing scripts",
+                        failed_gates=[1],
+                        gate_evidence="Day-to-day operations reporting",
+                        decision="relevant",
+                        match_percentage=82,
+                        reason="Uses Python occasionally.",
+                        strengths=[],
+                        concerns=["Not SWE"],
+                    ),
                     # Unknown index -> safely ignored
                     FitpathyJobVerdictSchema(
                         index=99,
+                        job_function="Unknown",
+                        failed_gates=[],
+                        gate_evidence="",
                         decision="relevant",
                         match_percentage=99,
                         reason="Hallucinated index.",
@@ -286,7 +312,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
 
     result = await provider.evaluate_batch(
         ai_model=ai_model,
-        jobs=[item1, item2, item3],
+        jobs=[item1, item2, item3, item4],
         candidate_profile=profile,
     )
     assert seen_api_keys == ["AIzaSyDecryptedPlaintextKey"]
@@ -302,6 +328,10 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
     assert result.verdicts[item2.job_input.job.id].decision == FilterDecision.REJECTED
     assert result.verdicts[item3.job_input.job.id].decision == FilterDecision.REJECTED
     assert result.verdicts[item3.job_input.job.id].match_percentage == 22
+    assert "Gate 3, 4:" in result.verdicts[item3.job_input.job.id].reason
+    assert result.verdicts[item4.job_input.job.id].decision == FilterDecision.REJECTED
+    assert result.verdicts[item4.job_input.job.id].match_percentage == 49
+    assert "Gate 1:" in result.verdicts[item4.job_input.job.id].reason
 
     # 429 RESOURCE_EXHAUSTED raises LLMRateLimitError
     class _RateLimitedModels:
