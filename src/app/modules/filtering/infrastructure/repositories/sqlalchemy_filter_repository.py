@@ -463,8 +463,7 @@ class SqlAlchemyFilterRepository:
                             FROM procrastinate_jobs
                             WHERE status IN ('todo', 'doing')
                               AND (
-                                (task_name = 'filtering:evaluate_ai_pending' AND args->>'user_id' = :uid)
-                                OR task_name = 'filtering:sweep_ai_evaluations'
+                                task_name = 'filtering:evaluate_ai_pending' AND args->>'user_id' = :uid
                               )
                         )
                         """

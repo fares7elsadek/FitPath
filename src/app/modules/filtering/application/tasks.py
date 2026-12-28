@@ -189,47 +189,5 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
                         parsed_uid,
                     )
 
-    @blueprint.periodic(cron="*/15 * * * *", queue="ai_filtering")
-    @blueprint.task(
-        name="sweep_ai_evaluations",
-        queue="ai_filtering",
-        queueing_lock="fitpathy-ai-sweep",
-    )
-    async def sweep_ai_evaluations_task(timestamp: int) -> None:
-        _ = timestamp
-        runtime = get_worker_runtime()
-        provider = build_llm_provider(runtime.settings)
-        encryption_service = SecretEncryptionService(runtime.settings.encryption_key)
-
-        async with runtime.sessionmaker() as session:
-            filter_repo = SqlAlchemyFilterRepository(session=session)
-            profiles = await filter_repo.list_all_profiles()
-            if not profiles:
-                return
-
-            service = FilterService(
-                filter_repo=filter_repo,
-                job_repo=SqlAlchemyJobRepository(session=session),
-                uow=SqlAlchemyUnitOfWork(session=session),
-                filtering_queue=ProcrastinateFilteringQueue(runtime.procrastinate_app),
-                clock=runtime.clock,
-                llm_provider=provider,
-                settings=runtime.settings,
-                app_repo=SqlAlchemyApplicationRepository(session=session),
-                encryption_service=encryption_service,
-            )
-            for profile in profiles:
-                summary = await service.evaluate_ai_pending_for_user(profile.user_id)
-                if summary.evaluated_jobs > 0 or summary.rate_limited or summary.daily_limit_reached:
-                    logger.info(
-                        "Fitpathy periodic sweep user=%s: evaluated=%d approved=%d rejected=%d batches=%d rate_limited=%s daily_cap=%s.",
-                        profile.user_id,
-                        summary.evaluated_jobs,
-                        summary.approved_jobs,
-                        summary.rejected_jobs,
-                        summary.batches_sent,
-                        summary.rate_limited,
-                        summary.daily_limit_reached,
-                    )
 
     return blueprint
