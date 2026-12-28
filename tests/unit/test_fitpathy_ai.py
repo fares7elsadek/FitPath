@@ -167,6 +167,8 @@ cv:
         output_tokens_per_job=180,
         max_output_tokens_cap=4096,
     )
+    assert "EVALUATE THE TITLE FIRST" in built.system_instruction
+    assert "THEN EVALUATE THE DESCRIPTION FOR ROLE-SPECIFIC FIT" in built.system_instruction
     assert "CANDIDATE SCREENING RULES" in built.system_instruction
     assert "Backend engineer specializing in Python" in built.system_instruction
     assert "CANDIDATE BASE CV SUMMARY" in built.user_prompt
@@ -243,6 +245,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                 parsed=[
                     FitpathyJobVerdictSchema(
                         index=1,
+                        title_assessment="Concrete backend Python role matching target specialty",
                         job_function="Backend API development in Python",
                         failed_gates=[],
                         gate_evidence="",
@@ -255,6 +258,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     # Below approval_min_match_pct (60) -> downgraded to REJECTED
                     FitpathyJobVerdictSchema(
                         index=2,
+                        title_assessment="Concrete systems role with different primary stack",
                         job_function="Systems programming in Go/Rust",
                         failed_gates=[],
                         gate_evidence="",
@@ -266,6 +270,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     ),
                     FitpathyJobVerdictSchema(
                         index=3,
+                        title_assessment="Senior backend role above candidate experience",
                         job_function="Senior backend engineering",
                         failed_gates=[3, 4],
                         gate_evidence="6+ years experience, fluent German required",
@@ -278,6 +283,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     # Failed gate forces REJECTED and caps match_percentage <= 49 even if model says relevant
                     FitpathyJobVerdictSchema(
                         index=4,
+                        title_assessment="Generic/wrong specialty operations role",
                         job_function="Operations analyst writing scripts",
                         failed_gates=[1],
                         gate_evidence="Day-to-day operations reporting",
@@ -290,6 +296,7 @@ async def test_gemini_provider_decrypts_key_parses_batch_and_handles_429() -> No
                     # Unknown index -> safely ignored
                     FitpathyJobVerdictSchema(
                         index=99,
+                        title_assessment="Unknown",
                         job_function="Unknown",
                         failed_gates=[],
                         gate_evidence="",

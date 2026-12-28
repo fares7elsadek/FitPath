@@ -39,7 +39,8 @@ class FitpathyJobVerdictSchema(BaseModel):
     """Minimal OpenAPI-safe schema for Gemini structured output (bounds enforced in Python)."""
 
     index: int
-    # Declared before the verdict so the model checks the gates first
+    # Declared before the verdict so the model evaluates title -> description -> gates first
+    title_assessment: str
     job_function: str
     failed_gates: list[int]
     gate_evidence: str
@@ -164,7 +165,12 @@ class GeminiProvider(LLMInterface):
             cleaned_reason = item.reason.strip() or "Evaluated by Fitpathy."
             if item.failed_gates:
                 gates = ", ".join(str(g) for g in item.failed_gates)
-                cleaned_reason = f"Gate {gates}: {item.gate_evidence.strip()[:120]} | {cleaned_reason}"
+                evidence = item.gate_evidence.strip()[:120]
+                cleaned_reason = (
+                    f"Gate {gates}: {evidence} | {cleaned_reason}"
+                    if evidence
+                    else f"Gate {gates}: {cleaned_reason}"
+                )
             cleaned_reason = cleaned_reason[:400]
             verdicts[job_id] = AIEvaluationVerdict(
                 job_id=job_id,
