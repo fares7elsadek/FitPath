@@ -9,6 +9,7 @@ from app.modules.filtering.domain.repository.filter_repository import FilterRepo
 from app.modules.filtering.domain.services.LLMInterface import LLMInterface
 from app.modules.filtering.domain.services.queue import FilteringQueue
 from app.modules.filtering.infrastructure.dependencies.infrastructure_dependencies import (
+    get_encryption_service,
     get_filter_repository,
     get_filtering_queue,
     get_llm_provider,
@@ -19,6 +20,7 @@ from app.modules.jobs.infrastructure.dependencies.infrastructure_dependencies im
 )
 from app.shared.domain.clock import Clock
 from app.shared.domain.uow import UnitOfWork
+from app.shared.infrastructure.encryption import SecretEncryptionService
 from app.shared.infrastructure.uow import get_uow
 
 
@@ -30,6 +32,9 @@ def get_filter_service(
     clock: Annotated[Clock, Depends(get_clock)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     llm_provider: Annotated[LLMInterface | None, Depends(get_llm_provider)],
+    encryption_service: Annotated[
+        SecretEncryptionService | None, Depends(get_encryption_service)
+    ],
 ) -> FilterService:
     return FilterService(
         filter_repo=filter_repo,
@@ -39,4 +44,5 @@ def get_filter_service(
         clock=clock,
         llm_provider=llm_provider,
         settings=settings,
+        encryption_service=encryption_service,
     )

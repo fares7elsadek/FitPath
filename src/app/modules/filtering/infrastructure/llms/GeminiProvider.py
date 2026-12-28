@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import logging
 from typing import Any, Literal
 from uuid import UUID
@@ -8,8 +9,15 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-from app.modules.filtering.domain.entities.filter_entity import FilterProfile
-from app.modules.filtering.domain.services.ai_prompt_builder import build_batch_prompt
+from app.modules.filtering.domain.entities.filter_entity import (
+    AIModelDataClass,
+    FilterProfile,
+)
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
+from app.modules.filtering.domain.services.ai_prompt_builder import (
+    AI_PROMPT_VERSION,
+    build_batch_prompt,
+)
 from app.modules.filtering.domain.services.LLMInterface import (
     AIBatchEvaluationResult,
     AIEvaluationVerdict,
@@ -19,6 +27,10 @@ from app.modules.filtering.domain.services.LLMInterface import (
     LLMRateLimitError,
 )
 from app.modules.jobs.domain.entities.job_entity import FilterDecision
+from app.shared.infrastructure.encryption import (
+    SecretDecryptionError,
+    SecretEncryptionService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,41 +52,18 @@ class GeminiProvider(LLMInterface):
     def __init__(
         self,
         *,
-        api_key: str,
-        model_id: str,
-        api_url: str | None = None,
-        agent_name: str = "Fitpathy",
-        input_tokens_per_job: int = 700,
-        output_tokens_per_job: int = 180,
-        max_output_tokens_cap: int = 4096,
-        temperature: float = 0.1,
-        thinking_budget: int | None = None,
-        approval_min_match_pct: int = 60,
-        client: Any | None = None,
+        encryption_service: SecretEncryptionService,
+        client_factory: Callable[[str], Any] | None = None,
     ) -> None:
-        self.api_key = api_key
-        self.api_url = api_url
-        self.generation_model_id = model_id
-        self.agent_name = agent_name
-        self.input_tokens_per_job = input_tokens_per_job
-        self.output_tokens_per_job = output_tokens_per_job
-        self.max_output_tokens_cap = max_output_tokens_cap
-        self.temperature = temperature
-        self.thinking_budget = thinking_budget
-        self.approval_min_match_pct = approval_min_match_pct
-
-        if client is not None:
-            self.client = client
-        else:
-            http_options = types.HttpOptions(base_url=api_url) if api_url else None
-            self.client = genai.Client(api_key=api_key, http_options=http_options)
-
-    def set_generation_model(self, model_id: str) -> None:
-        self.generation_model_id = model_id
+        self.encryption_service = encryption_service
+        self._client_factory: Callable[[str], Any] = client_factory or (
+            lambda api_key: genai.Client(api_key=api_key)
+        )
 
     async def evaluate_batch(
         self,
         *,
+        ai_model: AIModelDataClass,
         jobs: list[LLMJobEvaluationInput],
         candidate_profile: FilterProfile,
         base_cv_yaml: str | None = None,
@@ -82,44 +71,44 @@ class GeminiProvider(LLMInterface):
         if not jobs:
             return AIBatchEvaluationResult(
                 verdicts={},
-                model_id=self.generation_model_id,
-                prompt_version=1,
+                model_id=ai_model.id,
+                prompt_version=AI_PROMPT_VERSION,
             )
 
-        if not self.generation_model_id:
-            raise LLMProviderError("Gemini generation_model_id is not configured.")
+        model_name = ai_model.model_id.strip()
+        if not model_name:
+            raise LLMProviderError("Gemini model_id is not configured.", fatal=True)
+
+        try:
+            api_key = self.encryption_service.decrypt(ai_model.encrypted_api_key)
+        except SecretDecryptionError as exc:
+            raise LLMProviderError(str(exc), fatal=True) from exc
+
+        client = self._client_factory(api_key)
 
         built = build_batch_prompt(
             batch=jobs,
             candidate_profile=candidate_profile,
             base_cv_yaml=base_cv_yaml,
-            input_tokens_per_job=self.input_tokens_per_job,
-            output_tokens_per_job=self.output_tokens_per_job,
-            max_output_tokens_cap=self.max_output_tokens_cap,
-            agent_name=self.agent_name,
-            approval_min_match_pct=self.approval_min_match_pct,
+            input_tokens_per_job=ai_model.input_tokens_per_job,
+            output_tokens_per_job=ai_model.output_tokens_per_job,
+            max_output_tokens_cap=ai_model.max_output_tokens,
+            agent_name=ai_model.agent_name,
+            approval_min_match_pct=ai_model.approval_min_match_pct,
         )
 
         config_kwargs: dict[str, Any] = {
             "system_instruction": built.system_instruction,
-            "temperature": self.temperature,
+            "temperature": ai_model.temperature,
             "response_mime_type": "application/json",
             "response_schema": list[FitpathyJobVerdictSchema],
             "max_output_tokens": built.max_output_tokens,
             "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
         }
-        # Numeric thinking_budget is only supported on Gemini 2.5 models (rejected with 400 on Gemini 3+)
-        if (
-            self.thinking_budget is not None
-            and "gemini-2.5" in self.generation_model_id.lower()
-        ):
-            config_kwargs["thinking_config"] = types.ThinkingConfig(
-                thinking_budget=self.thinking_budget
-            )
 
         try:
-            response = await self.client.aio.models.generate_content(
-                model=self.generation_model_id,
+            response = await client.aio.models.generate_content(
+                model=model_name,
                 contents=built.user_prompt,
                 config=types.GenerateContentConfig(**config_kwargs),
             )
@@ -160,7 +149,7 @@ class GeminiProvider(LLMInterface):
                 continue
 
             pct = max(0, min(100, int(item.match_percentage)))
-            if item.decision == "relevant" and pct >= self.approval_min_match_pct:
+            if item.decision == "relevant" and pct >= ai_model.approval_min_match_pct:
                 final_decision = FilterDecision.APPROVED_BY_FITPATHY
             else:
                 final_decision = FilterDecision.REJECTED
@@ -192,27 +181,50 @@ class GeminiProvider(LLMInterface):
 
         return AIBatchEvaluationResult(
             verdicts=verdicts,
-            model_id=self.generation_model_id,
+            model_id=ai_model.id,
             prompt_version=built.prompt_version,
             input_tokens=int(input_tokens) if isinstance(input_tokens, int) else None,
             output_tokens=int(output_tokens) if isinstance(output_tokens, int) else None,
         )
 
 
-def build_gemini_provider(settings: Settings) -> GeminiProvider | None:
-    """Create a configured GeminiProvider if LLM evaluation is enabled and keyed."""
-    if not settings.is_llm_configured:
-        return None
-    assert settings.llm_api_key is not None
-    return GeminiProvider(
-        api_key=settings.llm_api_key.get_secret_value().strip(),
-        model_id=settings.llm_generation_model_id.strip(),
-        api_url=settings.llm_api_url.strip() if settings.llm_api_url else None,
-        agent_name=settings.llm_agent_name.strip() or "Fitpathy",
-        input_tokens_per_job=settings.llm_input_tokens_per_job,
-        output_tokens_per_job=settings.llm_output_tokens_per_job,
-        max_output_tokens_cap=settings.llm_max_output_tokens_cap,
-        temperature=settings.llm_temperature,
-        thinking_budget=settings.llm_thinking_budget,
-        approval_min_match_pct=settings.llm_approval_min_match_pct,
+class MultiProviderLLM(LLMInterface):
+    """Routes Fitpathy batch evaluation calls to the provider matching `ai_model.provider`."""
+
+    def __init__(
+        self,
+        *,
+        providers: dict[AIProvider, LLMInterface],
+    ) -> None:
+        self._providers = providers
+
+    async def evaluate_batch(
+        self,
+        *,
+        ai_model: AIModelDataClass,
+        jobs: list[LLMJobEvaluationInput],
+        candidate_profile: FilterProfile,
+        base_cv_yaml: str | None = None,
+    ) -> AIBatchEvaluationResult:
+        provider = self._providers.get(ai_model.provider)
+        if provider is None:
+            raise LLMProviderError(
+                f"AI provider '{ai_model.provider.value}' is not supported yet.",
+                fatal=True,
+            )
+        return await provider.evaluate_batch(
+            ai_model=ai_model,
+            jobs=jobs,
+            candidate_profile=candidate_profile,
+            base_cv_yaml=base_cv_yaml,
+        )
+
+
+def build_llm_provider(settings: Settings) -> LLMInterface:
+    """Create the multi-provider LLM router backed by the configured encryption key."""
+    encryption_service = SecretEncryptionService(settings.encryption_key)
+    return MultiProviderLLM(
+        providers={
+            AIProvider.GEMINI: GeminiProvider(encryption_service=encryption_service),
+        }
     )

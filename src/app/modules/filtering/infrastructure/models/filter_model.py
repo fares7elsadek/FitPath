@@ -4,7 +4,9 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -14,10 +16,14 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy import (
+    Enum as SQLAlchemyEnum,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
 from app.shared.infrastructure.database import Base
 
 
@@ -235,13 +241,11 @@ class JobAIEvaluationModel(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
-    agent_name: Mapped[str] = mapped_column(
-        String(40),
+    model_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("ai_models.id", ondelete="CASCADE"),
         nullable=False,
-        default="Fitpathy",
-        server_default=text("'Fitpathy'"),
     )
-    model_id: Mapped[str] = mapped_column(String(100), nullable=False)
     prompt_version: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -278,6 +282,12 @@ class AIEvaluationBatchModel(Base):
 
     __table_args__ = (
         Index("ix_ai_evaluation_batches_created_at", "created_at"),
+        Index(
+            "ix_ai_evaluation_batches_user_model_created",
+            "user_id",
+            "model_id",
+            "created_at",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -286,13 +296,11 @@ class AIEvaluationBatchModel(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
-    agent_name: Mapped[str] = mapped_column(
-        String(40),
+    model_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("ai_models.id", ondelete="CASCADE"),
         nullable=False,
-        default="Fitpathy",
-        server_default=text("'Fitpathy'"),
     )
-    model_id: Mapped[str] = mapped_column(String(100), nullable=False)
     jobs_count: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -302,4 +310,153 @@ class AIEvaluationBatchModel(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
+class AIModel(Base):
+    __tablename__ = "ai_models"
+
+    __table_args__ = (
+        # Prevent duplicate priorities per user and agent.
+        UniqueConstraint(
+            "user_id",
+            "agent_name",
+            "priority",
+            name="uq_ai_model_user_agent_priority",
+        ),
+
+        # Validate configuration values.
+        CheckConstraint("priority >= 1", name="ck_ai_model_priority"),
+        CheckConstraint("jobs_batch_size > 0", name="ck_ai_model_batch_size"),
+        CheckConstraint("input_tokens_per_job > 0", name="ck_ai_model_input_tokens"),
+        CheckConstraint("output_tokens_per_job > 0", name="ck_ai_model_output_tokens"),
+        CheckConstraint("max_input_tokens > 0", name="ck_ai_model_max_input"),
+        CheckConstraint("max_output_tokens > 0", name="ck_ai_model_max_output"),
+        CheckConstraint(
+            "temperature >= 0 AND temperature <= 2",
+            name="ck_ai_model_temperature",
+        ),
+        CheckConstraint(
+            "approval_min_match_pct BETWEEN 0 AND 100",
+            name="ck_ai_model_approval_pct",
+        ),
+        CheckConstraint("max_batches_per_run > 0", name="ck_ai_model_max_batches"),
+        CheckConstraint(
+            "min_seconds_between_requests >= 0",
+            name="ck_ai_model_request_interval",
+        ),
+        CheckConstraint(
+            "max_requests_per_day > 0",
+            name="ck_ai_model_daily_requests",
+        ),
+
+        Index(
+            "ix_ai_models_user_enabled_priority",
+            "user_id",
+            "enabled",
+            "priority",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    agent_name: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="Fitpathy",
+        server_default=text("'Fitpathy'"),
+    )
+
+    provider: Mapped[AIProvider] = mapped_column(
+        SQLAlchemyEnum(
+            AIProvider,
+            name="ai_provider_enum",
+            values_callable=lambda enum: [e.value for e in enum],
+        ),
+        nullable=False,
+        default=AIProvider.GEMINI,
+        server_default=text("'gemini'"),
+    )
+
+    model_id: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    priority: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+
+    encrypted_api_key: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+    )
+
+    # Batching configuration
+    jobs_batch_size: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=10, server_default=text("10")
+    )
+
+    input_tokens_per_job: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=700, server_default=text("700")
+    )
+
+    output_tokens_per_job: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=180, server_default=text("180")
+    )
+
+    max_input_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=16000, server_default=text("16000")
+    )
+
+    max_output_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=4096, server_default=text("4096")
+    )
+
+    # Generation configuration
+    temperature: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.1, server_default=text("0.1")
+    )
+
+    # Evaluation configuration
+    approval_min_match_pct: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=60, server_default=text("60")
+    )
+
+    # Rate limiting configuration
+    max_batches_per_run: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=5, server_default=text("5")
+    )
+
+    min_seconds_between_requests: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=20, server_default=text("20")
+    )
+
+    max_requests_per_day: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=400, server_default=text("400")
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+        onupdate=lambda: datetime.now(tz=UTC),
     )

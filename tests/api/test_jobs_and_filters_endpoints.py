@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 
 import httpx
 from httpx import ASGITransport
-from pydantic import SecretStr
 import pytest
 
 from app.config import Settings
@@ -13,11 +12,13 @@ from app.modules.auth.application.helpers.jwt_service import JwtService
 from app.modules.auth.domain.entities.user_entity import User
 from app.modules.filtering.domain.entities.filter_entity import (
     AIEvaluationBatchLog,
+    AIModelDataClass,
     FilterProfile,
     JobAIEvaluation,
     JobDecisionOverride,
     JobFilterEvaluation,
 )
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
 from app.modules.filtering.infrastructure.dependencies.infrastructure_dependencies import (
     get_filter_repository,
     get_filtering_queue,
@@ -39,7 +40,9 @@ from app.modules.jobs.domain.repository.job_repository import (
 from app.modules.jobs.infrastructure.dependencies.infrastructure_dependencies import (
     get_job_repository,
 )
+from app.shared.domain.exceptions import DuplicateException, NotFoundException
 from app.shared.domain.pagination import Page, PageParams
+from app.shared.infrastructure.encryption import SecretEncryptionService
 from app.shared.infrastructure.uow import get_uow
 from tests.conftest import FakeClock, FakeUnitOfWork
 
@@ -71,6 +74,7 @@ class FakeFilterRepository:
         self.ai_evaluations: dict[UUID, JobAIEvaluation] = {}
         self.ai_batches: list[AIEvaluationBatchLog] = []
         self.ai_active_users: set[UUID] = set()
+        self.ai_models: dict[UUID, AIModelDataClass] = {}
 
     async def get_profile_by_user_id(self, user_id: UUID) -> FilterProfile | None:
         return self.profiles.get(user_id)
@@ -133,8 +137,25 @@ class FakeFilterRepository:
     async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None:
         self.ai_batches.append(log)
 
-    async def count_ai_batches_since(self, since: datetime) -> int:
-        return sum(1 for b in self.ai_batches if b.created_at >= since)
+    async def count_ai_batches_since(
+        self, since: datetime, user_id: UUID, model_id: UUID
+    ) -> int:
+        return sum(
+            1
+            for b in self.ai_batches
+            if b.user_id == user_id
+            and b.model_id == model_id
+            and b.created_at >= since
+        )
+
+    async def count_ai_batches_by_model_since(
+        self, user_id: UUID, since: datetime
+    ) -> dict[UUID, int]:
+        counts: dict[UUID, int] = {}
+        for b in self.ai_batches:
+            if b.user_id == user_id and b.created_at >= since:
+                counts[b.model_id] = counts.get(b.model_id, 0) + 1
+        return counts
 
     async def get_latest_ai_batch(self, user_id: UUID) -> AIEvaluationBatchLog | None:
         user_batches = [b for b in self.ai_batches if b.user_id == user_id]
@@ -144,6 +165,79 @@ class FakeFilterRepository:
 
     async def is_ai_evaluation_active(self, user_id: UUID) -> bool:
         return user_id in self.ai_active_users
+
+    async def get_ai_model(
+        self,
+        user_id: UUID,
+        since: datetime,
+        *,
+        exclude_model_ids: set[UUID] | None = None,
+    ) -> AIModelDataClass | None:
+        excluded = exclude_model_ids or set()
+        usage = await self.count_ai_batches_by_model_since(user_id=user_id, since=since)
+        candidates = [
+            m
+            for m in self.ai_models.values()
+            if m.user_id == user_id
+            and m.enabled
+            and m.id not in excluded
+            and usage.get(m.id, 0) < m.max_requests_per_day
+        ]
+        if not candidates:
+            return None
+        candidates.sort(key=lambda m: (m.priority, str(m.id)))
+        return candidates[0]
+
+    async def list_ai_models(self, user_id: UUID) -> list[AIModelDataClass]:
+        models = [m for m in self.ai_models.values() if m.user_id == user_id]
+        models.sort(key=lambda m: (m.priority, m.created_at, str(m.id)))
+        return models
+
+    async def get_ai_model_by_id(
+        self, user_id: UUID, model_id: UUID
+    ) -> AIModelDataClass | None:
+        m = self.ai_models.get(model_id)
+        if m is None or m.user_id != user_id:
+            return None
+        return m
+
+    async def create_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass:
+        for existing in self.ai_models.values():
+            if (
+                existing.user_id == ai_model.user_id
+                and existing.agent_name == ai_model.agent_name
+                and existing.priority == ai_model.priority
+            ):
+                raise DuplicateException(
+                    "AI model priority",
+                    f"{ai_model.agent_name} priority {ai_model.priority}",
+                )
+        self.ai_models[ai_model.id] = ai_model
+        return ai_model
+
+    async def update_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass:
+        if ai_model.id not in self.ai_models:
+            raise NotFoundException("AI model", ai_model.id)
+        for existing in self.ai_models.values():
+            if (
+                existing.id != ai_model.id
+                and existing.user_id == ai_model.user_id
+                and existing.agent_name == ai_model.agent_name
+                and existing.priority == ai_model.priority
+            ):
+                raise DuplicateException(
+                    "AI model priority",
+                    f"{ai_model.agent_name} priority {ai_model.priority}",
+                )
+        self.ai_models[ai_model.id] = ai_model
+        return ai_model
+
+    async def delete_ai_model(self, user_id: UUID, model_id: UUID) -> bool:
+        m = self.ai_models.get(model_id)
+        if m is None or m.user_id != user_id:
+            return False
+        del self.ai_models[model_id]
+        return True
 
 
 class FakeJobRepository:
@@ -690,17 +784,9 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
     job_repo = FakeJobRepository(filter_repo)
     queue = FakeFilteringQueue()
     uow = FakeUnitOfWork()
+    enc = SecretEncryptionService(test_settings.encryption_key)
 
-    ai_settings = test_settings.model_copy(
-        update={
-            "llm_enabled": True,
-            "llm_api_key": SecretStr("fake-gemini-key"),
-            "llm_generation_model_id": "gemini-2.5-flash-lite",
-            "llm_jobs_batch_size": 10,
-            "llm_max_requests_per_day": 400,
-        }
-    )
-    app = create_app(settings=ai_settings, clock=fake_clock)
+    app = create_app(settings=test_settings, clock=fake_clock)
     app.dependency_overrides[get_job_repository] = lambda: job_repo
     app.dependency_overrides[get_filter_repository] = lambda: filter_repo
     app.dependency_overrides[get_filtering_queue] = lambda: queue
@@ -710,6 +796,21 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
         sample_user.id, sample_user.username, sample_user.email
     )
     headers = {"Authorization": f"Bearer {access.token}"}
+
+    # Seed an enabled AI model for the user with encrypted API key
+    ai_model = await filter_repo.create_ai_model(
+        AIModelDataClass(
+            user_id=sample_user.id,
+            agent_name="Fitpathy",
+            provider=AIProvider.GEMINI,
+            model_id="gemini-2.5-flash-lite",
+            priority=1,
+            enabled=True,
+            encrypted_api_key=enc.encrypt("AIzaFakeGeminiKey12345"),
+            jobs_batch_size=10,
+            max_requests_per_day=400,
+        )
+    )
 
     # Seed jobs with Fitpathy evaluations + 1 pending needs_review job
     j_approved_hi, _ = job_repo.seed_job(
@@ -756,7 +857,8 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 job_id=j_approved_hi.id,
                 user_id=sample_user.id,
                 agent_name="Fitpathy",
-                model_id="gemini-2.5-flash-lite",
+                model_id=ai_model.id,
+                model_name=ai_model.model_id,
                 prompt_version=1,
                 stage1_decision=FilterDecision.RELEVANT,
                 decision=FilterDecision.APPROVED_BY_FITPATHY,
@@ -772,7 +874,8 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 job_id=j_approved_lo.id,
                 user_id=sample_user.id,
                 agent_name="Fitpathy",
-                model_id="gemini-2.5-flash-lite",
+                model_id=ai_model.id,
+                model_name=ai_model.model_id,
                 prompt_version=1,
                 stage1_decision=FilterDecision.NEEDS_REVIEW,
                 decision=FilterDecision.APPROVED_BY_FITPATHY,
@@ -788,7 +891,8 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
                 job_id=j_ai_rej.id,
                 user_id=sample_user.id,
                 agent_name="Fitpathy",
-                model_id="gemini-2.5-flash-lite",
+                model_id=ai_model.id,
+                model_name=ai_model.model_id,
                 prompt_version=1,
                 stage1_decision=FilterDecision.RELEVANT,
                 decision=FilterDecision.REJECTED,
@@ -811,10 +915,14 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
             # 1. AI status reports enabled + 1 pending eligible job
             st = await client.get("/api/v1/filters/ai-status", headers=headers)
             assert st.status_code == 200
-            assert st.json()["enabled"] is True
-            assert st.json()["agent_name"] == "Fitpathy"
-            assert st.json()["pending_jobs"] == 1
-            assert st.json()["daily_batch_limit"] == 400
+            st_data = st.json()
+            assert st_data["enabled"] is True
+            assert st_data["agent_name"] == "Fitpathy"
+            assert st_data["model_id"] == "gemini-2.5-flash-lite"
+            assert st_data["enabled_models_count"] == 1
+            assert st_data["available_models_count"] == 1
+            assert st_data["pending_jobs"] == 1
+            assert st_data["daily_batch_limit"] == 400
 
             # 2. Trigger on-demand Fitpathy run
             trig = await client.post("/api/v1/filters/ai-evaluate", headers=headers)
@@ -831,6 +939,7 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
             items = approved_res.json()["items"]
             assert [i["id"] for i in items] == [str(j_approved_hi.id), str(j_approved_lo.id)]
             assert items[0]["ai_evaluation"]["match_percentage"] == 92
+            assert items[0]["ai_evaluation"]["model_id"] == "gemini-2.5-flash-lite"
 
             # 4. Filter rejected tab by Fitpathy rejections
             rej_res = await client.get(
@@ -860,3 +969,151 @@ async def test_fitpathy_ai_status_trigger_and_job_listing_endpoints(
             )
     finally:
         app.dependency_overrides.clear()
+
+
+async def test_ai_models_crud_encryption_and_capacity_gate(
+    m3_client: tuple[
+        httpx.AsyncClient, dict[str, str], FakeJobRepository, FakeFilterRepository, FakeFilteringQueue
+    ],
+    test_settings: Settings,
+    sample_user: User,
+    fake_clock: FakeClock,
+) -> None:
+    client, headers, job_repo, filter_repo, queue = m3_client
+    enc = SecretEncryptionService(test_settings.encryption_key)
+
+    # Seed one pending job so trigger checks focus on model availability & capacity
+    profile = await filter_repo.get_or_create_profile(sample_user.id)
+    j_pending, _ = job_repo.seed_job(title="Backend Engineer", decision=FilterDecision.NEEDS_REVIEW)
+    await filter_repo.upsert_evaluation(
+        JobFilterEvaluation(
+            job_id=j_pending.id,
+            user_id=sample_user.id,
+            decision=FilterDecision.NEEDS_REVIEW,
+            rule_results=[],
+            extracted_facts={},
+            profile_version=profile.version,
+            rules_version=2,
+            evaluated_at=fake_clock.now(),
+        )
+    )
+
+    # 1. With no AI models configured, status is disabled and trigger refuses to enqueue
+    st0 = await client.get("/api/v1/filters/ai-status", headers=headers)
+    assert st0.status_code == 200
+    assert st0.json()["enabled"] is False
+    assert st0.json()["enabled_models_count"] == 0
+    assert st0.json()["available_models_count"] == 0
+
+    trig0 = await client.post("/api/v1/filters/ai-evaluate", headers=headers)
+    assert trig0.status_code == 202
+    assert trig0.json()["enqueued"] is False
+    assert queue.ai_evaluated == []
+
+    # 2. Create primary AI model -> API key encrypted in DB, masked in response
+    raw_key_1 = "AIzaSySecretKeyNumberOne9999"
+    create1 = await client.post(
+        "/api/v1/filters/ai-models",
+        json={
+            "provider": "gemini",
+            "model_id": "gemini-2.5-flash-lite",
+            "priority": 1,
+            "enabled": True,
+            "api_key": raw_key_1,
+            "max_requests_per_day": 1,
+        },
+        headers=headers,
+    )
+    assert create1.status_code == 201
+    m1 = create1.json()
+    assert m1["api_key_preview"] == "AIza••••9999"
+    assert "encrypted_api_key" not in m1
+    assert "api_key" not in m1
+    assert raw_key_1 not in create1.text
+
+    stored_m1 = filter_repo.ai_models[UUID(m1["id"])]
+    assert stored_m1.encrypted_api_key != raw_key_1
+    assert enc.decrypt(stored_m1.encrypted_api_key) == raw_key_1
+
+    # 3. Duplicate priority for same user + agent returns 409 Conflict
+    dup = await client.post(
+        "/api/v1/filters/ai-models",
+        json={
+            "provider": "gemini",
+            "model_id": "gemini-2.5-flash",
+            "priority": 1,
+            "api_key": "AIzaSyAnotherKey5555",
+        },
+        headers=headers,
+    )
+    assert dup.status_code == 409
+
+    # 4. Create secondary model (initially disabled)
+    create2 = await client.post(
+        "/api/v1/filters/ai-models",
+        json={
+            "provider": "gemini",
+            "model_id": "gemini-2.5-flash",
+            "priority": 2,
+            "enabled": False,
+            "api_key": "AIzaSySecondKey8888",
+            "max_requests_per_day": 5,
+        },
+        headers=headers,
+    )
+    assert create2.status_code == 201
+    m2 = create2.json()
+
+    # 5. PATCH model 1 without api_key preserves encrypted key
+    patch1 = await client.patch(
+        f"/api/v1/filters/ai-models/{m1['id']}",
+        json={"jobs_batch_size": 12},
+        headers=headers,
+    )
+    assert patch1.status_code == 200
+    assert patch1.json()["jobs_batch_size"] == 12
+    assert enc.decrypt(filter_repo.ai_models[UUID(m1["id"])].encrypted_api_key) == raw_key_1
+
+    # 6. Exhaust model 1 daily quota while model 2 is disabled -> trigger refuses to enqueue
+    await filter_repo.record_ai_batch(
+        AIEvaluationBatchLog(
+            user_id=sample_user.id,
+            model_id=UUID(m1["id"]),
+            jobs_count=5,
+            status="succeeded",
+            created_at=fake_clock.now(),
+        )
+    )
+    st_cap = await client.get("/api/v1/filters/ai-status", headers=headers)
+    assert st_cap.status_code == 200
+    assert st_cap.json()["enabled"] is True
+    assert st_cap.json()["available_models_count"] == 0
+
+    trig_cap = await client.post("/api/v1/filters/ai-evaluate", headers=headers)
+    assert trig_cap.status_code == 202
+    assert trig_cap.json()["enqueued"] is False
+    assert queue.ai_evaluated == []
+
+    # 7. Enable model 2 -> capacity restored -> trigger enqueues!
+    patch2 = await client.patch(
+        f"/api/v1/filters/ai-models/{m2['id']}",
+        json={"enabled": True},
+        headers=headers,
+    )
+    assert patch2.status_code == 200
+    assert patch2.json()["has_capacity"] is True
+
+    list_res = await client.get("/api/v1/filters/ai-models", headers=headers)
+    assert list_res.status_code == 200
+    assert [item["priority"] for item in list_res.json()["items"]] == [1, 2]
+
+    trig_ok = await client.post("/api/v1/filters/ai-evaluate", headers=headers)
+    assert trig_ok.status_code == 202
+    assert trig_ok.json()["enqueued"] is True
+    assert queue.ai_evaluated == [sample_user.id]
+
+    # 8. Delete model 2 -> 204 and subsequent GET -> 404
+    del2 = await client.delete(f"/api/v1/filters/ai-models/{m2['id']}", headers=headers)
+    assert del2.status_code == 204
+    get_deleted = await client.get(f"/api/v1/filters/ai-models/{m2['id']}", headers=headers)
+    assert get_deleted.status_code == 404

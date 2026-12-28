@@ -3,11 +3,12 @@ from uuid import UUID
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.filtering.domain.entities.filter_entity import (
     AIEvaluationBatchLog,
+    AIModelDataClass,
     FilterProfile,
     JobAIEvaluation,
     JobDecisionOverride,
@@ -15,14 +16,17 @@ from app.modules.filtering.domain.entities.filter_entity import (
     RuleResult,
     UnknownVisaPolicy,
 )
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
 from app.modules.filtering.infrastructure.models.filter_model import (
     AIEvaluationBatchModel,
+    AIModel,
     FilterProfileModel,
     JobAIEvaluationModel,
     JobDecisionOverrideModel,
     JobFilterEvaluationModel,
 )
 from app.modules.jobs.domain.entities.job_entity import FilterDecision
+from app.shared.domain.exceptions import DuplicateException, NotFoundException
 
 
 class SqlAlchemyFilterRepository:
@@ -79,11 +83,15 @@ class SqlAlchemyFilterRepository:
         )
 
     @staticmethod
-    def _to_ai_evaluation(m: JobAIEvaluationModel) -> JobAIEvaluation:
+    def _to_ai_evaluation(
+        m: JobAIEvaluationModel,
+        *,
+        agent_name: str | None = None,
+        model_name: str | None = None,
+    ) -> JobAIEvaluation:
         return JobAIEvaluation(
             job_id=m.job_id,
             user_id=m.user_id,
-            agent_name=m.agent_name,
             model_id=m.model_id,
             prompt_version=m.prompt_version,
             stage1_decision=FilterDecision(m.stage1_decision),
@@ -95,6 +103,33 @@ class SqlAlchemyFilterRepository:
             profile_version=m.profile_version,
             content_hash=m.content_hash,
             evaluated_at=m.evaluated_at,
+            agent_name=agent_name or "Fitpathy",
+            model_name=model_name or "",
+        )
+
+    @staticmethod
+    def _to_ai_model(m: AIModel) -> AIModelDataClass:
+        return AIModelDataClass(
+            id=m.id,
+            user_id=m.user_id,
+            agent_name=m.agent_name,
+            provider=AIProvider(m.provider),
+            model_id=m.model_id,
+            priority=m.priority,
+            enabled=m.enabled,
+            encrypted_api_key=m.encrypted_api_key,
+            jobs_batch_size=m.jobs_batch_size,
+            input_tokens_per_job=m.input_tokens_per_job,
+            output_tokens_per_job=m.output_tokens_per_job,
+            max_input_tokens=m.max_input_tokens,
+            max_output_tokens=m.max_output_tokens,
+            temperature=m.temperature,
+            approval_min_match_pct=m.approval_min_match_pct,
+            max_batches_per_run=m.max_batches_per_run,
+            min_seconds_between_requests=m.min_seconds_between_requests,
+            max_requests_per_day=m.max_requests_per_day,
+            created_at=m.created_at,
+            updated_at=m.updated_at,
         )
 
     async def get_profile_by_user_id(self, user_id: UUID) -> FilterProfile | None:
@@ -283,7 +318,6 @@ class SqlAlchemyFilterRepository:
                 .values(
                     job_id=ev.job_id,
                     user_id=ev.user_id,
-                    agent_name=ev.agent_name,
                     model_id=ev.model_id,
                     prompt_version=ev.prompt_version,
                     stage1_decision=ev.stage1_decision.value,
@@ -300,7 +334,6 @@ class SqlAlchemyFilterRepository:
                     index_elements=[JobAIEvaluationModel.job_id],
                     set_={
                         "user_id": ev.user_id,
-                        "agent_name": ev.agent_name,
                         "model_id": ev.model_id,
                         "prompt_version": ev.prompt_version,
                         "stage1_decision": ev.stage1_decision.value,
@@ -319,28 +352,41 @@ class SqlAlchemyFilterRepository:
         await self.session.flush()
 
     async def get_ai_evaluation(self, job_id: UUID) -> JobAIEvaluation | None:
-        model = await self.session.get(JobAIEvaluationModel, job_id)
-        return self._to_ai_evaluation(model) if model is not None else None
+        stmt = (
+            select(JobAIEvaluationModel, AIModel.agent_name, AIModel.model_id)
+            .outerjoin(AIModel, JobAIEvaluationModel.model_id == AIModel.id)
+            .where(JobAIEvaluationModel.job_id == job_id)
+        )
+        row = (await self.session.execute(stmt)).one_or_none()
+        if row is None:
+            return None
+        ev_model, agent_name, model_name = row
+        return self._to_ai_evaluation(
+            ev_model, agent_name=agent_name, model_name=model_name
+        )
 
     async def get_ai_evaluations_for_jobs(
         self, job_ids: list[UUID]
     ) -> dict[UUID, JobAIEvaluation]:
         if not job_ids:
             return {}
-        rows = (
-            await self.session.execute(
-                select(JobAIEvaluationModel).where(
-                    JobAIEvaluationModel.job_id.in_(job_ids)
-                )
+        stmt = (
+            select(JobAIEvaluationModel, AIModel.agent_name, AIModel.model_id)
+            .outerjoin(AIModel, JobAIEvaluationModel.model_id == AIModel.id)
+            .where(JobAIEvaluationModel.job_id.in_(job_ids))
+        )
+        rows = (await self.session.execute(stmt)).all()
+        return {
+            ev_model.job_id: self._to_ai_evaluation(
+                ev_model, agent_name=agent_name, model_name=model_name
             )
-        ).scalars().all()
-        return {m.job_id: self._to_ai_evaluation(m) for m in rows}
+            for ev_model, agent_name, model_name in rows
+        }
 
     async def record_ai_batch(self, log: AIEvaluationBatchLog) -> None:
         model = AIEvaluationBatchModel(
             id=log.id,
             user_id=log.user_id,
-            agent_name=log.agent_name,
             model_id=log.model_id,
             jobs_count=log.jobs_count,
             status=log.status,
@@ -352,15 +398,36 @@ class SqlAlchemyFilterRepository:
         self.session.add(model)
         await self.session.flush()
 
-    async def count_ai_batches_since(self, since: datetime) -> int:
+    async def count_ai_batches_since(
+        self, since: datetime, user_id: UUID, model_id: UUID
+    ) -> int:
         count = (
             await self.session.execute(
                 select(func.count())
                 .select_from(AIEvaluationBatchModel)
-                .where(AIEvaluationBatchModel.created_at >= since)
+                .where(
+                    AIEvaluationBatchModel.created_at >= since,
+                    AIEvaluationBatchModel.user_id == user_id,
+                    AIEvaluationBatchModel.model_id == model_id,
+                )
             )
         ).scalar_one()
         return int(count)
+
+    async def count_ai_batches_by_model_since(
+        self, user_id: UUID, since: datetime
+    ) -> dict[UUID, int]:
+        rows = (
+            await self.session.execute(
+                select(AIEvaluationBatchModel.model_id, func.count())
+                .where(
+                    AIEvaluationBatchModel.user_id == user_id,
+                    AIEvaluationBatchModel.created_at >= since,
+                )
+                .group_by(AIEvaluationBatchModel.model_id)
+            )
+        ).all()
+        return {model_id: int(cnt) for model_id, cnt in rows}
 
     async def get_latest_ai_batch(self, user_id: UUID) -> AIEvaluationBatchLog | None:
         stmt = (
@@ -375,7 +442,6 @@ class SqlAlchemyFilterRepository:
         return AIEvaluationBatchLog(
             id=m.id,
             user_id=m.user_id,
-            agent_name=m.agent_name,
             model_id=m.model_id,
             jobs_count=m.jobs_count,
             status=m.status,
@@ -408,3 +474,135 @@ class SqlAlchemyFilterRepository:
                 return bool(res.scalar())
         except SQLAlchemyError:
             return False
+
+    async def get_ai_model(
+        self,
+        user_id: UUID,
+        since: datetime,
+        *,
+        exclude_model_ids: set[UUID] | None = None,
+    ) -> AIModelDataClass | None:
+        used_subq = (
+            select(func.count(AIEvaluationBatchModel.id))
+            .where(
+                AIEvaluationBatchModel.user_id == AIModel.user_id,
+                AIEvaluationBatchModel.model_id == AIModel.id,
+                AIEvaluationBatchModel.created_at >= since,
+            )
+            .correlate(AIModel)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(AIModel)
+            .where(
+                AIModel.user_id == user_id,
+                AIModel.enabled.is_(True),
+                AIModel.max_requests_per_day > used_subq,
+            )
+            .order_by(AIModel.priority.asc(), AIModel.id.asc())
+            .limit(1)
+        )
+        if exclude_model_ids:
+            stmt = stmt.where(AIModel.id.not_in(exclude_model_ids))
+
+        model = (await self.session.execute(stmt)).scalar_one_or_none()
+        return self._to_ai_model(model) if model is not None else None
+
+    async def list_ai_models(self, user_id: UUID) -> list[AIModelDataClass]:
+        stmt = (
+            select(AIModel)
+            .where(AIModel.user_id == user_id)
+            .order_by(AIModel.priority.asc(), AIModel.created_at.asc(), AIModel.id.asc())
+        )
+        rows = (await self.session.execute(stmt)).scalars().all()
+        return [self._to_ai_model(m) for m in rows]
+
+    async def get_ai_model_by_id(
+        self, user_id: UUID, model_id: UUID
+    ) -> AIModelDataClass | None:
+        stmt = select(AIModel).where(
+            AIModel.id == model_id,
+            AIModel.user_id == user_id,
+        )
+        model = (await self.session.execute(stmt)).scalar_one_or_none()
+        return self._to_ai_model(model) if model is not None else None
+
+    async def create_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass:
+        model = AIModel(
+            id=ai_model.id,
+            user_id=ai_model.user_id,
+            agent_name=ai_model.agent_name,
+            provider=ai_model.provider,
+            model_id=ai_model.model_id,
+            priority=ai_model.priority,
+            enabled=ai_model.enabled,
+            encrypted_api_key=ai_model.encrypted_api_key,
+            jobs_batch_size=ai_model.jobs_batch_size,
+            input_tokens_per_job=ai_model.input_tokens_per_job,
+            output_tokens_per_job=ai_model.output_tokens_per_job,
+            max_input_tokens=ai_model.max_input_tokens,
+            max_output_tokens=ai_model.max_output_tokens,
+            temperature=ai_model.temperature,
+            approval_min_match_pct=ai_model.approval_min_match_pct,
+            max_batches_per_run=ai_model.max_batches_per_run,
+            min_seconds_between_requests=ai_model.min_seconds_between_requests,
+            max_requests_per_day=ai_model.max_requests_per_day,
+            created_at=ai_model.created_at,
+            updated_at=ai_model.updated_at,
+        )
+        self.session.add(model)
+        try:
+            async with self.session.begin_nested():
+                await self.session.flush()
+        except IntegrityError as exc:
+            raise DuplicateException(
+                "AI model priority",
+                f"{ai_model.agent_name} priority {ai_model.priority}",
+            ) from exc
+        return self._to_ai_model(model)
+
+    async def update_ai_model(self, ai_model: AIModelDataClass) -> AIModelDataClass:
+        stmt = select(AIModel).where(
+            AIModel.id == ai_model.id,
+            AIModel.user_id == ai_model.user_id,
+        )
+        model = (await self.session.execute(stmt)).scalar_one_or_none()
+        if model is None:
+            raise NotFoundException("AI model", ai_model.id)
+
+        model.agent_name = ai_model.agent_name
+        model.provider = ai_model.provider
+        model.model_id = ai_model.model_id
+        model.priority = ai_model.priority
+        model.enabled = ai_model.enabled
+        model.encrypted_api_key = ai_model.encrypted_api_key
+        model.jobs_batch_size = ai_model.jobs_batch_size
+        model.input_tokens_per_job = ai_model.input_tokens_per_job
+        model.output_tokens_per_job = ai_model.output_tokens_per_job
+        model.max_input_tokens = ai_model.max_input_tokens
+        model.max_output_tokens = ai_model.max_output_tokens
+        model.temperature = ai_model.temperature
+        model.approval_min_match_pct = ai_model.approval_min_match_pct
+        model.max_batches_per_run = ai_model.max_batches_per_run
+        model.min_seconds_between_requests = ai_model.min_seconds_between_requests
+        model.max_requests_per_day = ai_model.max_requests_per_day
+        model.updated_at = ai_model.updated_at
+
+        try:
+            async with self.session.begin_nested():
+                await self.session.flush()
+        except IntegrityError as exc:
+            raise DuplicateException(
+                "AI model priority",
+                f"{ai_model.agent_name} priority {ai_model.priority}",
+            ) from exc
+        return self._to_ai_model(model)
+
+    async def delete_ai_model(self, user_id: UUID, model_id: UUID) -> bool:
+        result = await self.session.execute(
+            delete(AIModel).where(
+                AIModel.id == model_id,
+                AIModel.user_id == user_id,
+            )
+        )
+        return (result.rowcount or 0) > 0  # type: ignore[attr-defined]

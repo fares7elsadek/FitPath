@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
+from app.modules.filtering.domain.enums.AIProvider import AIProvider
 from app.modules.jobs.domain.entities.job_entity import FilterDecision
 
 
@@ -113,8 +114,7 @@ class JobDecisionOverride:
 class JobAIEvaluation:
     job_id: UUID
     user_id: UUID
-    agent_name: str
-    model_id: str
+    model_id: UUID
     prompt_version: int
     stage1_decision: FilterDecision
     decision: FilterDecision
@@ -125,13 +125,14 @@ class JobAIEvaluation:
     profile_version: int
     content_hash: str
     evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    agent_name: str = "Fitpathy"
+    model_name: str = ""
 
 
 @dataclass
 class AIEvaluationBatchLog:
     user_id: UUID
-    agent_name: str
-    model_id: str
+    model_id: UUID
     jobs_count: int
     status: str  # "succeeded" | "rate_limited" | "failed"
     id: UUID = field(default_factory=uuid4)
@@ -139,3 +140,37 @@ class AIEvaluationBatchLog:
     output_tokens: int | None = None
     error_message: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+@dataclass
+class AIModelDataClass:
+    user_id: UUID
+    id: UUID = field(default_factory=uuid4)
+    agent_name: str = "Fitpathy"
+    provider: AIProvider = AIProvider.GEMINI
+    model_id: str = ""
+    priority: int = 1
+    enabled: bool = True
+
+    encrypted_api_key: str = ""
+
+    # Batching configuration
+    jobs_batch_size: int = 10
+    input_tokens_per_job: int = 700
+    output_tokens_per_job: int = 180
+    max_input_tokens: int = 16000
+    max_output_tokens: int = 4096
+
+    # Generation configuration
+    temperature: float = 0.1
+
+    # Evaluation configuration
+    approval_min_match_pct: int = 60
+
+    # Rate limiting configuration
+    max_batches_per_run: int = 5
+    min_seconds_between_requests: int = 20
+    max_requests_per_day: int = 400
+
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))

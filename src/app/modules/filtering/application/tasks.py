@@ -9,7 +9,7 @@ from app.modules.applications.infrastructure.repositories.sqlalchemy_application
 )
 from app.modules.auth.infrastructure.models.user_model import UserModel
 from app.modules.filtering.application.use_cases.filter_use_cases import FilterService
-from app.modules.filtering.infrastructure.llms.GeminiProvider import build_gemini_provider
+from app.modules.filtering.infrastructure.llms.GeminiProvider import build_llm_provider
 from app.modules.filtering.infrastructure.queue import ProcrastinateFilteringQueue
 from app.modules.filtering.infrastructure.repositories.sqlalchemy_filter_repository import (
     SqlAlchemyFilterRepository,
@@ -17,6 +17,7 @@ from app.modules.filtering.infrastructure.repositories.sqlalchemy_filter_reposit
 from app.modules.jobs.infrastructure.repositories.sqlalchemy_job_repository import (
     SqlAlchemyJobRepository,
 )
+from app.shared.infrastructure.encryption import SecretEncryptionService
 from app.shared.infrastructure.uow import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.worker import get_worker_runtime
 
@@ -144,10 +145,8 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
     )
     async def evaluate_ai_pending_task(user_id: str) -> None:
         runtime = get_worker_runtime()
-        provider = build_gemini_provider(runtime.settings)
-        if provider is None:
-            logger.info("Fitpathy AI evaluation skipped: LLM is disabled or API key missing.")
-            return
+        provider = build_llm_provider(runtime.settings)
+        encryption_service = SecretEncryptionService(runtime.settings.encryption_key)
 
         parsed_uid = UUID(user_id)
         async with runtime.sessionmaker() as session:
@@ -160,6 +159,7 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
                 llm_provider=provider,
                 settings=runtime.settings,
                 app_repo=SqlAlchemyApplicationRepository(session=session),
+                encryption_service=encryption_service,
             )
             summary = await service.evaluate_ai_pending_for_user(parsed_uid)
             logger.info(
@@ -198,9 +198,8 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
     async def sweep_ai_evaluations_task(timestamp: int) -> None:
         _ = timestamp
         runtime = get_worker_runtime()
-        provider = build_gemini_provider(runtime.settings)
-        if provider is None:
-            return
+        provider = build_llm_provider(runtime.settings)
+        encryption_service = SecretEncryptionService(runtime.settings.encryption_key)
 
         async with runtime.sessionmaker() as session:
             filter_repo = SqlAlchemyFilterRepository(session=session)
@@ -217,6 +216,7 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
                 llm_provider=provider,
                 settings=runtime.settings,
                 app_repo=SqlAlchemyApplicationRepository(session=session),
+                encryption_service=encryption_service,
             )
             for profile in profiles:
                 summary = await service.evaluate_ai_pending_for_user(profile.user_id)
@@ -231,7 +231,5 @@ def build_filtering_blueprint() -> procrastinate.Blueprint:
                         summary.rate_limited,
                         summary.daily_limit_reached,
                     )
-                if summary.rate_limited or summary.daily_limit_reached:
-                    break
 
     return blueprint

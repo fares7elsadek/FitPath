@@ -1839,6 +1839,219 @@
         ]
       }
     },
+    "/api/v1/filters/ai-models": {
+      "get": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "List Ai Models",
+        "operationId": "list_ai_models_api_v1_filters_ai_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Create Ai Model",
+        "operationId": "create_ai_model_api_v1_filters_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIModelCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/filters/ai-models/{model_id}": {
+      "get": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Get Ai Model",
+        "operationId": "get_ai_model_api_v1_filters_ai_models__model_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Update Ai Model",
+        "operationId": "update_ai_model_api_v1_filters_ai_models__model_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIModelUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "filters"
+        ],
+        "summary": "Delete Ai Model",
+        "operationId": "delete_ai_model_api_v1_filters_ai_models__model_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/filters/ai-status": {
       "get": {
         "tags": [
@@ -2945,6 +3158,483 @@
   },
   "components": {
     "schemas": {
+      "AIModelCreateRequest": {
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Agent Name",
+            "default": "Fitpathy"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/AIProvider",
+            "default": "gemini"
+          },
+          "model_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Model Id"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "default": 1
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "api_key": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Api Key"
+          },
+          "jobs_batch_size": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Jobs Batch Size",
+            "default": 10
+          },
+          "input_tokens_per_job": {
+            "type": "integer",
+            "maximum": 8000.0,
+            "minimum": 100.0,
+            "title": "Input Tokens Per Job",
+            "default": 700
+          },
+          "output_tokens_per_job": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 50.0,
+            "title": "Output Tokens Per Job",
+            "default": 180
+          },
+          "max_input_tokens": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 1024.0,
+            "title": "Max Input Tokens",
+            "default": 16000
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "maximum": 65536.0,
+            "minimum": 256.0,
+            "title": "Max Output Tokens",
+            "default": 4096
+          },
+          "temperature": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Temperature",
+            "default": 0.1
+          },
+          "approval_min_match_pct": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Approval Min Match Pct",
+            "default": 60
+          },
+          "max_batches_per_run": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Batches Per Run",
+            "default": 5
+          },
+          "min_seconds_between_requests": {
+            "type": "integer",
+            "maximum": 300.0,
+            "minimum": 0.0,
+            "title": "Min Seconds Between Requests",
+            "default": 20
+          },
+          "max_requests_per_day": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Max Requests Per Day",
+            "default": 400
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_id",
+          "api_key"
+        ],
+        "title": "AIModelCreateRequest"
+      },
+      "AIModelListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AIModelResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AIModelListResponse"
+      },
+      "AIModelResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "agent_name": {
+            "type": "string",
+            "title": "Agent Name"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/AIProvider"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "api_key_preview": {
+            "type": "string",
+            "title": "Api Key Preview"
+          },
+          "jobs_batch_size": {
+            "type": "integer",
+            "title": "Jobs Batch Size"
+          },
+          "input_tokens_per_job": {
+            "type": "integer",
+            "title": "Input Tokens Per Job"
+          },
+          "output_tokens_per_job": {
+            "type": "integer",
+            "title": "Output Tokens Per Job"
+          },
+          "max_input_tokens": {
+            "type": "integer",
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "title": "Max Output Tokens"
+          },
+          "temperature": {
+            "type": "number",
+            "title": "Temperature"
+          },
+          "approval_min_match_pct": {
+            "type": "integer",
+            "title": "Approval Min Match Pct"
+          },
+          "max_batches_per_run": {
+            "type": "integer",
+            "title": "Max Batches Per Run"
+          },
+          "min_seconds_between_requests": {
+            "type": "integer",
+            "title": "Min Seconds Between Requests"
+          },
+          "max_requests_per_day": {
+            "type": "integer",
+            "title": "Max Requests Per Day"
+          },
+          "batches_used_today": {
+            "type": "integer",
+            "title": "Batches Used Today"
+          },
+          "remaining_requests_today": {
+            "type": "integer",
+            "title": "Remaining Requests Today"
+          },
+          "has_capacity": {
+            "type": "boolean",
+            "title": "Has Capacity"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "agent_name",
+          "provider",
+          "model_id",
+          "priority",
+          "enabled",
+          "api_key_preview",
+          "jobs_batch_size",
+          "input_tokens_per_job",
+          "output_tokens_per_job",
+          "max_input_tokens",
+          "max_output_tokens",
+          "temperature",
+          "approval_min_match_pct",
+          "max_batches_per_run",
+          "min_seconds_between_requests",
+          "max_requests_per_day",
+          "batches_used_today",
+          "remaining_requests_today",
+          "has_capacity",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AIModelResponse"
+      },
+      "AIModelUpdateRequest": {
+        "properties": {
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "jobs_batch_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jobs Batch Size"
+          },
+          "input_tokens_per_job": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8000.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens Per Job"
+          },
+          "output_tokens_per_job": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2000.0,
+                "minimum": 50.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens Per Job"
+          },
+          "max_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1024.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Input Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65536.0,
+                "minimum": 256.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 2.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "approval_min_match_pct": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Min Match Pct"
+          },
+          "max_batches_per_run": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Batches Per Run"
+          },
+          "min_seconds_between_requests": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seconds Between Requests"
+          },
+          "max_requests_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Requests Per Day"
+          }
+        },
+        "type": "object",
+        "title": "AIModelUpdateRequest"
+      },
+      "AIProvider": {
+        "type": "string",
+        "enum": [
+          "gemini",
+          "openai",
+          "anthropic",
+          "deepseek",
+          "mistral"
+        ],
+        "title": "AIProvider"
+      },
       "AIStatusResponse": {
         "properties": {
           "enabled": {
@@ -2981,6 +3671,55 @@
           "daily_batch_limit": {
             "type": "integer",
             "title": "Daily Batch Limit"
+          },
+          "enabled_models_count": {
+            "type": "integer",
+            "title": "Enabled Models Count",
+            "default": 0
+          },
+          "available_models_count": {
+            "type": "integer",
+            "title": "Available Models Count",
+            "default": 0
+          },
+          "is_running": {
+            "type": "boolean",
+            "title": "Is Running",
+            "default": false
+          },
+          "last_batch_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Batch Status"
+          },
+          "last_batch_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Batch Error"
+          },
+          "last_batch_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Batch At"
           }
         },
         "type": "object",

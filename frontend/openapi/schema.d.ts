@@ -471,6 +471,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/filters/ai-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Models */
+        get: operations["list_ai_models_api_v1_filters_ai_models_get"];
+        put?: never;
+        /** Create Ai Model */
+        post: operations["create_ai_model_api_v1_filters_ai_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/filters/ai-models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Model */
+        get: operations["get_ai_model_api_v1_filters_ai_models__model_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Ai Model */
+        delete: operations["delete_ai_model_api_v1_filters_ai_models__model_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Ai Model */
+        patch: operations["update_ai_model_api_v1_filters_ai_models__model_id__patch"];
+        trace?: never;
+    };
     "/api/v1/filters/ai-status": {
         parameters: {
             query?: never;
@@ -775,6 +812,222 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIModelCreateRequest */
+        AIModelCreateRequest: {
+            /**
+             * Agent Name
+             * @default Fitpathy
+             */
+            agent_name: string;
+            /** @default gemini */
+            provider: components["schemas"]["AIProvider"];
+            /** Model Id */
+            model_id: string;
+            /**
+             * Priority
+             * @default 1
+             */
+            priority: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Api Key */
+            api_key: string;
+            /**
+             * Jobs Batch Size
+             * @default 10
+             */
+            jobs_batch_size: number;
+            /**
+             * Input Tokens Per Job
+             * @default 700
+             */
+            input_tokens_per_job: number;
+            /**
+             * Output Tokens Per Job
+             * @default 180
+             */
+            output_tokens_per_job: number;
+            /**
+             * Max Input Tokens
+             * @default 16000
+             */
+            max_input_tokens: number;
+            /**
+             * Max Output Tokens
+             * @default 4096
+             */
+            max_output_tokens: number;
+            /**
+             * Temperature
+             * @default 0.1
+             */
+            temperature: number;
+            /**
+             * Approval Min Match Pct
+             * @default 60
+             */
+            approval_min_match_pct: number;
+            /**
+             * Max Batches Per Run
+             * @default 5
+             */
+            max_batches_per_run: number;
+            /**
+             * Min Seconds Between Requests
+             * @default 20
+             */
+            min_seconds_between_requests: number;
+            /**
+             * Max Requests Per Day
+             * @default 400
+             */
+            max_requests_per_day: number;
+        };
+        /** AIModelListResponse */
+        AIModelListResponse: {
+            /** Items */
+            items: components["schemas"]["AIModelResponse"][];
+        };
+        /** AIModelResponse */
+        AIModelResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Agent Name */
+            agent_name: string;
+            provider: components["schemas"]["AIProvider"];
+            /** Model Id */
+            model_id: string;
+            /** Priority */
+            priority: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Api Key Preview */
+            api_key_preview: string;
+            /** Jobs Batch Size */
+            jobs_batch_size: number;
+            /** Input Tokens Per Job */
+            input_tokens_per_job: number;
+            /** Output Tokens Per Job */
+            output_tokens_per_job: number;
+            /** Max Input Tokens */
+            max_input_tokens: number;
+            /** Max Output Tokens */
+            max_output_tokens: number;
+            /** Temperature */
+            temperature: number;
+            /** Approval Min Match Pct */
+            approval_min_match_pct: number;
+            /** Max Batches Per Run */
+            max_batches_per_run: number;
+            /** Min Seconds Between Requests */
+            min_seconds_between_requests: number;
+            /** Max Requests Per Day */
+            max_requests_per_day: number;
+            /** Batches Used Today */
+            batches_used_today: number;
+            /** Remaining Requests Today */
+            remaining_requests_today: number;
+            /** Has Capacity */
+            has_capacity: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AIModelUpdateRequest */
+        AIModelUpdateRequest: {
+            /** Agent Name */
+            agent_name?: string | null;
+            provider?: components["schemas"]["AIProvider"] | null;
+            /** Model Id */
+            model_id?: string | null;
+            /** Priority */
+            priority?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Jobs Batch Size */
+            jobs_batch_size?: number | null;
+            /** Input Tokens Per Job */
+            input_tokens_per_job?: number | null;
+            /** Output Tokens Per Job */
+            output_tokens_per_job?: number | null;
+            /** Max Input Tokens */
+            max_input_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            /** Temperature */
+            temperature?: number | null;
+            /** Approval Min Match Pct */
+            approval_min_match_pct?: number | null;
+            /** Max Batches Per Run */
+            max_batches_per_run?: number | null;
+            /** Min Seconds Between Requests */
+            min_seconds_between_requests?: number | null;
+            /** Max Requests Per Day */
+            max_requests_per_day?: number | null;
+        };
+        /**
+         * AIProvider
+         * @enum {string}
+         */
+        AIProvider: "gemini" | "openai" | "anthropic" | "deepseek" | "mistral";
+        /** AIStatusResponse */
+        AIStatusResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Agent Name */
+            agent_name: string;
+            /** Model Id */
+            model_id?: string | null;
+            /** Batch Size */
+            batch_size: number;
+            /** Pending Jobs */
+            pending_jobs: number;
+            /** Batches Used Today */
+            batches_used_today: number;
+            /** Daily Batch Limit */
+            daily_batch_limit: number;
+            /**
+             * Enabled Models Count
+             * @default 0
+             */
+            enabled_models_count: number;
+            /**
+             * Available Models Count
+             * @default 0
+             */
+            available_models_count: number;
+            /**
+             * Is Running
+             * @default false
+             */
+            is_running: boolean;
+            /** Last Batch Status */
+            last_batch_status?: string | null;
+            /** Last Batch Error */
+            last_batch_error?: string | null;
+            /** Last Batch At */
+            last_batch_at?: string | null;
+        };
         /** AddNoteRequest */
         AddNoteRequest: {
             /** Message */
@@ -1379,55 +1632,6 @@ export interface components {
             /** Warning */
             warning?: string | null;
         };
-        /** AIStatusResponse */
-        AIStatusResponse: {
-            /** Enabled */
-            enabled: boolean;
-            /** Agent Name */
-            agent_name: string;
-            /** Model Id */
-            model_id?: string | null;
-            /** Batch Size */
-            batch_size: number;
-            /** Pending Jobs */
-            pending_jobs: number;
-            /** Batches Used Today */
-            batches_used_today: number;
-            /** Daily Batch Limit */
-            daily_batch_limit: number;
-            /** Is Running */
-            is_running?: boolean;
-            /** Last Batch Status */
-            last_batch_status?: string | null;
-            /** Last Batch Error */
-            last_batch_error?: string | null;
-            /** Last Batch At */
-            last_batch_at?: string | null;
-        };
-        /** JobAIEvaluationResponse */
-        JobAIEvaluationResponse: {
-            /** Agent Name */
-            agent_name: string;
-            /** Model Id */
-            model_id: string;
-            /** Prompt Version */
-            prompt_version: number;
-            stage1_decision: components["schemas"]["FilterDecision"];
-            decision: components["schemas"]["FilterDecision"];
-            /** Match Percentage */
-            match_percentage: number;
-            /** Reason */
-            reason: string;
-            /** Strengths */
-            strengths: string[];
-            /** Concerns */
-            concerns: string[];
-            /**
-             * Evaluated At
-             * Format: date-time
-             */
-            evaluated_at: string;
-        };
         /**
          * FilterDecision
          * @enum {string}
@@ -1606,6 +1810,30 @@ export interface components {
          * @enum {string}
          */
         InterviewOutcome: "pending" | "passed" | "failed" | "cancelled";
+        /** JobAIEvaluationResponse */
+        JobAIEvaluationResponse: {
+            /** Agent Name */
+            agent_name: string;
+            /** Model Id */
+            model_id: string;
+            /** Prompt Version */
+            prompt_version: number;
+            stage1_decision: components["schemas"]["FilterDecision"];
+            decision: components["schemas"]["FilterDecision"];
+            /** Match Percentage */
+            match_percentage: number;
+            /** Reason */
+            reason: string;
+            /** Strengths */
+            strengths: string[];
+            /** Concerns */
+            concerns: string[];
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+        };
         /** JobDetailResponse */
         JobDetailResponse: {
             /**
@@ -3433,6 +3661,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReevaluateResponse"];
+                };
+            };
+        };
+    };
+    list_ai_models_api_v1_filters_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelListResponse"];
+                };
+            };
+        };
+    };
+    create_ai_model_api_v1_filters_ai_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ai_model_api_v1_filters_ai_models__model_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_ai_model_api_v1_filters_ai_models__model_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_model_api_v1_filters_ai_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -12,6 +12,7 @@ from app.modules.auth.domain.entities.user_entity import User
 from app.shared.domain.exceptions import NotFoundException
 
 TEST_JWT_SECRET = "0123456789abcdef0123456789abcdef"
+TEST_ENCRYPTION_KEY = "fedcba9876543210fedcba9876543210"
 
 
 class FakeClock:
@@ -230,6 +231,7 @@ def make_test_settings(**overrides: Any) -> Settings:
         "test_database_url": "postgresql+asyncpg://admin:password@localhost:5433/fitpath_test",
         "db_echo": False,
         "jwt_secret": TEST_JWT_SECRET,
+        "encryption_key": TEST_ENCRYPTION_KEY,
         "jwt_algorithm": "HS256",
         "access_token_ttl_minutes": 15,
         "refresh_token_ttl_days": 14,

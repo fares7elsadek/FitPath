@@ -22,7 +22,7 @@ from app.modules.auth.infrastructure.repositories.sqlalchemy_user_repository imp
 from app.modules.filtering.application.use_cases.filter_use_cases import FilterService
 from app.modules.filtering.domain.rules.base import JobView
 from app.modules.filtering.domain.rules.engine import evaluate_job
-from app.modules.filtering.infrastructure.llms.GeminiProvider import build_gemini_provider
+from app.modules.filtering.infrastructure.llms.GeminiProvider import build_llm_provider
 from app.modules.filtering.infrastructure.repositories.sqlalchemy_filter_repository import (
     SqlAlchemyFilterRepository,
 )
@@ -41,6 +41,7 @@ from app.modules.sources.infrastructure.repositories.sqlalchemy_source_repositor
     SqlAlchemyJobSourceRepository,
 )
 from app.shared.domain.clock import SystemClock
+from app.shared.infrastructure.encryption import SecretEncryptionService
 from app.shared.infrastructure.logging import configure_logging
 from app.shared.infrastructure.uow import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.worker import (
@@ -238,10 +239,8 @@ async def _run_explain_job(job_id: UUID) -> int:
 async def _run_fitpathy(max_batches: int | None) -> int:
     settings = get_settings()
     configure_logging(level=settings.log_level, json_logs=settings.log_json)
-    provider = build_gemini_provider(settings)
-    if provider is None:
-        print("run-fitpathy: LLM is disabled or API_KEY / GENERATION_MODEL_ID is not configured.")
-        return 1
+    provider = build_llm_provider(settings)
+    encryption_service = SecretEncryptionService(settings.encryption_key)
 
     engine = create_async_engine(
         settings.asyncpg_database_url(),
@@ -264,6 +263,7 @@ async def _run_fitpathy(max_batches: int | None) -> int:
                 llm_provider=provider,
                 settings=settings,
                 app_repo=SqlAlchemyApplicationRepository(session=session),
+                encryption_service=encryption_service,
             )
             for profile in profiles:
                 summary = await service.evaluate_ai_pending_for_user(
