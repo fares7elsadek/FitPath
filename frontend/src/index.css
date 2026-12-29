@@ -3,62 +3,62 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Light mode — Crisp Developer Slate Companion */
-  --sidebar: #eceff5;
-  --background: #f4f6fa;
-  --foreground: #0e1217;
-  --foreground-secondary: #475269;
+  /* Light mode — Clean Calm Slate Companion */
+  --sidebar: #eef1f6;
+  --background: #f5f7fa;
+  --foreground: #141821;
+  --foreground-secondary: #4a5568;
   --card: #ffffff;
-  --card-foreground: #0e1217;
+  --card-foreground: #141821;
   --popover: #ffffff;
-  --popover-foreground: #0e1217;
-  --surface-subtle: #edf0f6;
-  --surface-elevated: #e2e6f0;
+  --popover-foreground: #141821;
+  --surface-subtle: #eff2f7;
+  --surface-elevated: #e5e9f2;
 
-  /* Primary interactive ink + Signal Coral brand accent (AA contrast verified) */
-  --primary: #0e1217;
+  /* Primary interactive ink + Calm Slate-Indigo accent */
+  --primary: #141821;
   --primary-foreground: #ffffff;
-  --brand: #d63e1e;
+  --brand: #4361ce;
   --brand-foreground: #ffffff;
-  --brand-subtle: rgba(214, 62, 30, 0.09);
-  --brand-border: rgba(214, 62, 30, 0.26);
+  --brand-subtle: rgba(67, 97, 206, 0.09);
+  --brand-border: rgba(67, 97, 206, 0.25);
 
-  /* Fitpathy AI & Excellent Match — Calibrated Emerald */
-  --agent: #0d8a4b;
-  --agent-bg: rgba(13, 138, 75, 0.09);
-  --agent-border: rgba(13, 138, 75, 0.25);
+  /* Fitpathy AI & Positive Signals — Calm Forest Sage */
+  --agent: #1e8255;
+  --agent-bg: rgba(30, 130, 85, 0.09);
+  --agent-border: rgba(30, 130, 85, 0.24);
 
   /* Supporting cool-slate neutrals */
-  --secondary: #edf0f6;
-  --secondary-foreground: #0e1217;
-  --muted: #edf0f6;
-  --muted-foreground: #626f89;
-  --accent: #e4e8f2;
-  --accent-foreground: #0e1217;
+  --secondary: #eff2f7;
+  --secondary-foreground: #141821;
+  --muted: #eff2f7;
+  --muted-foreground: #647087;
+  --accent: #e6eaf3;
+  --accent-foreground: #141821;
 
-  /* Destructive & cool-slate hairlines */
-  --destructive: #dc2626;
+  /* Destructive & crisp hairlines */
+  --destructive: #c43e4e;
   --destructive-foreground: #ffffff;
-  --border: rgba(14, 18, 23, 0.095);
-  --input: rgba(14, 18, 23, 0.17);
-  --ring: #d63e1e;
+  --border: rgba(20, 24, 33, 0.09);
+  --input: rgba(20, 24, 33, 0.16);
+  --ring: #4361ce;
 
   /* Semantic status palette (light) */
-  --status-success: #0d8a4b;
-  --status-success-bg: rgba(13, 138, 75, 0.09);
-  --status-success-border: rgba(13, 138, 75, 0.24);
+  --status-success: #1e8255;
+  --status-success-bg: rgba(30, 130, 85, 0.09);
+  --status-success-border: rgba(30, 130, 85, 0.24);
 
-  --status-info: #0277b5;
-  --status-info-bg: rgba(2, 119, 181, 0.09);
-  --status-info-border: rgba(2, 119, 181, 0.24);
+  --status-info: #2d6ec7;
+  --status-info-bg: rgba(45, 110, 199, 0.09);
+  --status-info-border: rgba(45, 110, 199, 0.24);
 
-  --status-warning: #b45309;
-  --status-warning-bg: rgba(180, 83, 9, 0.1);
-  --status-warning-border: rgba(180, 83, 9, 0.25);
+  --status-warning: #a66e1e;
+  --status-warning-bg: rgba(166, 110, 30, 0.09);
+  --status-warning-border: rgba(166, 110, 30, 0.24);
 
-  --status-danger: #dc2626;
-  --status-danger-bg: rgba(220, 38, 38, 0.09);
-  --status-danger-border: rgba(220, 38, 38, 0.24);
+  --status-danger: #c43e4e;
+  --status-danger-bg: rgba(196, 62, 78, 0.09);
+  --status-danger-border: rgba(196, 62, 78, 0.24);
 
   /* Motion & nested geometry */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -66,62 +66,62 @@
 }
 
 .dark {
-  /* Dark mode (Primary) — daily.dev-inspired Cool Slate Ink Elevation Ladder */
-  --sidebar: #0b0e13;
-  --background: #0e1217;
-  --foreground: #f5f7fa;
-  --foreground-secondary: #a8b3cf;
-  --card: #1c1f26;
-  --card-foreground: #f5f7fa;
-  --popover: #20242d;
-  --popover-foreground: #f5f7fa;
-  --surface-subtle: #151921;
-  --surface-elevated: #262b36;
+  /* Dark mode (Primary) — Eye-Care Low-Glare Charcoal Slate */
+  --sidebar: #101318;
+  --background: #14171f;
+  --foreground: #e4e8f0;
+  --foreground-secondary: #9ca6ba;
+  --card: #1b1f29;
+  --card-foreground: #e4e8f0;
+  --popover: #202531;
+  --popover-foreground: #e4e8f0;
+  --surface-subtle: #161a22;
+  --surface-elevated: #232836;
 
-  /* High-contrast white primary button + Signal Coral brand accent (7.6:1 ink contrast) */
-  --primary: #ffffff;
-  --primary-foreground: #0e1217;
-  --brand: #ff6340;
-  --brand-foreground: #0e1217;
-  --brand-subtle: rgba(255, 99, 64, 0.13);
-  --brand-border: rgba(255, 99, 64, 0.32);
+  /* Soft off-white primary + Calm Slate-Indigo accent (eye-care, zero orange glare) */
+  --primary: #e4e8f0;
+  --primary-foreground: #12151b;
+  --brand: #738fe0;
+  --brand-foreground: #0f1218;
+  --brand-subtle: rgba(115, 143, 224, 0.11);
+  --brand-border: rgba(115, 143, 224, 0.28);
 
-  /* Fitpathy AI & Excellent Match — Electric Emerald */
-  --agent: #39e58c;
-  --agent-bg: rgba(57, 229, 140, 0.11);
-  --agent-border: rgba(57, 229, 140, 0.28);
+  /* Fitpathy AI & Positive Signals — Calm Desaturated Sage Mint */
+  --agent: #52b788;
+  --agent-bg: rgba(82, 183, 136, 0.1);
+  --agent-border: rgba(82, 183, 136, 0.24);
 
-  /* Supporting dark slate neutrals */
-  --secondary: #222630;
-  --secondary-foreground: #f5f7fa;
-  --muted: #171b23;
-  --muted-foreground: #828fa9;
-  --accent: #262b36;
-  --accent-foreground: #f5f7fa;
+  /* Supporting eye-care slate neutrals */
+  --secondary: #222733;
+  --secondary-foreground: #e4e8f0;
+  --muted: #181c25;
+  --muted-foreground: #747e93;
+  --accent: #232836;
+  --accent-foreground: #e4e8f0;
 
-  /* Destructive & crisp cool-slate borders */
-  --destructive: #f43f5e;
-  --destructive-foreground: #ffffff;
-  --border: rgba(168, 179, 207, 0.14);
-  --input: rgba(168, 179, 207, 0.23);
-  --ring: #ff6340;
+  /* Calm muted crimson destructive & gentle borders */
+  --destructive: #b84a58;
+  --destructive-foreground: #f4f6fa;
+  --border: rgba(186, 198, 220, 0.1);
+  --input: rgba(186, 198, 220, 0.18);
+  --ring: #738fe0;
 
-  /* Semantic status palette (dark) */
-  --status-success: #39e58c;
-  --status-success-bg: rgba(57, 229, 140, 0.11);
-  --status-success-border: rgba(57, 229, 140, 0.28);
+  /* Semantic status palette (dark — desaturated for extended eye comfort) */
+  --status-success: #52b788;
+  --status-success-bg: rgba(82, 183, 136, 0.1);
+  --status-success-border: rgba(82, 183, 136, 0.24);
 
-  --status-info: #38bdf8;
-  --status-info-bg: rgba(56, 189, 248, 0.11);
-  --status-info-border: rgba(56, 189, 248, 0.28);
+  --status-info: #68a3e5;
+  --status-info-bg: rgba(104, 163, 229, 0.1);
+  --status-info-border: rgba(104, 163, 229, 0.24);
 
-  --status-warning: #f59e0b;
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-border: rgba(245, 158, 11, 0.28);
+  --status-warning: #cfa052;
+  --status-warning-bg: rgba(207, 160, 82, 0.1);
+  --status-warning-border: rgba(207, 160, 82, 0.24);
 
-  --status-danger: #f43f5e;
-  --status-danger-bg: rgba(244, 63, 94, 0.12);
-  --status-danger-border: rgba(244, 63, 94, 0.28);
+  --status-danger: #d46a78;
+  --status-danger-bg: rgba(212, 106, 120, 0.1);
+  --status-danger-border: rgba(212, 106, 120, 0.24);
 }
 
 @theme inline {
@@ -230,8 +230,8 @@
 
 /* Active navigation / segmented control surface step */
 .dark .fp-nav-active {
-  background-color: #1c1f26;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background-color: #1b1f29;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .light .fp-nav-active,

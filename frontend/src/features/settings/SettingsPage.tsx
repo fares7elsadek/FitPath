@@ -34,27 +34,27 @@ const THEME_OPTIONS: Array<{
   {
     value: "dark",
     label: "Dark",
-    caption: "Deep slate ink",
+    caption: "Eye-care slate",
     icon: Moon,
-    frameBg: "bg-[#0E1217]",
-    sheetBg: "bg-[#1C1F26] border-white/15",
-    accentBg: "bg-[#FF6340]",
+    frameBg: "bg-[#14171F]",
+    sheetBg: "bg-[#1B1F29] border-white/12",
+    accentBg: "bg-[#738FE0]",
   },
   {
     value: "light",
     label: "Light",
-    caption: "Crisp cool slate",
+    caption: "Clean cool slate",
     icon: Sun,
-    frameBg: "bg-[#F4F6FA]",
+    frameBg: "bg-[#F5F7FA]",
     sheetBg: "bg-[#FFFFFF] border-black/10",
-    accentBg: "bg-[#D63E1E]",
+    accentBg: "bg-[#4361CE]",
   },
   {
     value: "system",
     label: "System",
     caption: "Match OS setting",
     icon: Monitor,
-    frameBg: "bg-gradient-to-r from-[#0E1217] from-50% to-[#F4F6FA] to-50%",
+    frameBg: "bg-gradient-to-r from-[#14171F] from-50% to-[#F5F7FA] to-50%",
     sheetBg: "bg-card border-border",
     accentBg: "bg-brand",
   },
@@ -82,20 +82,20 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Settings"
         description="Account identity, workspace appearance, session control, and backend telemetry"
       />
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid items-start gap-5 md:grid-cols-2">
         <Card>
           <CardHeader className="border-b border-border pb-4">
             <CardTitle>Appearance</CardTitle>
             <CardDescription>Choose your preferred FitPath theme</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 pt-5">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {THEME_OPTIONS.map((opt) => {
                 const Icon = opt.icon;
                 const active = theme === opt.value;
@@ -155,7 +155,7 @@ export function SettingsPage() {
               <code className="font-mono text-xs">/api/v1/auth/me</code>)
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 pt-4 text-sm">
+          <CardContent className="space-y-3 pt-5 text-sm">
             <div className="flex flex-col gap-0.5 border-b border-border pb-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <span className="text-muted-foreground">Name</span>
               <span className="font-medium break-words">
@@ -186,7 +186,7 @@ export function SettingsPage() {
               Revoke the current device&apos;s token family or sign out everywhere
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2 pt-5 sm:flex-row sm:flex-wrap">
+          <CardContent className="flex flex-col gap-2.5 pt-5 sm:flex-row sm:flex-wrap">
             <Button
               variant="outline"
               disabled={signingOut}
@@ -219,7 +219,7 @@ export function SettingsPage() {
             </div>
             <FitPathWordmark size="sm" />
           </CardHeader>
-          <CardContent className="space-y-3 pt-4 text-sm">
+          <CardContent className="space-y-3 pt-5 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">API liveness</span>
               {liveness.isLoading ? (

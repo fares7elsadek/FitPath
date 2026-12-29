@@ -277,7 +277,7 @@ export function DashboardPage() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Dashboard"
         description="Real-time job discovery pulse, Fitpathy AI evaluations, and ATS sync health"
@@ -323,7 +323,9 @@ export function DashboardPage() {
           label="Discovered jobs"
           value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : totalOpenJobs}
           hint={
-            jobStatsQuery.isError ? "Failed to load" : `+${newToday} today · ${newWeek} in 7d`
+            jobStatsQuery.isError
+              ? "Failed to load"
+              : `+${newToday.toLocaleString()} today · ${newWeek.toLocaleString()} in 7d`
           }
           to="/jobs?decision=all"
         />
@@ -388,7 +390,7 @@ export function DashboardPage() {
       {/* Latest AI Evaluation Activity Strip */}
       {aiStatus ? (
         <Card className={cn(fitpathy.isRunning && "border-agent-border")}>
-          <CardContent className="p-4 space-y-3">
+          <CardContent className="p-5 space-y-3">
             <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-start gap-3 min-w-0">
                 <FitpathyAvatar
@@ -503,17 +505,17 @@ export function DashboardPage() {
 
       {/* Needs Attention — only shown when source failures exist */}
       {!isSourcesLoading && stats.needsAttention.length > 0 ? (
-        <Card className="border-status-warning-border">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-status-warning">
-              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+        <Card className="overflow-hidden border-border">
+          <CardHeader className="border-b border-border pb-4">
+            <CardTitle className="flex items-center gap-2 text-foreground">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-status-warning" strokeWidth={1.5} />
               Sources needing attention ({stats.needsAttention.length})
             </CardTitle>
             <CardDescription>
               Sources with recent scan errors or auto-paused after repeated failures
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-2.5 pt-4">
             {stats.needsAttention.map((source) => {
               const health = getSourceHealth(source);
               const isScanning = scanningSourceIds.has(source.id);
@@ -521,9 +523,9 @@ export function DashboardPage() {
               return (
                 <div
                   key={source.id}
-                  className="flex flex-col gap-3 rounded-[10px] border border-border bg-surface-subtle p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 overflow-hidden rounded-[10px] border border-border bg-surface-subtle p-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={`/sources/${source.id}`}
@@ -535,7 +537,7 @@ export function DashboardPage() {
                       <SourceHealthBadge source={source} />
                     </div>
                     {source.last_error ? (
-                      <p className="line-clamp-2 text-xs text-muted-foreground break-words">
+                      <p className="line-clamp-2 text-xs leading-5 text-muted-foreground break-words [overflow-wrap:anywhere]">
                         {source.last_error}
                       </p>
                     ) : null}
