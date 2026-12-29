@@ -48,7 +48,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         id: "nav-dashboard",
         group: "Navigate",
         label: "Dashboard",
-        hint: "Overview & scan health",
+        hint: "Feed pulse & scan health",
         keywords: "home overview metrics kpi dashboard",
         icon: Compass,
         run: () => navigate("/"),
@@ -56,9 +56,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       {
         id: "nav-jobs",
         group: "Navigate",
-        label: "Discovered Jobs",
-        hint: "Browse filtered roles",
-        keywords: "jobs roles postings matches fitpathy",
+        label: "Job Discovery Feed",
+        hint: "Browse ranked opportunities",
+        keywords: "jobs roles postings matches fitpathy feed",
         icon: Briefcase,
         run: () => navigate("/jobs"),
       },
@@ -66,7 +66,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         id: "nav-jobs-fitpathy",
         group: "Navigate",
         label: "Approved by Fitpathy",
-        hint: "Top verified matches",
+        hint: "Top AI-verified matches",
         keywords: "fitpathy approved ai matches best jobs",
         icon: Briefcase,
         run: () => navigate("/jobs?decision=approved_by_fitpathy"),
@@ -111,7 +111,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         id: "nav-linkedin-dorks",
         group: "Navigate",
         label: "LinkedIn Dorks",
-        hint: "Boolean job search presets",
+        hint: "Boolean search presets",
         keywords:
           "linkedin dorks boolean search queries remote visa relocation egypt ai early career",
         icon: SearchCode,
@@ -228,7 +228,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to view or run action"
+            placeholder="Search pages, actions, or shortcuts"
             aria-label="Search pages and actions"
             className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
@@ -237,7 +237,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <div className="board-scroll max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-              No matching views or actions
+              No matching pages or actions
             </p>
           ) : (
             <div className="space-y-3">
@@ -265,8 +265,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                             className={cn(
                               "relative flex w-full items-center justify-between gap-3 rounded-[8px] px-3 py-2 text-left text-sm transition-colors duration-100 cursor-pointer",
                               isActive
-                                ? "bg-surface-subtle text-foreground"
-                                : "text-foreground-secondary hover:bg-surface-subtle/60 hover:text-foreground",
+                                ? "bg-surface-elevated text-foreground"
+                                : "text-foreground-secondary hover:bg-surface-subtle hover:text-foreground",
                             )}
                           >
                             {isActive ? (
@@ -300,7 +300,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border bg-surface-subtle/45 px-4 py-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-border bg-surface-subtle px-4 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded-[4px] border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
               ↑↓

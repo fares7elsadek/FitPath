@@ -9,10 +9,10 @@ export function ProtectedRoute() {
 
   if (status === "loading") {
     return (
-      <div className="fp-dot-grid flex min-h-dvh flex-col items-center justify-center gap-4 bg-sidebar px-4">
+      <div className="fp-dot-grid flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-4">
         <FitPathWordmark size="lg" />
         <div className="w-40 space-y-2 text-center">
-          <div className="fp-loading-bar h-0.5 w-full overflow-hidden rounded-full bg-surface-elevated" />
+          <div className="fp-loading-bar h-1 w-full overflow-hidden rounded-full bg-surface-elevated" />
           <p className="font-mono text-xs text-muted-foreground">Restoring workspace…</p>
         </div>
       </div>

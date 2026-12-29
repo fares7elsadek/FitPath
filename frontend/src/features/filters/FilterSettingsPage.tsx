@@ -718,7 +718,7 @@ export function FilterSettingsPage() {
           <AIModelsSection />
 
           {/* Fitpathy Candidate Context */}
-          <Card className="border-agent-border border-l-[3px] border-l-agent">
+          <Card className="border-agent-border">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
                 <FitpathyAvatar

@@ -29,12 +29,12 @@ function readStoredTheme(): Theme {
   } catch {
     // ignore storage errors
   }
-  return "light";
+  return "dark";
 }
 
 function resolveSystemTheme(): "dark" | "light" {
   if (typeof window === "undefined" || !window.matchMedia) {
-    return "light";
+    return "dark";
   }
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }

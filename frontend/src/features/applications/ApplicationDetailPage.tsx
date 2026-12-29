@@ -664,6 +664,7 @@ export function ApplicationDetailPage() {
 
       {/* Workspace Tabs */}
       <SegmentedTabs<WorkspaceTab>
+        variant="pill"
         ariaLabel="Application workspace sections"
         value={currentTab}
         onChange={setActiveTab}

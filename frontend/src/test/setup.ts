@@ -60,6 +60,9 @@ export const server = setupServer(
   http.post("/api/v1/auth/refresh", () =>
     HttpResponse.json({ error: "Missing refresh token." }, { status: 401 }),
   ),
+  http.get("/api/v1/jobs", () =>
+    HttpResponse.json({ items: [], total: 0, page: 1, size: 20, pages: 0 }),
+  ),
   http.get("/api/v1/filters/ai-status", () =>
     HttpResponse.json({
       enabled: false,

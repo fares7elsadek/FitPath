@@ -399,7 +399,7 @@ export function ApplicationsPage() {
     return (
       <article
         key={app.id}
-        className="fp-surface-interactive rounded-[10px] border border-border bg-card p-3 space-y-2.5 shadow-[0_1px_2px_rgba(22,24,23,0.03)] dark:shadow-none"
+        className="fp-surface-interactive rounded-[12px] border border-border bg-card p-3 space-y-2.5"
       >
         <div className="flex items-start gap-2.5">
           <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
@@ -1009,7 +1009,7 @@ export function ApplicationsPage() {
                       columnRefs.current[col.value] = el as HTMLDivElement | null;
                     }}
                     aria-label={`${col.label} stage`}
-                    className="flex h-full min-h-0 w-80 shrink-0 snap-start flex-col overflow-hidden rounded-[14px] border border-border bg-surface-subtle/50"
+                    className="flex h-full min-h-0 w-80 shrink-0 snap-start flex-col overflow-hidden rounded-[14px] border border-border bg-surface-subtle"
                   >
                     {/* Column Header */}
                     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2.5">

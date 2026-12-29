@@ -3,10 +3,11 @@ import {
   AlertCircle,
   ArrowUpRight,
   CheckCircle2,
-  FileText,
   Loader2,
   Lock,
+  MapPin,
   Moon,
+  Send,
   Sun,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -96,129 +97,121 @@ export function LoginPage() {
         </Button>
       </div>
 
-      {/* Left architectural studio panel (7 cols): editorial narrative + real-material dossier moment */}
+      {/* Left panel: daily.dev-inspired dark developer feed preview */}
       <aside className="fp-dot-grid relative hidden lg:col-span-7 lg:flex lg:flex-col lg:justify-between border-r border-border bg-sidebar px-12 py-10 xl:px-16 xl:py-12">
-        <div className="flex items-center justify-between">
-          <FitPathWordmark size="lg" subtitle="Career discovery & application studio" />
-        </div>
+        <FitPathWordmark size="lg" subtitle="Developer career feed & application studio" />
 
-        <div className="my-auto w-full max-w-xl space-y-9 py-8">
-          <div className="space-y-4">
+        <div className="my-auto w-full max-w-xl space-y-8 py-8">
+          <div className="space-y-3.5">
             <p className="font-mono text-xs font-medium text-brand">
-              Direct ATS feeds · Fitpathy role verification · RenderCV studio
+              Direct ATS polling · Fitpathy AI scoring · RenderCV PDF studio
             </p>
-            <h2 className="font-display text-[38px] xl:text-[44px] font-normal leading-[1.08] tracking-[-0.025em] text-foreground">
-              Chart the roles worth pursuing, and ship every application with precision
+            <h2 className="text-[34px] xl:text-[40px] font-semibold leading-[1.1] tracking-[-0.03em] text-foreground">
+              Where developers discover matched roles and ship applications faster
             </h2>
             <p className="max-w-lg text-[15px] leading-6 text-foreground-secondary">
-              FitPath polls company career boards directly, verifies technical and relocation fit
-              against your background, and compiles tailored CV and cover letter PDFs.
+              Pull open engineering postings directly from 30+ ATS boards, filter out noise
+              automatically, and compile tailored CV and cover letter PDFs in one workspace.
             </p>
           </div>
 
-          {/* Coded real-material dossier visual — Moment #1 */}
+          {/* Coded live product card preview — matches daily.dev feed card geometry */}
           <div aria-hidden="true" className="space-y-3">
-            <div className="rounded-[16px] border border-border bg-card p-5 space-y-4 shadow-[0_12px_32px_rgba(22,24,23,0.06)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.32)]">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface-subtle font-mono text-xs font-medium text-foreground">
+            <div className="rounded-[14px] border border-border bg-card p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface-elevated font-mono text-xs font-semibold text-foreground">
                     LN
                   </div>
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-medium text-foreground">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-foreground-secondary">Linear</span>
+                      <span className="text-xs text-muted-foreground">· 2h ago</span>
+                    </div>
+                    <p className="mt-0.5 text-[15px] font-semibold text-foreground">
                       Backend Engineer (Python &amp; Distributed Systems)
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Linear · Remote (EU) · Ashby feed
                     </p>
                   </div>
                 </div>
                 <Badge variant="fitpathy" className="font-mono tabular-nums">
                   <FitpathyAvatar size="xs" state="active" />
-                  94% match
+                  94% Excellent
                 </Badge>
               </div>
 
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-                <div className="h-full w-[94%] rounded-full bg-agent" />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="secondary">Python</Badge>
+                <Badge variant="secondary">FastAPI</Badge>
+                <Badge variant="secondary">PostgreSQL</Badge>
+                <Badge variant="outline">Remote (EU)</Badge>
+                <Badge variant="outline" className="font-mono tabular-nums">
+                  €85k–€105k/yr
+                </Badge>
               </div>
 
-              <div className="grid gap-2 border-t border-border pt-3.5 text-xs sm:grid-cols-3">
-                <div className="rounded-[8px] bg-surface-subtle/60 px-3 py-2 space-y-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-status-success" strokeWidth={1.5} />
-                    Core stack
+              <p className="text-xs leading-5 text-foreground-secondary">
+                Strong alignment on Python microservices, PostgreSQL internals, and EU remote
+                timezone coverage with 2+ years experience floor.
+              </p>
+
+              <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Remote (EU) · Full time · Ashby ATS
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-[8px] bg-primary px-2.5 py-1 font-medium text-primary-foreground">
+                    <Send className="h-3 w-3" strokeWidth={1.5} />
+                    Apply
                   </span>
-                  <p className="font-mono font-medium text-foreground">Python · FastAPI</p>
-                </div>
-                <div className="rounded-[8px] bg-surface-subtle/60 px-3 py-2 space-y-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-status-success" strokeWidth={1.5} />
-                    Remote scope
+                  <span className="inline-flex items-center gap-1 rounded-[8px] border border-border bg-surface-subtle px-2.5 py-1 font-medium text-foreground-secondary">
+                    Dossier
+                    <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
                   </span>
-                  <p className="font-mono font-medium text-foreground">EU verified</p>
-                </div>
-                <div className="rounded-[8px] bg-surface-subtle/60 px-3 py-2 space-y-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-status-success" strokeWidth={1.5} />
-                    Experience
-                  </span>
-                  <p className="font-mono font-medium text-foreground">2+ yrs floor</p>
                 </div>
               </div>
             </div>
 
-            {/* Secondary linked RenderCV artifact strip */}
-            <div className="ml-6 flex items-center justify-between gap-3 rounded-[12px] border border-brand-border bg-card px-4 py-3 shadow-[0_6px_18px_rgba(22,24,23,0.04)] dark:shadow-none">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-brand-subtle text-brand">
-                  <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate font-mono text-xs font-medium text-foreground">
-                    Candidate_Backend_Engineer_Linear_CV.pdf
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    RenderCV YAML compiled · Ready for portal upload
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-brand">
-                Ready
-                <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-agent-border bg-agent-bg px-4 py-2.5 text-xs">
+              <span className="inline-flex items-center gap-2 font-medium text-agent">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                Deterministic rules + Fitpathy AI evaluation active
+              </span>
+              <span className="font-mono text-[11px] text-foreground-secondary">
+                RenderCV YAML → PDF
               </span>
             </div>
           </div>
         </div>
 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>30+ native &amp; extended ATS connectors</span>
-          <span className="font-mono">Self-hosted workspace</span>
+          <span>Greenhouse · Lever · Ashby · Workday · 30+ ATS feeds</span>
+          <span className="font-mono">Self-hosted</span>
         </div>
       </aside>
 
-      {/* Right column (5 cols): calm, unboxed sign-in workspace */}
+      {/* Right column: crisp developer sign-in */}
       <div className="flex flex-1 items-center justify-center px-5 py-12 sm:px-8 lg:col-span-5">
-        <div className="w-full max-w-[360px] space-y-7">
-          <div className="space-y-2.5">
-            <div className="lg:hidden mb-4">
-              <FitPathWordmark size="md" />
+        <div className="w-full max-w-[380px] rounded-[16px] border border-border bg-card p-6 sm:p-8 space-y-6">
+          <div className="space-y-2">
+            <div className="mb-3 flex items-center gap-2.5">
+              <FitPathMark size="md" framed />
+              <span className="text-base font-semibold tracking-[-0.025em] text-foreground lg:hidden">
+                fit<span className="font-medium text-foreground-secondary">path</span>
+              </span>
             </div>
-            <div className="hidden lg:inline-flex">
-              <FitPathMark size="md" variant="glyph" />
-            </div>
-            <h1 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
               Sign in to FitPath
             </h1>
             <p className="text-sm text-muted-foreground">
-              Enter your workspace credentials to continue
+              Access your job discovery feed and application workspace
             </p>
           </div>
 
           {reason === "session_expired" && !formError ? (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-[10px] border border-status-warning-border bg-status-warning-bg p-3.5 text-sm text-status-warning"
+              className="flex items-start gap-2.5 rounded-[10px] border border-status-warning-border bg-status-warning-bg p-3 text-sm text-status-warning"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>Your session expired. Please sign in again.</span>
@@ -228,7 +221,7 @@ export function LoginPage() {
           {formError ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-[10px] border border-status-danger-border bg-status-danger-bg p-3.5 text-sm text-status-danger"
+              className="flex items-start gap-2.5 rounded-[10px] border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger"
             >
               {lockoutSeconds !== null ? (
                 <Lock className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />

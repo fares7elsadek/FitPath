@@ -32,29 +32,29 @@ const THEME_OPTIONS: Array<{
   accentBg: string;
 }> = [
   {
-    value: "light",
-    label: "Light",
-    caption: "Warm stone & paper",
-    icon: Sun,
-    frameBg: "bg-[#EFEDE7]",
-    sheetBg: "bg-[#FFFFFF] border-black/10",
-    accentBg: "bg-[#C84B28]",
-  },
-  {
     value: "dark",
     label: "Dark",
-    caption: "Mineral obsidian",
+    caption: "Deep slate ink",
     icon: Moon,
-    frameBg: "bg-[#0D0F0E]",
-    sheetBg: "bg-[#191D1B] border-white/10",
-    accentBg: "bg-[#E46B48]",
+    frameBg: "bg-[#0E1217]",
+    sheetBg: "bg-[#1C1F26] border-white/15",
+    accentBg: "bg-[#FF6340]",
+  },
+  {
+    value: "light",
+    label: "Light",
+    caption: "Crisp cool slate",
+    icon: Sun,
+    frameBg: "bg-[#F4F6FA]",
+    sheetBg: "bg-[#FFFFFF] border-black/10",
+    accentBg: "bg-[#D63E1E]",
   },
   {
     value: "system",
     label: "System",
     caption: "Match OS setting",
     icon: Monitor,
-    frameBg: "bg-gradient-to-r from-[#EFEDE7] from-50% to-[#0D0F0E] to-50%",
+    frameBg: "bg-gradient-to-r from-[#0E1217] from-50% to-[#F4F6FA] to-50%",
     sheetBg: "bg-card border-border",
     accentBg: "bg-brand",
   },
@@ -82,17 +82,17 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Settings"
-        description="Account profile, session management, workspace appearance, and system telemetry"
+        description="Account identity, workspace appearance, session control, and backend telemetry"
       />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         <Card>
           <CardHeader className="border-b border-border pb-4">
             <CardTitle>Appearance</CardTitle>
-            <CardDescription>Choose your preferred FitPath studio palette</CardDescription>
+            <CardDescription>Choose your preferred FitPath theme</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 pt-5">
             <div className="grid grid-cols-3 gap-2.5">
@@ -108,30 +108,33 @@ export function SettingsPage() {
                     className={cn(
                       "flex flex-col items-start rounded-[12px] border p-2.5 text-left transition-[border-color,background-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                       active
-                        ? "border-brand bg-brand-subtle/40"
-                        : "border-border bg-surface-subtle/35 hover:border-input hover:bg-surface-subtle",
+                        ? "border-brand bg-brand-subtle"
+                        : "border-border bg-surface-subtle hover:border-input hover:bg-surface-elevated",
                     )}
                   >
                     <div
                       aria-hidden="true"
                       className={cn(
-                        "mb-2.5 flex h-12 w-full items-end justify-end overflow-hidden rounded-[7px] border border-border p-1.5",
+                        "mb-2.5 flex h-12 w-full items-end justify-end overflow-hidden rounded-[8px] border border-border p-1.5",
                         opt.frameBg,
                       )}
                     >
                       <div
                         className={cn(
-                          "flex h-9 w-4/5 flex-col justify-between rounded-[5px] border p-1.5",
+                          "flex h-9 w-4/5 flex-col justify-between rounded-[6px] border p-1.5",
                           opt.sheetBg,
                         )}
                       >
                         <span className={cn("h-1 w-5 rounded-full", opt.accentBg)} />
-                        <span className="h-1 w-8 rounded-full bg-muted-foreground/30" />
+                        <span className="h-1 w-8 rounded-full bg-muted-foreground/35" />
                       </div>
                     </div>
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
                       <Icon
-                        className={cn("h-3.5 w-3.5", active ? "text-brand" : "text-muted-foreground")}
+                        className={cn(
+                          "h-3.5 w-3.5",
+                          active ? "text-brand" : "text-muted-foreground",
+                        )}
                         strokeWidth={1.5}
                       />
                       {opt.label}

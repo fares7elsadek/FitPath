@@ -1,7 +1,10 @@
 import {
   AlertCircle,
   AlertTriangle,
+  Briefcase,
   CheckCircle2,
+  Clock,
+  Compass,
   ExternalLink,
   GitBranch,
   HelpCircle,
@@ -12,6 +15,7 @@ import {
   Send,
   ThumbsDown,
   ThumbsUp,
+  Wallet,
   XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -42,14 +46,67 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DecisionBadge, MatchScorePill } from "@/features/jobs/JobsPage";
+import { DecisionBadge, getMatchTier, MatchScorePill } from "@/features/jobs/JobsPage";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
+import {
+  formatAbsoluteTime,
+  formatCompactRelativeTime,
+  formatSalaryRange,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function formatSentenceLabel(raw: string): string {
   const spaced = raw.replace(/_/g, " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function MatchScoreRing({ percentage }: { percentage: number }) {
+  const radius = 32;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.min(100, Math.max(0, percentage));
+  const offset = circumference * (1 - clamped / 100);
+  const strokeClass =
+    clamped >= 80
+      ? "stroke-agent"
+      : clamped >= 65
+        ? "stroke-status-info"
+        : "stroke-status-warning";
+
+  return (
+    <div
+      className="relative flex h-20 w-20 shrink-0 items-center justify-center"
+      role="progressbar"
+      aria-valuenow={clamped}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label="Fitpathy match percentage"
+    >
+      <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90" aria-hidden="true">
+        <circle
+          cx="40"
+          cy="40"
+          r={radius}
+          fill="none"
+          className="stroke-surface-elevated"
+          strokeWidth="6"
+        />
+        <circle
+          cx="40"
+          cy="40"
+          r={radius}
+          fill="none"
+          className={cn(strokeClass, "transition-[stroke-dashoffset] duration-300")}
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="absolute font-mono text-lg font-semibold tabular-nums text-foreground">
+        {clamped}%
+      </span>
+    </div>
+  );
 }
 
 function RuleIcon({ outcome }: { outcome: string }) {
@@ -81,7 +138,7 @@ function RuleOutcomeBadge({ outcome }: { outcome: string }) {
 function ruleContainerTone(outcome: string): string {
   if (outcome === "reject") return "border-status-danger-border bg-status-danger-bg/50";
   if (outcome === "unknown") return "border-status-warning-border bg-status-warning-bg/50";
-  return "border-border bg-surface-subtle/40";
+  return "border-border bg-surface-subtle/60";
 }
 
 export function JobDetailPage() {
@@ -209,9 +266,27 @@ export function JobDetailPage() {
     ? (facts.spoken_languages_required as string[])
     : [];
   const minYears = typeof facts.min_years === "number" ? facts.min_years : null;
+  const salary = formatSalaryRange(
+    job.salary_min,
+    job.salary_max,
+    job.salary_currency,
+    job.salary_interval,
+  );
+  const unknownRules = job.rule_results.filter((r) => r.outcome === "unknown");
+
+  const aiTier = job.ai_evaluation ? getMatchTier(job.ai_evaluation.match_percentage) : null;
+  const recommendationText = job.ai_evaluation
+    ? job.ai_evaluation.match_percentage >= 80
+      ? "High-alignment opportunity. Prepare a tailored RenderCV highlighting the matched core stack and submit directly through the ATS portal."
+      : job.ai_evaluation.match_percentage >= 65
+        ? "Solid fit with minor gaps. Emphasize transferable production projects in your cover letter to address the concerns listed above."
+        : "Lower match against your current profile criteria. Review the concerns and rule checks below before spending time tailoring documents."
+    : unknownRules.length > 0
+      ? `Verify ${unknownRules.map((r) => r.rule.replace(/_/g, " ")).join(", ")} in the job description before applying.`
+      : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         backTo="/jobs"
         backLabel="Jobs"
@@ -239,6 +314,7 @@ export function JobDetailPage() {
               <MatchScorePill
                 percentage={job.ai_evaluation.match_percentage}
                 agentName={job.ai_evaluation.agent_name}
+                showTier
               />
             ) : null}
             {job.status === "closed" ? <Badge variant="muted">Closed</Badge> : null}
@@ -279,116 +355,138 @@ export function JobDetailPage() {
         }
       />
 
-      {/* Metadata strip */}
-      <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-        {job.company_id && job.company_name ? (
-          <Link
-            to={`/companies/${job.company_id}`}
-            className="font-medium text-foreground hover:text-brand hover:underline"
+      {/* Structured Role Conditions Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-[12px] border border-border bg-card px-3.5 py-3 space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Briefcase className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Company &amp; team
+          </p>
+          <p className="truncate text-sm font-medium text-foreground">
+            {job.company_id && job.company_name ? (
+              <Link to={`/companies/${job.company_id}`} className="hover:text-brand hover:underline">
+                {job.company_name}
+              </Link>
+            ) : (
+              job.company_name ?? "Unknown company"
+            )}
+            {job.department ? (
+              <span className="font-normal text-muted-foreground"> · {job.department}</span>
+            ) : null}
+          </p>
+        </div>
+
+        <div className="rounded-[12px] border border-border bg-card px-3.5 py-3 space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Location &amp; mode
+          </p>
+          <p className="truncate text-sm font-medium text-foreground">
+            {job.locations_raw.length > 0
+              ? String(job.locations_raw[0]?.raw ?? "Specified")
+              : job.countries.join(", ") || "Not specified"}
+            {job.work_mode ? (
+              <span className="ml-1.5 capitalize font-normal text-muted-foreground">
+                · {job.work_mode}
+              </span>
+            ) : null}
+          </p>
+        </div>
+
+        <div className="rounded-[12px] border border-border bg-card px-3.5 py-3 space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Experience &amp; type
+          </p>
+          <p className="truncate text-sm font-medium text-foreground">
+            {minYears !== null ? `${minYears}+ years` : "Unspecified"}
+            {job.employment_type ? (
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                · {formatSentenceLabel(job.employment_type)}
+              </span>
+            ) : null}
+          </p>
+        </div>
+
+        <div className="rounded-[12px] border border-border bg-card px-3.5 py-3 space-y-1">
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Wallet className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Compensation &amp; age
+          </p>
+          <p
+            className="truncate font-mono text-sm font-medium tabular-nums text-foreground"
+            title={formatAbsoluteTime(job.first_seen_at)}
           >
-            {job.company_name}
-          </Link>
-        ) : (
-          <span className="font-medium text-foreground">
-            {job.company_name ?? "Unknown company"}
-          </span>
-        )}
-        {job.department ? <span>· {job.department}</span> : null}
-        {job.work_mode ? (
-          <Badge variant="outline" className="capitalize">
-            {job.work_mode}
-          </Badge>
-        ) : null}
-        {job.employment_type ? (
-          <Badge variant="muted">
-            {formatSentenceLabel(job.employment_type)}
-          </Badge>
-        ) : null}
-        <span
-          className="font-mono text-xs tabular-nums"
-          title={formatAbsoluteTime(job.first_seen_at)}
-        >
-          · First seen {formatCompactRelativeTime(job.first_seen_at)}
-        </span>
-        {job.locations_raw.length > 0 ? (
-          <span className="ml-auto inline-flex flex-wrap items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" strokeWidth={1.5} />
-            {job.locations_raw.map((loc, idx) => (
-              <Badge key={idx} variant="secondary">
-                {String(loc.raw ?? "")}
-              </Badge>
-            ))}
-          </span>
-        ) : null}
+            {salary ? <span className="text-agent">{salary}</span> : "Not listed"}
+            <span className="font-sans text-xs font-normal text-muted-foreground">
+              {" "}
+              · {formatCompactRelativeTime(job.first_seen_at)}
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Main dossier grid */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2 min-w-0">
-          {/* Fitpathy Evaluation Dossier — Moment #2 */}
-          {job.ai_evaluation ? (
-            <Card className="overflow-hidden border-agent-border border-l-[3px] border-l-agent">
-              <CardHeader className="border-b border-border bg-surface-subtle/30">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <FitpathyAvatar size="md" state="active" />
-                    <div className="min-w-0">
-                      <CardTitle>{job.ai_evaluation.agent_name} AI Evaluation</CardTitle>
+        <div className="space-y-5 lg:col-span-2 min-w-0">
+          {/* Fitpathy AI Evaluation Dossier with Visual Match Ring */}
+          {job.ai_evaluation && aiTier ? (
+            <Card className="overflow-hidden border-agent-border">
+              <CardHeader className="border-b border-border bg-surface-subtle/60 pb-4">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <MatchScoreRing percentage={job.ai_evaluation.match_percentage} />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <FitpathyAvatar size="xs" state="active" />
+                        <CardTitle>{job.ai_evaluation.agent_name} AI Evaluation</CardTitle>
+                        <Badge variant={aiTier.badgeVariant}>{aiTier.label} match</Badge>
+                      </div>
                       <CardDescription>
-                        Compatibility assessment against your filter profile and background
+                        Structured compatibility breakdown against your profile and background
                       </CardDescription>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {job.ai_evaluation.model_id} · Evaluated{" "}
+                        <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
+                          {formatCompactRelativeTime(job.ai_evaluation.evaluated_at)}
+                        </span>{" "}
+                        · Stage 1: {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
+                      </p>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <Badge
-                      variant={
-                        job.ai_evaluation.decision === "approved_by_fitpathy"
-                          ? "fitpathy"
-                          : "danger"
-                      }
-                    >
-                      {job.ai_evaluation.decision === "approved_by_fitpathy"
-                        ? `Approved by ${job.ai_evaluation.agent_name}`
-                        : `Rejected by ${job.ai_evaluation.agent_name}`}
-                    </Badge>
-                    <span className="font-mono text-3xl font-medium tracking-[-0.03em] tabular-nums text-foreground">
-                      {job.ai_evaluation.match_percentage}%
-                    </span>
-                  </div>
+
+                  <Badge
+                    variant={
+                      job.ai_evaluation.decision === "approved_by_fitpathy"
+                        ? "fitpathy"
+                        : "danger"
+                    }
+                    className="self-start sm:self-center shrink-0"
+                  >
+                    {job.ai_evaluation.decision === "approved_by_fitpathy"
+                      ? `Approved by ${job.ai_evaluation.agent_name}`
+                      : `Rejected by ${job.ai_evaluation.agent_name}`}
+                  </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-4 pt-5">
-                <div
-                  className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
-                  role="progressbar"
-                  aria-valuenow={job.ai_evaluation.match_percentage}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Fitpathy match percentage"
-                >
-                  <div
-                    className={cn(
-                      "h-full w-full transition-transform duration-300 origin-left",
-                      job.ai_evaluation.match_percentage >= 80
-                        ? "bg-status-success"
-                        : job.ai_evaluation.match_percentage >= 60
-                          ? "bg-agent"
-                          : "bg-status-danger",
-                    )}
-                    style={{ transform: `scaleX(${job.ai_evaluation.match_percentage / 100})` }}
-                  />
-                </div>
 
-                <p className="text-sm leading-6 text-foreground break-words">
-                  {job.ai_evaluation.reason}
-                </p>
+              <CardContent className="space-y-4 pt-5">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Assessment summary</p>
+                  <p className="text-sm leading-6 text-foreground break-words">
+                    {job.ai_evaluation.reason}
+                  </p>
+                </div>
 
                 {job.ai_evaluation.strengths.length > 0 ||
                 job.ai_evaluation.concerns.length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {job.ai_evaluation.strengths.length > 0 ? (
                       <div className="rounded-[10px] border border-status-success-border bg-status-success-bg/50 p-3.5 space-y-2">
-                        <p className="text-xs font-medium text-status-success">Strengths</p>
+                        <p className="text-xs font-semibold text-status-success">
+                          Why it matches
+                        </p>
                         <ul className="space-y-1.5 text-xs leading-5 text-foreground">
                           {job.ai_evaluation.strengths.map((item, idx) => (
                             <li key={idx} className="flex items-start gap-2 break-words">
@@ -405,8 +503,8 @@ export function JobDetailPage() {
 
                     {job.ai_evaluation.concerns.length > 0 ? (
                       <div className="rounded-[10px] border border-status-warning-border bg-status-warning-bg/50 p-3.5 space-y-2">
-                        <p className="text-xs font-medium text-status-warning">
-                          Concerns &amp; gaps
+                        <p className="text-xs font-semibold text-status-warning">
+                          Missing skills &amp; concerns
                         </p>
                         <ul className="space-y-1.5 text-xs leading-5 text-foreground">
                           {job.ai_evaluation.concerns.map((item, idx) => (
@@ -424,13 +522,15 @@ export function JobDetailPage() {
                   </div>
                 ) : null}
 
-                <p className="border-t border-border pt-3 font-mono text-xs text-muted-foreground">
-                  {job.ai_evaluation.model_id} · Evaluated{" "}
-                  <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
-                    {formatCompactRelativeTime(job.ai_evaluation.evaluated_at)}
-                  </span>{" "}
-                  · Stage 1: {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
-                </p>
+                {recommendationText ? (
+                  <div className="flex items-start gap-2.5 rounded-[10px] border border-border bg-surface-subtle px-3.5 py-3 text-xs leading-5 text-foreground-secondary">
+                    <Compass className="mt-0.5 h-4 w-4 shrink-0 text-brand" strokeWidth={1.5} />
+                    <div>
+                      <span className="font-medium text-foreground">Recommendation: </span>
+                      <span>{recommendationText}</span>
+                    </div>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
           ) : null}
@@ -447,7 +547,7 @@ export function JobDetailPage() {
                   : ""}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2.5 pt-5">
+            <CardContent className="space-y-2.5 pt-4">
               {job.rule_results.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Pending evaluation — the background worker will classify this job shortly.
@@ -474,7 +574,7 @@ export function JobDetailPage() {
                       {r.message}
                     </p>
                     {r.evidence ? (
-                      <blockquote className="ml-6 border-l-2 border-brand/40 pl-2.5 text-xs leading-5 text-muted-foreground break-words">
+                      <blockquote className="ml-6 border-l-2 border-brand/50 pl-2.5 text-xs leading-5 text-muted-foreground break-words">
                         “{r.evidence}”
                       </blockquote>
                     ) : null}
@@ -494,7 +594,7 @@ export function JobDetailPage() {
             </CardHeader>
             <CardContent className="pt-5">
               {job.description_text ? (
-                <div className="max-w-[72ch] whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
+                <div className="max-w-[74ch] whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
                   {job.description_text}
                 </div>
               ) : (
@@ -504,7 +604,96 @@ export function JobDetailPage() {
           </Card>
         </div>
 
-        <div className="space-y-6 min-w-0 lg:sticky lg:top-20 lg:self-start">
+        {/* Sticky Right-Hand Sidebar */}
+        <div className="space-y-5 min-w-0 lg:sticky lg:top-20 lg:self-start">
+          {/* Required & Preferred Skills Matrix */}
+          <Card>
+            <CardHeader className="border-b border-border pb-4">
+              <CardTitle>Skills &amp; requirements</CardTitle>
+              <CardDescription>Structured signals parsed from the job description</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-4 text-xs">
+              <div>
+                <p className="mb-1 text-xs text-muted-foreground">Experience floor</p>
+                <p className="font-mono text-sm font-medium text-foreground">
+                  {minYears !== null ? `${minYears}+ years required` : "Not specified"}
+                </p>
+              </div>
+              {reqLangs.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Required languages</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {reqLangs.map((s) => (
+                      <Badge key={s} variant="default" className="font-mono">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {reqFrameworks.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Required frameworks</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {reqFrameworks.map((s) => (
+                      <Badge key={s} variant="info" className="font-mono">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {reqOther.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Tools &amp; platforms</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {reqOther.map((s) => (
+                      <Badge key={s} variant="secondary" className="font-mono">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {niceToHave.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Preferred skills</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {niceToHave.map((s) => (
+                      <Badge key={s} variant="outline" className="font-mono">
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {spokenReq.length > 0 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">Spoken languages</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {spokenReq.map((lang) => (
+                      <Badge key={lang} variant="warning">
+                        {formatSentenceLabel(lang)}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {job.locations_raw.length > 1 ? (
+                <div>
+                  <p className="mb-1.5 text-xs text-muted-foreground">All listed locations</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {job.locations_raw.map((loc, idx) => (
+                      <Badge key={idx} variant="muted">
+                        {String(loc.raw ?? "")}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
           {/* Manual Override */}
           <Card>
             <CardHeader className="border-b border-border pb-4">
@@ -518,7 +707,7 @@ export function JobDetailPage() {
                 <div className="rounded-[8px] border border-brand-border bg-brand-subtle p-3 text-xs space-y-1">
                   <p className="font-medium text-foreground">
                     Active override:{" "}
-                    <span className="capitalize">{job.override_decision.replace(/_/g, " ")}</span>
+                    <span>{formatSentenceLabel(job.override_decision)}</span>
                   </p>
                   {job.override_note ? (
                     <p className="text-muted-foreground break-words">Note: {job.override_note}</p>
@@ -574,82 +763,6 @@ export function JobDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Extracted Facts */}
-          <Card>
-            <CardHeader className="border-b border-border pb-4">
-              <CardTitle>Extracted facts</CardTitle>
-              <CardDescription>Structured signals parsed from the posting</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4 text-xs">
-              <div>
-                <p className="mb-1 text-xs text-muted-foreground">Experience</p>
-                <p className="font-mono text-sm font-medium text-foreground">
-                  {minYears !== null ? `${minYears}+ years required` : "Not specified"}
-                </p>
-              </div>
-              {reqLangs.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 text-xs text-muted-foreground">Required languages</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {reqLangs.map((s) => (
-                      <Badge key={s} variant="default">
-                        {s}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {reqFrameworks.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 text-xs text-muted-foreground">Frameworks</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {reqFrameworks.map((s) => (
-                      <Badge key={s} variant="outline">
-                        {s}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {reqOther.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 text-xs text-muted-foreground">Tools &amp; databases</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {reqOther.map((s) => (
-                      <Badge key={s} variant="muted">
-                        {s}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {niceToHave.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 text-xs text-muted-foreground">Nice to have</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {niceToHave.map((s) => (
-                      <Badge key={s} variant="muted">
-                        {s}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {spokenReq.length > 0 ? (
-                <div>
-                  <p className="mb-1.5 text-xs text-muted-foreground">Required spoken languages</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {spokenReq.map((lang) => (
-                      <Badge key={lang} variant="warning" className="capitalize">
-                        {lang}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-
           {/* Linked Postings */}
           <Card>
             <CardHeader className="border-b border-border pb-4">
@@ -664,7 +777,7 @@ export function JobDetailPage() {
                 return (
                   <div
                     key={p.id}
-                    className="rounded-[10px] border border-border bg-surface-subtle/45 p-3 text-xs space-y-2"
+                    className="rounded-[10px] border border-border bg-surface-subtle p-3 text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">

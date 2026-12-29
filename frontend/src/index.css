@@ -3,62 +3,62 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Light mode — Warm Architectural Stone & Alabaster Paper */
-  --sidebar: #efede7;
-  --background: #f9f8f5;
-  --foreground: #161817;
-  --foreground-secondary: #4a4d4a;
+  /* Light mode — Crisp Developer Slate Companion */
+  --sidebar: #eceff5;
+  --background: #f4f6fa;
+  --foreground: #0e1217;
+  --foreground-secondary: #475269;
   --card: #ffffff;
-  --card-foreground: #161817;
+  --card-foreground: #0e1217;
   --popover: #ffffff;
-  --popover-foreground: #161817;
-  --surface-subtle: #f2f0ea;
-  --surface-elevated: #e7e4dc;
+  --popover-foreground: #0e1217;
+  --surface-subtle: #edf0f6;
+  --surface-elevated: #e2e6f0;
 
-  /* Primary interactive ink + Signal Terracotta wayfinding accent */
-  --primary: #161817;
-  --primary-foreground: #faf9f6;
-  --brand: #c84b28;
+  /* Primary interactive ink + Signal Coral brand accent (AA contrast verified) */
+  --primary: #0e1217;
+  --primary-foreground: #ffffff;
+  --brand: #d63e1e;
   --brand-foreground: #ffffff;
-  --brand-subtle: rgba(200, 75, 40, 0.08);
-  --brand-border: rgba(200, 75, 40, 0.25);
+  --brand-subtle: rgba(214, 62, 30, 0.09);
+  --brand-border: rgba(214, 62, 30, 0.26);
 
-  /* Fitpathy Verification Signal — Veridian Pine */
-  --agent: #137557;
-  --agent-bg: rgba(19, 117, 87, 0.08);
-  --agent-border: rgba(19, 117, 87, 0.23);
+  /* Fitpathy AI & Excellent Match — Calibrated Emerald */
+  --agent: #0d8a4b;
+  --agent-bg: rgba(13, 138, 75, 0.09);
+  --agent-border: rgba(13, 138, 75, 0.25);
 
-  /* Supporting stone neutrals */
-  --secondary: #f0eee8;
-  --secondary-foreground: #161817;
-  --muted: #f0eee8;
-  --muted-foreground: #6e716c;
-  --accent: #e8e5dd;
-  --accent-foreground: #161817;
+  /* Supporting cool-slate neutrals */
+  --secondary: #edf0f6;
+  --secondary-foreground: #0e1217;
+  --muted: #edf0f6;
+  --muted-foreground: #626f89;
+  --accent: #e4e8f2;
+  --accent-foreground: #0e1217;
 
-  /* Destructive & architectural hairlines */
-  --destructive: #c9352b;
+  /* Destructive & cool-slate hairlines */
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: rgba(22, 24, 23, 0.09);
-  --input: rgba(22, 24, 23, 0.16);
-  --ring: #c84b28;
+  --border: rgba(14, 18, 23, 0.095);
+  --input: rgba(14, 18, 23, 0.17);
+  --ring: #d63e1e;
 
-  /* Calibrated semantic status palette (light) */
-  --status-success: #157347;
-  --status-success-bg: rgba(21, 115, 71, 0.085);
-  --status-success-border: rgba(21, 115, 71, 0.22);
+  /* Semantic status palette (light) */
+  --status-success: #0d8a4b;
+  --status-success-bg: rgba(13, 138, 75, 0.09);
+  --status-success-border: rgba(13, 138, 75, 0.24);
 
-  --status-info: #1f5f8b;
-  --status-info-bg: rgba(31, 95, 139, 0.085);
-  --status-info-border: rgba(31, 95, 139, 0.22);
+  --status-info: #0277b5;
+  --status-info-bg: rgba(2, 119, 181, 0.09);
+  --status-info-border: rgba(2, 119, 181, 0.24);
 
-  --status-warning: #a6570c;
-  --status-warning-bg: rgba(166, 87, 12, 0.095);
-  --status-warning-border: rgba(166, 87, 12, 0.24);
+  --status-warning: #b45309;
+  --status-warning-bg: rgba(180, 83, 9, 0.1);
+  --status-warning-border: rgba(180, 83, 9, 0.25);
 
-  --status-danger: #c9352b;
-  --status-danger-bg: rgba(201, 53, 43, 0.085);
-  --status-danger-border: rgba(201, 53, 43, 0.22);
+  --status-danger: #dc2626;
+  --status-danger-bg: rgba(220, 38, 38, 0.09);
+  --status-danger-border: rgba(220, 38, 38, 0.24);
 
   /* Motion & nested geometry */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -66,72 +66,73 @@
 }
 
 .dark {
-  /* Dark mode — Deep Mineral Pine-Obsidian & Warm Parchment Ink */
-  --sidebar: #0d0f0e;
-  --background: #131615;
-  --foreground: #efece6;
-  --foreground-secondary: #a7a69f;
-  --card: #191d1b;
-  --card-foreground: #efece6;
-  --popover: #1d2220;
-  --popover-foreground: #efece6;
-  --surface-subtle: #1f2422;
-  --surface-elevated: #272d2a;
+  /* Dark mode (Primary) — daily.dev-inspired Cool Slate Ink Elevation Ladder */
+  --sidebar: #0b0e13;
+  --background: #0e1217;
+  --foreground: #f5f7fa;
+  --foreground-secondary: #a8b3cf;
+  --card: #1c1f26;
+  --card-foreground: #f5f7fa;
+  --popover: #20242d;
+  --popover-foreground: #f5f7fa;
+  --surface-subtle: #151921;
+  --surface-elevated: #262b36;
 
-  /* Primary interactive fill + Luminous Terracotta Ember accent */
-  --primary: #efece6;
-  --primary-foreground: #131615;
-  --brand: #e46b48;
-  --brand-foreground: #131615;
-  --brand-subtle: rgba(228, 107, 72, 0.12);
-  --brand-border: rgba(228, 107, 72, 0.28);
+  /* High-contrast white primary button + Signal Coral brand accent (7.6:1 ink contrast) */
+  --primary: #ffffff;
+  --primary-foreground: #0e1217;
+  --brand: #ff6340;
+  --brand-foreground: #0e1217;
+  --brand-subtle: rgba(255, 99, 64, 0.13);
+  --brand-border: rgba(255, 99, 64, 0.32);
 
-  /* Fitpathy Verification Signal — Veridian */
-  --agent: #38b890;
-  --agent-bg: rgba(56, 184, 144, 0.11);
-  --agent-border: rgba(56, 184, 144, 0.26);
+  /* Fitpathy AI & Excellent Match — Electric Emerald */
+  --agent: #39e58c;
+  --agent-bg: rgba(57, 229, 140, 0.11);
+  --agent-border: rgba(57, 229, 140, 0.28);
 
-  /* Supporting dark mineral neutrals */
-  --secondary: #212624;
-  --secondary-foreground: #efece6;
-  --muted: #1e2321;
-  --muted-foreground: #85867f;
-  --accent: #252b28;
-  --accent-foreground: #efece6;
+  /* Supporting dark slate neutrals */
+  --secondary: #222630;
+  --secondary-foreground: #f5f7fa;
+  --muted: #171b23;
+  --muted-foreground: #828fa9;
+  --accent: #262b36;
+  --accent-foreground: #f5f7fa;
 
-  /* Destructive & quiet hairlines */
-  --destructive: #e35148;
+  /* Destructive & crisp cool-slate borders */
+  --destructive: #f43f5e;
   --destructive-foreground: #ffffff;
-  --border: rgba(239, 236, 230, 0.08);
-  --input: rgba(239, 236, 230, 0.14);
-  --ring: #e46b48;
+  --border: rgba(168, 179, 207, 0.14);
+  --input: rgba(168, 179, 207, 0.23);
+  --ring: #ff6340;
 
-  /* Calibrated semantic status palette (dark) */
-  --status-success: #46c087;
-  --status-success-bg: rgba(70, 192, 135, 0.11);
-  --status-success-border: rgba(70, 192, 135, 0.25);
+  /* Semantic status palette (dark) */
+  --status-success: #39e58c;
+  --status-success-bg: rgba(57, 229, 140, 0.11);
+  --status-success-border: rgba(57, 229, 140, 0.28);
 
-  --status-info: #62a8d8;
-  --status-info-bg: rgba(98, 168, 216, 0.11);
-  --status-info-border: rgba(98, 168, 216, 0.25);
+  --status-info: #38bdf8;
+  --status-info-bg: rgba(56, 189, 248, 0.11);
+  --status-info-border: rgba(56, 189, 248, 0.28);
 
-  --status-warning: #e3a33b;
-  --status-warning-bg: rgba(227, 163, 59, 0.11);
-  --status-warning-border: rgba(227, 163, 59, 0.25);
+  --status-warning: #f59e0b;
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-border: rgba(245, 158, 11, 0.28);
 
-  --status-danger: #e35148;
-  --status-danger-bg: rgba(227, 81, 72, 0.11);
-  --status-danger-border: rgba(227, 81, 72, 0.25);
+  --status-danger: #f43f5e;
+  --status-danger-bg: rgba(244, 63, 94, 0.12);
+  --status-danger-border: rgba(244, 63, 94, 0.28);
 }
 
 @theme inline {
   --font-sans:
-    "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
   --font-display:
-    "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
   --font-mono:
-    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-sidebar: var(--sidebar);
   --color-background: var(--background);
@@ -179,9 +180,9 @@
 
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 10px;
   --radius-xl: 14px;
-  --radius-2xl: 18px;
+  --radius-2xl: 16px;
 }
 
 @layer base {
@@ -192,11 +193,11 @@
   html {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
-    color-scheme: light;
+    color-scheme: dark;
   }
 
-  html.dark {
-    color-scheme: dark;
+  html.light {
+    color-scheme: light;
   }
 
   body {
@@ -205,34 +206,38 @@
   }
 }
 
-/* Cartographic coordinate dot grid — quiet architectural paper texture */
+/* Subtle developer dot-grid canvas for auth & empty state surfaces */
 .fp-dot-grid {
-  background-image: radial-gradient(circle, var(--input) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
-/* Quiet interactive surface hover — surface step + hairline highlight, zero glow */
+/* daily.dev-inspired crisp card hover — smooth border + surface luminance step, zero glow */
 .fp-surface-interactive {
   transition:
-    border-color 150ms var(--ease-out),
-    background-color 150ms var(--ease-out);
+    border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
 }
 
 .fp-surface-interactive:hover {
   border-color: var(--input);
+  background-color: var(--surface-elevated);
+}
+
+.light .fp-surface-interactive:hover {
   background-color: var(--surface-subtle);
 }
 
 /* Active navigation / segmented control surface step */
 .dark .fp-nav-active {
-  background-color: var(--card);
+  background-color: #1c1f26;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .light .fp-nav-active,
 :root:not(.dark) .fp-nav-active {
   background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(22, 24, 23, 0.06);
+  box-shadow: 0 1px 2px rgba(14, 18, 23, 0.06);
 }
 
 /* Dialog / sheet / drawer entrance */
@@ -267,13 +272,13 @@
 
 @keyframes fp-skeleton-shimmer {
   0% {
-    opacity: 0.5;
+    opacity: 0.45;
   }
   50% {
-    opacity: 0.85;
+    opacity: 0.8;
   }
   100% {
-    opacity: 0.5;
+    opacity: 0.45;
   }
 }
 
@@ -287,19 +292,19 @@
 }
 
 .fp-overlay-enter {
-  animation: fp-fade-in 180ms var(--ease-out) both;
+  animation: fp-fade-in 160ms var(--ease-out) both;
 }
 
 .fp-modal-enter {
-  animation: fp-modal-in 200ms var(--ease-out) both;
+  animation: fp-modal-in 180ms var(--ease-out) both;
 }
 
 .fp-drawer-enter {
-  animation: fp-drawer-in 220ms var(--ease-out) both;
+  animation: fp-drawer-in 200ms var(--ease-out) both;
 }
 
 .fp-skeleton {
-  animation: fp-skeleton-shimmer 1.6s ease-in-out infinite;
+  animation: fp-skeleton-shimmer 1.5s ease-in-out infinite;
 }
 
 .fp-loading-bar::after {

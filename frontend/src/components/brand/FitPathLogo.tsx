@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 interface FitPathMarkProps {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
-  variant?: "badge" | "glyph";
+  framed?: boolean;
   className?: string;
 }
 
@@ -15,90 +15,50 @@ const MARK_SIZES: Record<"xs" | "sm" | "md" | "lg" | "xl", string> = {
 };
 
 /**
- * FitPath Wayfinder Aperture Mark:
- * Two symmetric alignment brackets ("Fit") frame a 45° ascending compass
- * trajectory ("Path") in Signal Terracotta. Crisp geometry from 16px to 64px,
- * zero gradients, zero glows, adapts cleanly to light and dark themes.
+ * FitPath Interlocking Pathfinder Mark:
+ * Three crisp geometric polygons form an ascending career trajectory locking
+ * into a vibrant Signal Coral directional chevron. Frameless by default for
+ * sharp developer chrome; optional framed tile for favicons & splash states.
  */
 export function FitPathMark({
   size = "md",
-  variant = "badge",
+  framed = false,
   className,
 }: FitPathMarkProps) {
-  if (variant === "glyph") {
+  if (framed) {
     return (
       <svg
-        viewBox="0 0 24 24"
+        viewBox="0 0 32 32"
         fill="none"
         aria-hidden="true"
         className={cn("shrink-0 select-none", MARK_SIZES[size], className)}
       >
-        <path
-          d="M4.75 10.5V5.5C4.75 5.08579 5.08579 4.75 5.5 4.75H10.5"
-          className="stroke-foreground"
-          strokeWidth="2.35"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <rect
+          x="0.5"
+          y="0.5"
+          width="31"
+          height="31"
+          rx="8"
+          className="fill-card stroke-input"
+          strokeWidth="1"
         />
-        <path
-          d="M19.25 13.5V18.5C19.25 18.9142 18.9142 19.25 18.5 19.25H13.5"
-          className="stroke-foreground"
-          strokeWidth="2.35"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M5.25 18.75L18.5 5.5"
-          className="stroke-brand"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M13.25 4.75H18.5C18.9142 4.75 19.25 5.08579 19.25 5.5V10.75"
-          className="stroke-brand"
-          strokeWidth="2.35"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M5.5 11H9V16.5L5.5 20V11Z" className="fill-muted-foreground/50" />
+        <path d="M5.5 23L16 12.5L19.5 16L9 26.5L5.5 23Z" className="fill-foreground" />
+        <path d="M10.5 5.5H26.5V21.5H21.25V10.75H10.5V5.5Z" className="fill-brand" />
       </svg>
     );
   }
 
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 28 28"
       fill="none"
       aria-hidden="true"
       className={cn("shrink-0 select-none", MARK_SIZES[size], className)}
     >
-      <rect width="32" height="32" rx="8" className="fill-foreground" />
-      <path
-        d="M8.5 14.25V9.25C8.5 8.83579 8.83579 8.5 9.25 8.5H14.25"
-        className="stroke-background"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M23.5 17.75V22.75C23.5 23.1642 23.1642 23.5 22.75 23.5H17.75"
-        className="stroke-background"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M9 23L22.75 9.25"
-        className="stroke-brand"
-        strokeWidth="2.9"
-        strokeLinecap="round"
-      />
-      <path
-        d="M17.25 8.5H22.75C23.1642 8.5 23.5 8.83579 23.5 9.25V14.75"
-        className="stroke-brand"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <path d="M3.5 9H7V14.5L3.5 18V9Z" className="fill-muted-foreground/50" />
+      <path d="M3.5 21L14 10.5L17.5 14L7 24.5L3.5 21Z" className="fill-foreground" />
+      <path d="M8.5 3.5H24.5V19.5H19.25V8.75H8.5V3.5Z" className="fill-brand" />
     </svg>
   );
 }
@@ -106,35 +66,41 @@ export function FitPathMark({
 interface FitPathWordmarkProps {
   size?: "sm" | "md" | "lg";
   subtitle?: string;
+  compact?: boolean;
   className?: string;
 }
 
 export function FitPathWordmark({
   size = "md",
   subtitle,
+  compact = false,
   className,
 }: FitPathWordmarkProps) {
   const markSize = size === "lg" ? "lg" : size === "sm" ? "sm" : "md";
   const titleClass =
     size === "lg"
-      ? "text-[19px] font-semibold tracking-[-0.025em]"
+      ? "text-xl font-semibold tracking-[-0.03em]"
       : size === "sm"
-        ? "text-[15px] font-semibold tracking-[-0.02em]"
-        : "text-[17px] font-semibold tracking-[-0.022em]";
+        ? "text-[15px] font-semibold tracking-[-0.025em]"
+        : "text-[17px] font-semibold tracking-[-0.028em]";
 
   return (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
-      <FitPathMark size={markSize} />
-      <span className="flex flex-col leading-none">
-        <span className={cn("text-foreground", titleClass)}>
-          Fit<span className="font-normal text-foreground-secondary">Path</span>
-        </span>
-        {subtitle ? (
-          <span className="mt-1 font-mono text-[11px] font-normal text-muted-foreground">
-            {subtitle}
+      <FitPathMark size={markSize} framed={size === "lg"} />
+      {!compact ? (
+        <span className="flex flex-col leading-none">
+          <span className={cn("inline-flex items-baseline text-foreground", titleClass)}>
+            <span>fit</span>
+            <span className="text-foreground-secondary font-medium">path</span>
+            <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
           </span>
-        ) : null}
-      </span>
+          {subtitle ? (
+            <span className="mt-1 font-mono text-[11px] font-normal text-muted-foreground">
+              {subtitle}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
     </span>
   );
 }
