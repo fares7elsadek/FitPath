@@ -9,6 +9,7 @@ import {
   Moon,
   MoreHorizontal,
   Radar,
+  Search,
   Settings,
   SlidersHorizontal,
   Sun,
@@ -21,10 +22,11 @@ import { toast } from "sonner";
 import { FitPathMark, FitPathWordmark } from "@/components/brand/FitPathLogo";
 import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { FitpathyStatusBadge } from "@/components/brand/FitpathyRunPanel";
+import { CommandPalette } from "@/components/common/CommandPalette";
 import { useTheme } from "@/components/common/ThemeProvider";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/AuthContext";
-import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
+import { FitpathyRunnerProvider, useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -77,17 +79,18 @@ const MOBILE_TAB_ITEMS: NavItem[] = [
   { to: "/sources", label: "Job Sources", shortLabel: "Sources", icon: Radar, end: false },
 ];
 
-function getRouteContextLabel(pathname: string): string {
-  if (pathname === "/") return "Dashboard";
-  if (pathname.startsWith("/jobs")) return "Discovered Jobs";
-  if (pathname.startsWith("/applications/settings")) return "Prompt & CV Settings";
-  if (pathname.startsWith("/applications")) return "Applications";
-  if (pathname.startsWith("/filters")) return "Job Filters";
-  if (pathname.startsWith("/sources/new")) return "Add Job Source";
-  if (pathname.startsWith("/sources")) return "Job Sources";
-  if (pathname.startsWith("/companies")) return "Companies";
-  if (pathname.startsWith("/settings")) return "Settings";
-  return "FitPath";
+function getRouteContext(pathname: string): { label: string; icon: typeof LayoutDashboard } {
+  if (pathname === "/") return { label: "Dashboard", icon: LayoutDashboard };
+  if (pathname.startsWith("/jobs")) return { label: "Jobs", icon: Briefcase };
+  if (pathname.startsWith("/applications/settings"))
+    return { label: "Applications / Prompt & CV", icon: ClipboardList };
+  if (pathname.startsWith("/applications")) return { label: "Applications", icon: ClipboardList };
+  if (pathname.startsWith("/filters")) return { label: "Job Filters", icon: SlidersHorizontal };
+  if (pathname.startsWith("/sources/new")) return { label: "Job Sources / Add", icon: Radar };
+  if (pathname.startsWith("/sources")) return { label: "Job Sources", icon: Radar };
+  if (pathname.startsWith("/companies")) return { label: "Companies", icon: Building2 };
+  if (pathname.startsWith("/settings")) return { label: "Settings", icon: Settings };
+  return { label: "FitPath", icon: LayoutDashboard };
 }
 
 function getUserInitials(firstname?: string | null, lastname?: string | null): string {
@@ -97,18 +100,38 @@ function getUserInitials(firstname?: string | null, lastname?: string | null): s
 }
 
 export function AppShell() {
+  return (
+    <FitpathyRunnerProvider>
+      <AppShellLayout />
+    </FitpathyRunnerProvider>
+  );
+}
+
+function AppShellLayout() {
   const { user, logout } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const runner = useFitpathyRunner({ emitToasts: true });
+  const runner = useFitpathyRunner();
   const aiStatus = runner.aiStatus;
 
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    function onGlobalKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -142,7 +165,8 @@ export function AppShell() {
     location.pathname.startsWith("/companies") ||
     location.pathname.startsWith("/settings");
 
-  const routeLabel = getRouteContextLabel(location.pathname);
+  const routeContext = getRouteContext(location.pathname);
+  const RouteIcon = routeContext.icon;
 
   const agentName = runner.agentName;
   const agentEnabled = Boolean(aiStatus?.enabled);
@@ -169,6 +193,31 @@ export function AppShell() {
         >
           <X className="h-4 w-4" strokeWidth={1.5} />
         </Button>
+      </div>
+
+      {/* Quick Command Jump trigger (signature keycaps) */}
+      <div className="px-3 pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setPaletteOpen(true);
+          }}
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 text-xs text-muted-foreground transition-colors duration-150 hover:border-input hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Search className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Quick jump</span>
+          </span>
+          <span className="hidden items-center gap-0.5 sm:inline-flex">
+            <kbd className="rounded border border-border bg-surface-subtle px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+              Ctrl
+            </kbd>
+            <kbd className="rounded border border-border bg-surface-subtle px-1 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+              K
+            </kbd>
+          </span>
+        </button>
       </div>
 
       {/* Grouped navigation — 24px above group labels, 8px below, 36px row height, aligned 16px icons */}
@@ -339,7 +388,7 @@ export function AppShell() {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-[min(18rem,85vw)] border-r border-border bg-sidebar shadow-2xl">
+          <aside className="fp-drawer-enter relative z-10 w-[min(18rem,85vw)] border-r border-border bg-sidebar shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
@@ -366,12 +415,14 @@ export function AppShell() {
                 <FitPathMark size="sm" />
                 <span>FitPath</span>
               </NavLink>
-              <span className="hidden truncate text-sm font-medium text-foreground-secondary md:inline">
-                {routeLabel}
+              <span className="hidden items-center gap-2 truncate text-sm font-medium text-foreground-secondary md:inline-flex">
+                <RouteIcon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+                <span className="truncate">{routeContext.label}</span>
               </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {/* Show top-bar Fitpathy pill on mobile (where sidebar is collapsed) or globally when actively running */}
               {aiStatus?.enabled ? (
                 <Link
                   to={
@@ -383,6 +434,7 @@ export function AppShell() {
                   }
                   className={cn(
                     "inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150",
+                    !runner.isRunning && "md:hidden",
                     runner.isRunning
                       ? "border-agent-border bg-agent-bg text-agent"
                       : "border-border bg-card text-foreground-secondary hover:border-input hover:text-foreground",
@@ -432,6 +484,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
       {/* Mobile bottom navigation bar */}
       <nav

@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { getAccessToken } from "@/api/auth-storage";
 import { refreshAccessTokenOnce } from "@/api/client";
 import { toUiError } from "@/lib/errors";
-import { formatDurationMs, formatInterval, isoToLocalDatetimeInput } from "@/lib/format";
+import {
+  formatCompactRelativeTime,
+  formatDurationMs,
+  formatInterval,
+  isoToLocalDatetimeInput,
+} from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
 import { server } from "@/test/setup";
 
@@ -93,6 +98,13 @@ describe("formatters", () => {
     const localFormatted = isoToLocalDatetimeInput("2026-12-21T10:30:00.000Z");
     expect(localFormatted).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     expect(new Date(localFormatted).toISOString()).toBe("2026-12-21T10:30:00.000Z");
+
+    expect(formatCompactRelativeTime(null)).toBe("Never");
+    expect(formatCompactRelativeTime("bad-date")).toBe("Invalid date");
+    const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+    expect(formatCompactRelativeTime(fiveMinAgo)).toBe("5m ago");
+    const twoHoursAhead = new Date(Date.now() + 2 * 3600_000).toISOString();
+    expect(formatCompactRelativeTime(twoHoursAhead)).toBe("in 2h");
   });
 });
 

@@ -65,9 +65,9 @@ import {
 import { toUiError } from "@/lib/errors";
 import {
   formatAbsoluteTime,
+  formatCompactRelativeTime,
   formatDurationMs,
   formatInterval,
-  formatRelativeTime,
 } from "@/lib/format";
 import { useIsMobile } from "@/lib/use-media-query";
 
@@ -405,13 +405,15 @@ export function SourceDetailPage() {
         <StatCard
           compact
           label="Last success"
-          value={formatRelativeTime(source.last_success_at)}
+          value={formatCompactRelativeTime(source.last_success_at)}
           hint={formatAbsoluteTime(source.last_success_at)}
         />
         <StatCard
           compact
           label="Next scheduled scan"
-          value={source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "Not scheduled"}
+          value={
+            source.next_scan_at ? formatCompactRelativeTime(source.next_scan_at) : "Not scheduled"
+          }
           hint={formatAbsoluteTime(source.next_scan_at)}
         />
         <StatCard
@@ -443,7 +445,7 @@ export function SourceDetailPage() {
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm text-status-danger">
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              Last recorded error ({formatRelativeTime(source.last_error_at)})
+              Last recorded error ({formatCompactRelativeTime(source.last_error_at)})
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -557,7 +559,7 @@ export function SourceDetailPage() {
                       className="font-mono text-xs tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(run.started_at)}
                     >
-                      {formatRelativeTime(run.started_at)}
+                      {formatCompactRelativeTime(run.started_at)}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -612,7 +614,7 @@ export function SourceDetailPage() {
                       className="font-mono text-xs tabular-nums whitespace-nowrap"
                       title={formatAbsoluteTime(run.started_at)}
                     >
-                      {formatRelativeTime(run.started_at)}
+                      {formatCompactRelativeTime(run.started_at)}
                     </TableCell>
                     <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                       {formatDurationMs(run.started_at, run.finished_at)}
@@ -715,7 +717,13 @@ export function SourceDetailPage() {
       </Dialog>
 
       {/* Edit Source Dialog */}
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+      <Dialog
+        open={editOpen}
+        onOpenChange={(open) => {
+          if (editSourceMutation.isPending && !open) return;
+          setEditOpen(open);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit job source</DialogTitle>

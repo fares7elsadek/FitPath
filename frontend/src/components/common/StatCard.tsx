@@ -14,15 +14,15 @@ export type StatTone =
   | "danger"
   | "muted";
 
-const TONE_VALUE: Record<StatTone, string> = {
-  default: "text-foreground",
-  primary: "text-foreground",
-  agent: "text-agent",
-  success: "text-status-success",
-  info: "text-foreground",
-  warning: "text-status-warning",
-  danger: "text-status-danger",
-  muted: "text-muted-foreground",
+const TONE_DOT: Record<StatTone, string | null> = {
+  default: null,
+  primary: "bg-brand",
+  agent: "bg-agent",
+  success: "bg-status-success",
+  info: "bg-status-info",
+  warning: "bg-status-warning",
+  danger: "bg-status-danger",
+  muted: null,
 };
 
 interface StatCardProps {
@@ -48,6 +48,7 @@ export function StatCard({
   compact = false,
   className,
 }: StatCardProps) {
+  const dotClass = TONE_DOT[tone];
   const inner = (
     <div
       className={cn(
@@ -58,7 +59,12 @@ export function StatCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-normal text-muted-foreground">{label}</span>
+        <span className="inline-flex items-center gap-2 text-[13px] font-normal text-muted-foreground">
+          {dotClass ? (
+            <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
+          ) : null}
+          <span className="truncate">{label}</span>
+        </span>
         {action ?? null}
       </div>
 
@@ -69,8 +75,8 @@ export function StatCard({
           <div
             className={cn(
               "font-medium leading-none tabular-nums",
-              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[28px]",
-              TONE_VALUE[tone],
+              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[30px]",
+              tone === "muted" ? "text-muted-foreground" : "text-foreground",
             )}
           >
             {value}

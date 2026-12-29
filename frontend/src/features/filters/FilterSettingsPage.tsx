@@ -1,4 +1,4 @@
-import { Eye, Loader2, RefreshCw, Save } from "lucide-react";
+import { Check, Eye, Loader2, RefreshCw, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -60,17 +60,15 @@ function ChipToggle({
       className={cn(
         "inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         selected
-          ? "border-brand-border bg-brand-subtle text-foreground"
+          ? "border-input bg-surface-elevated text-foreground dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
           : "border-border bg-card text-muted-foreground hover:border-input hover:bg-surface-subtle hover:text-foreground",
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "h-1.5 w-1.5 rounded-full transition-colors duration-150",
-          selected ? "bg-brand" : "bg-input",
-        )}
-      />
+      {selected ? (
+        <Check className="h-3 w-3 shrink-0 text-foreground" strokeWidth={2} />
+      ) : (
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-input" />
+      )}
       {label}
     </button>
   );

@@ -42,9 +42,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatInterval, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime, formatInterval } from "@/lib/format";
 import { ATS_PROVIDER_OPTIONS, SCAN_INTERVAL_PRESETS } from "@/lib/providers";
 import { useIsCompactViewport } from "@/lib/use-media-query";
+import { cn } from "@/lib/utils";
 
 const ENABLED_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "All statuses" },
@@ -279,7 +280,13 @@ export function SourcesPage() {
           onRetry={() => void sourcesQuery.refetch()}
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="relative overflow-hidden">
+          {sourcesQuery.isPlaceholderData && sourcesQuery.isFetching ? (
+            <div
+              aria-hidden="true"
+              className="fp-loading-bar absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-surface-subtle"
+            />
+          ) : null}
           {sourcesQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
               <Skeleton className="h-14 w-full" />
@@ -309,7 +316,12 @@ export function SourcesPage() {
           ) : isCompact ? (
             /* Mobile & Tablet Card List (< 1024px) */
             <>
-              <div className="divide-y divide-border">
+              <div
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  sourcesQuery.isPlaceholderData && sourcesQuery.isFetching && "opacity-60",
+                )}
+              >
                 {sources.map((source) => {
                   const isToggling = togglingIds.has(source.id);
                   const isScanning = scanningIds.has(source.id);
@@ -359,7 +371,7 @@ export function SourcesPage() {
                             className="truncate font-mono tabular-nums text-foreground-secondary"
                             title={formatAbsoluteTime(source.last_success_at)}
                           >
-                            {formatRelativeTime(source.last_success_at)}
+                            {formatCompactRelativeTime(source.last_success_at)}
                           </dd>
                         </div>
                         <div>
@@ -368,7 +380,9 @@ export function SourcesPage() {
                             className="truncate font-mono tabular-nums text-foreground-secondary"
                             title={formatAbsoluteTime(source.next_scan_at)}
                           >
-                            {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
+                            {source.next_scan_at
+                              ? formatCompactRelativeTime(source.next_scan_at)
+                              : "—"}
                           </dd>
                         </div>
                       </dl>
@@ -425,7 +439,12 @@ export function SourcesPage() {
           ) : (
             /* Desktop Table (>= 1024px) */
             <>
-              <Table>
+              <Table
+                className={cn(
+                  "transition-opacity duration-150",
+                  sourcesQuery.isPlaceholderData && sourcesQuery.isFetching && "opacity-60",
+                )}
+              >
                 <TableHeader>
                   <TableRow>
                     <TableHead>Source</TableHead>
@@ -475,13 +494,15 @@ export function SourcesPage() {
                           className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(source.last_success_at)}
                         >
-                          {formatRelativeTime(source.last_success_at)}
+                          {formatCompactRelativeTime(source.last_success_at)}
                         </TableCell>
                         <TableCell
                           className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(source.next_scan_at)}
                         >
-                          {source.next_scan_at ? formatRelativeTime(source.next_scan_at) : "—"}
+                          {source.next_scan_at
+                            ? formatCompactRelativeTime(source.next_scan_at)
+                            : "—"}
                         </TableCell>
                         <TableCell className="text-right font-mono font-medium tabular-nums">
                           {source.last_posting_count ?? "—"}
@@ -563,7 +584,13 @@ export function SourcesPage() {
         onConfirm={() => void handleConfirmDelete()}
       />
 
-      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+      <Dialog
+        open={scheduleOpen}
+        onOpenChange={(open) => {
+          if (bulkUpdateSchedule.isPending && !open) return;
+          setScheduleOpen(open);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Periodic Schedule for All Sources</DialogTitle>

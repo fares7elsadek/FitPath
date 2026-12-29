@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ClipboardList,
   EyeOff,
-  FileText,
   Kanban,
   Link2,
   Loader2,
@@ -36,7 +35,6 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { PaginationBar } from "@/components/common/PaginationBar";
-import { StatCard } from "@/components/common/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -68,7 +66,7 @@ import {
   getStatusMeta,
 } from "@/features/applications/status-meta";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { useIsMobile } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -116,14 +114,19 @@ export function ApplicationsPage() {
     message: string;
   } | null>(null);
 
-  const boardQuery = useApplicationsBoardQuery(showClosed, { refetchInterval: 30_000 });
-  const listQuery = useApplicationsListQuery({
-    page,
-    size: 20,
-    status: statusFilter,
-    q: queryParam || undefined,
-    include_archived: showClosed,
+  const boardQuery = useApplicationsBoardQuery(showClosed, {
+    refetchInterval: view === "board" ? 30_000 : false,
   });
+  const listQuery = useApplicationsListQuery(
+    {
+      page,
+      size: 20,
+      status: statusFilter,
+      q: queryParam || undefined,
+      include_archived: showClosed,
+    },
+    { enabled: view === "table" },
+  );
 
   const updateApp = useUpdateApplicationMutation();
   const createManual = useCreateManualApplicationMutation();
@@ -409,7 +412,7 @@ export function ApplicationsPage() {
               {app.job_title}
             </Link>
             <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">
+              <span className="min-w-0 truncate">
                 {app.company_name}
                 {app.location_summary ? ` · ${app.location_summary}` : ""}
               </span>
@@ -418,7 +421,7 @@ export function ApplicationsPage() {
                   className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground"
                   title={formatAbsoluteTime(timestamp)}
                 >
-                  {formatRelativeTime(timestamp)}
+                  {formatCompactRelativeTime(timestamp)}
                 </span>
               ) : null}
             </div>
@@ -429,16 +432,16 @@ export function ApplicationsPage() {
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {showStageBadge ? <ApplicationStatusBadge status={app.status} /> : null}
             {app.has_cv_yaml ? (
-              <Badge variant="success" className="gap-1">
-                <FileText className="h-3 w-3" strokeWidth={1.5} />
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-status-success" />
                 CV
-              </Badge>
+              </span>
             ) : null}
             {app.has_cover_letter_yaml ? (
-              <Badge variant="info" className="gap-1">
-                <FileText className="h-3 w-3" strokeWidth={1.5} />
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-status-info" />
                 CL
-              </Badge>
+              </span>
             ) : null}
             {app.interview_count > 0 ? (
               <Badge variant="secondary">
@@ -451,7 +454,7 @@ export function ApplicationsPage() {
                 title={formatAbsoluteTime(app.next_follow_up_at)}
               >
                 <CalendarClock className="h-3 w-3" strokeWidth={1.5} />
-                {formatRelativeTime(app.next_follow_up_at)}
+                {formatCompactRelativeTime(app.next_follow_up_at)}
               </span>
             ) : null}
           </div>
@@ -512,60 +515,67 @@ export function ApplicationsPage() {
         }
       />
 
-      {/* KPI Strip */}
+      {/* KPI Strip — compact inline metrics so Kanban board has generous viewport height */}
       {isMobile ? (
         <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-0.5 -mx-1 px-1">
           {[
-            { label: "Preparing", val: counts.preparing ?? 0, tone: "text-foreground" },
-            { label: "Applied", val: counts.applied ?? 0, tone: "text-foreground" },
-            { label: "Interviews", val: interviewTotal, tone: "text-brand" },
-            { label: "Offers", val: offersHired, tone: "text-status-success" },
+            { label: "Preparing", val: counts.preparing ?? 0, dot: null as string | null },
+            { label: "Applied", val: counts.applied ?? 0, dot: null as string | null },
+            { label: "Interviews", val: interviewTotal, dot: interviewTotal > 0 ? "bg-brand" : null },
+            { label: "Offers", val: offersHired, dot: offersHired > 0 ? "bg-status-success" : null },
             {
               label: "Follow-ups",
               val: overdueFollowUps,
-              tone: overdueFollowUps > 0 ? "text-status-danger" : "text-muted-foreground",
+              dot: overdueFollowUps > 0 ? "bg-status-danger" : null,
             },
           ].map((kpi) => (
             <div
               key={kpi.label}
               className="flex min-w-[96px] shrink-0 flex-col rounded-lg border border-border bg-card px-3 py-2"
             >
-              <span className="text-xs text-muted-foreground">{kpi.label}</span>
-              <span className={cn("mt-1 text-lg font-medium leading-none tabular-nums", kpi.tone)}>
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                {kpi.dot ? <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", kpi.dot)} /> : null}
+                {kpi.label}
+              </span>
+              <span className="mt-1 text-lg font-medium leading-none tabular-nums text-foreground">
                 {boardQuery.isLoading ? "…" : kpi.val}
               </span>
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-3 lg:grid-cols-5">
-          <StatCard
-            compact
-            label="Preparing"
-            value={boardQuery.isLoading ? null : (counts.preparing ?? 0)}
-          />
-          <StatCard
-            compact
-            label="Applied"
-            value={boardQuery.isLoading ? null : (counts.applied ?? 0)}
-          />
-          <StatCard
-            compact
-            label="In interview"
-            value={boardQuery.isLoading ? null : interviewTotal}
-          />
-          <StatCard
-            compact
-            label="Offers & hired"
-            value={boardQuery.isLoading ? null : offersHired}
-            tone={offersHired > 0 ? "success" : "default"}
-          />
-          <StatCard
-            compact
-            label="Follow-ups due"
-            value={boardQuery.isLoading ? null : overdueFollowUps}
-            tone={overdueFollowUps > 0 ? "danger" : "muted"}
-          />
+        <div className="grid grid-cols-5 divide-x divide-border rounded-xl border border-border bg-card">
+          {[
+            { label: "Preparing", val: counts.preparing ?? 0, dot: null as string | null },
+            { label: "Applied", val: counts.applied ?? 0, dot: null as string | null },
+            {
+              label: "In interview",
+              val: interviewTotal,
+              dot: interviewTotal > 0 ? "bg-brand" : null,
+            },
+            {
+              label: "Offers & hired",
+              val: offersHired,
+              dot: offersHired > 0 ? "bg-status-success" : null,
+            },
+            {
+              label: "Follow-ups due",
+              val: overdueFollowUps,
+              dot: overdueFollowUps > 0 ? "bg-status-danger" : null,
+            },
+          ].map((kpi) => (
+            <div key={kpi.label} className="flex items-baseline justify-between gap-2 px-4 py-3">
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                {kpi.dot ? (
+                  <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", kpi.dot)} />
+                ) : null}
+                {kpi.label}
+              </span>
+              <span className="font-mono text-lg font-medium leading-none tabular-nums text-foreground">
+                {boardQuery.isLoading ? "…" : kpi.val}
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -1097,7 +1107,13 @@ export function ApplicationsPage() {
         />
       ) : (
         /* Table View */
-        <Card className="overflow-hidden">
+        <Card className="relative overflow-hidden">
+          {listQuery.isPlaceholderData && listQuery.isFetching ? (
+            <div
+              aria-hidden="true"
+              className="fp-loading-bar absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-surface-subtle"
+            />
+          ) : null}
           {listQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
               <Skeleton className="h-12 w-full" />
@@ -1200,13 +1216,15 @@ export function ApplicationsPage() {
                           className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(app.applied_at)}
                         >
-                          {app.applied_at ? formatRelativeTime(app.applied_at) : "—"}
+                          {app.applied_at ? formatCompactRelativeTime(app.applied_at) : "—"}
                         </TableCell>
                         <TableCell
                           className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                           title={formatAbsoluteTime(app.next_follow_up_at)}
                         >
-                          {app.next_follow_up_at ? formatRelativeTime(app.next_follow_up_at) : "—"}
+                          {app.next_follow_up_at
+                            ? formatCompactRelativeTime(app.next_follow_up_at)
+                            : "—"}
                         </TableCell>
                         <TableCell className="text-right">
                           <Button asChild variant="outline" size="sm">
@@ -1239,6 +1257,7 @@ export function ApplicationsPage() {
       <Dialog
         open={manualOpen}
         onOpenChange={(open) => {
+          if (createManual.isPending && !open) return;
           setManualOpen(open);
           if (!open) setExtractStatus(null);
         }}
@@ -1362,10 +1381,18 @@ export function ApplicationsPage() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" type="button" onClick={() => setManualOpen(false)}>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={createManual.isPending}
+                onClick={() => setManualOpen(false)}
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={createManual.isPending}>
+              <Button
+                type="submit"
+                disabled={createManual.isPending || extractJobUrl.isPending}
+              >
                 {createManual.isPending ? "Creating…" : "Create & Prepare"}
               </Button>
             </DialogFooter>

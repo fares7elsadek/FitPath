@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowUpRight, ExternalLink, Plus, Radar, Trash2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toUiError } from "@/lib/errors";
-import { formatRelativeTime } from "@/lib/format";
+import { formatCompactRelativeTime } from "@/lib/format";
 import { useIsMobile } from "@/lib/use-media-query";
 
 const editCompanySchema = z.object({
@@ -62,6 +62,7 @@ export function CompanyDetailPage() {
   const companyQuery = useCompanyQuery(companyId);
   const sourcesQuery = useSourcesQuery(
     companyId ? { company_id: companyId, page: 1, size: 50 } : {},
+    { enabled: Boolean(companyId) },
   );
   const updateCompany = useUpdateCompanyMutation(companyId ?? "");
   const deleteCompany = useDeleteCompanyMutation();
@@ -82,8 +83,11 @@ export function CompanyDetailPage() {
     resolver: zodResolver(editCompanySchema),
   });
 
+  const hydratedIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (companyQuery.data) {
+    if (!companyQuery.data) return;
+    if (hydratedIdRef.current !== companyQuery.data.id || !isDirty) {
       reset({
         name: companyQuery.data.name,
         website_domain: companyQuery.data.website_domain ?? "",
@@ -91,8 +95,9 @@ export function CompanyDetailPage() {
         logo_url: companyQuery.data.logo_url ?? "",
         notes: companyQuery.data.notes ?? "",
       });
+      hydratedIdRef.current = companyQuery.data.id;
     }
-  }, [companyQuery.data, reset]);
+  }, [companyQuery.data, isDirty, reset]);
 
   if (companyQuery.isLoading) {
     return (
@@ -361,7 +366,7 @@ export function CompanyDetailPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                    Last success: {formatRelativeTime(s.last_success_at)}
+                    Last success: {formatCompactRelativeTime(s.last_success_at)}
                   </span>
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/sources/${s.id}`} aria-label={`View ${s.display_name}`}>
@@ -411,7 +416,7 @@ export function CompanyDetailPage() {
                     <SourceHealthBadge source={s} />
                   </TableCell>
                   <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
-                    {formatRelativeTime(s.last_success_at)}
+                    {formatCompactRelativeTime(s.last_success_at)}
                   </TableCell>
                   <TableCell className="text-right font-mono font-medium tabular-nums">
                     {s.last_posting_count ?? "—"}

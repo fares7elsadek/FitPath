@@ -64,7 +64,7 @@ import { toUiError } from "@/lib/errors";
 import {
   copyTextToClipboard,
   formatAbsoluteTime,
-  formatRelativeTime,
+  formatCompactRelativeTime,
   isoToLocalDatetimeInput,
 } from "@/lib/format";
 
@@ -179,19 +179,20 @@ export function ApplicationDetailPage() {
     };
   }, []);
 
-  // Hydrate editors & tracking form once per application (never clobber unsaved edits on refetch)
+  // Hydrate editors & tracking form on initial load, and keep clean editors synced on background refetches
   useEffect(() => {
     const app = detailQuery.data;
     if (!app) return;
 
+    const serverCv = app.cv_document?.yaml_content ?? "";
+    const serverCl = app.cover_letter_document?.yaml_content ?? "";
+
     if (initializedAppId !== app.id) {
-      const initialCv = app.cv_document?.yaml_content ?? "";
-      const initialCl = app.cover_letter_document?.yaml_content ?? "";
       setActiveTab(app.status === "preparing" ? "prepare" : "tracking");
-      setCvYaml(initialCv);
-      setClYaml(initialCl);
-      setCvSavedBaseline(initialCv);
-      setClSavedBaseline(initialCl);
+      setCvYaml(serverCv);
+      setClYaml(serverCl);
+      setCvSavedBaseline(serverCv);
+      setClSavedBaseline(serverCl);
       setTrackingForm({
         recruiter_name: app.recruiter_name ?? "",
         recruiter_email: app.recruiter_email ?? "",
@@ -203,8 +204,30 @@ export function ApplicationDetailPage() {
       });
       setTrackingDirty(false);
       setInitializedAppId(app.id);
+      return;
     }
-  }, [detailQuery.data, initializedAppId]);
+
+    // Background refetch sync: only update clean fields so unsaved user typing is never clobbered
+    if (cvYaml === cvSavedBaseline && serverCv !== cvSavedBaseline) {
+      setCvYaml(serverCv);
+      setCvSavedBaseline(serverCv);
+    }
+    if (clYaml === clSavedBaseline && serverCl !== clSavedBaseline) {
+      setClYaml(serverCl);
+      setClSavedBaseline(serverCl);
+    }
+    if (!trackingDirty) {
+      setTrackingForm({
+        recruiter_name: app.recruiter_name ?? "",
+        recruiter_email: app.recruiter_email ?? "",
+        recruiter_url: app.recruiter_url ?? "",
+        salary_expected: app.salary_expected ?? "",
+        salary_offered: app.salary_offered ?? "",
+        next_follow_up_at: isoToLocalDatetimeInput(app.next_follow_up_at),
+        notes: app.notes ?? "",
+      });
+    }
+  }, [detailQuery.data, initializedAppId, cvYaml, cvSavedBaseline, clYaml, clSavedBaseline, trackingDirty]);
 
   if (detailQuery.isLoading) {
     return (
@@ -232,9 +255,11 @@ export function ApplicationDetailPage() {
   }
 
   const app = detailQuery.data;
-  const currentTab: WorkspaceTab = activeTab ?? "prepare";
+  const currentTab: WorkspaceTab = activeTab ?? (app.status === "preparing" ? "prepare" : "tracking");
   const isCvDirty = initializedAppId === app.id && cvYaml !== cvSavedBaseline;
   const isClDirty = initializedAppId === app.id && clYaml !== clSavedBaseline;
+  const cvLineCount = cvYaml.trim() ? cvYaml.split("\n").length : 0;
+  const clLineCount = clYaml.trim() ? clYaml.split("\n").length : 0;
 
   async function handleCopyPrompt() {
     const text = promptQuery.data?.rendered_prompt;
@@ -563,7 +588,7 @@ export function ApplicationDetailPage() {
   const descriptionLine = [
     app.company_name,
     app.location_summary,
-    app.applied_at ? `Applied ${formatRelativeTime(app.applied_at)}` : null,
+    app.applied_at ? `Applied ${formatCompactRelativeTime(app.applied_at)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -715,17 +740,27 @@ export function ApplicationDetailPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isCvDirty ? <Badge variant="warning">Unsaved</Badge> : null}
                     {app.cv_document?.last_generated_at ? (
-                      <Badge variant="success" className="gap-1">
+                      <Badge
+                        variant="success"
+                        className="gap-1 font-mono tabular-nums"
+                        title={formatAbsoluteTime(app.cv_document.last_generated_at)}
+                      >
                         <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
-                        PDF {formatRelativeTime(app.cv_document.last_generated_at)}
+                        PDF {formatCompactRelativeTime(app.cv_document.last_generated_at)}
                       </Badge>
                     ) : null}
                   </div>
                 </div>
-                <CardDescription>
-                  Paste <code className="font-mono text-xs text-foreground">cv:</code> YAML.
-                  Compiles only your CV PDF on demand.
-                </CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardDescription>
+                    Paste <code className="font-mono text-xs text-foreground">cv:</code> YAML —
+                    compiles only your CV PDF
+                  </CardDescription>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {cvLineCount} {cvLineCount === 1 ? "line" : "lines"}
+                    {app.cv_document?.version ? ` · v${app.cv_document.version}` : ""}
+                  </span>
+                </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3">
                 <Textarea
@@ -790,17 +825,28 @@ export function ApplicationDetailPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isClDirty ? <Badge variant="warning">Unsaved</Badge> : null}
                     {app.cover_letter_document?.last_generated_at ? (
-                      <Badge variant="info" className="gap-1">
+                      <Badge
+                        variant="info"
+                        className="gap-1 font-mono tabular-nums"
+                        title={formatAbsoluteTime(app.cover_letter_document.last_generated_at)}
+                      >
                         <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
-                        PDF {formatRelativeTime(app.cover_letter_document.last_generated_at)}
+                        PDF {formatCompactRelativeTime(app.cover_letter_document.last_generated_at)}
                       </Badge>
                     ) : null}
                   </div>
                 </div>
-                <CardDescription>
-                  Plain-text cover letter (header, body, closing). Compiles only your Cover Letter
-                  PDF on demand.
-                </CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardDescription>
+                    Plain-text cover letter — compiles only your Cover Letter PDF
+                  </CardDescription>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {clLineCount} {clLineCount === 1 ? "line" : "lines"}
+                    {app.cover_letter_document?.version
+                      ? ` · v${app.cover_letter_document.version}`
+                      : ""}
+                  </span>
+                </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col space-y-3">
                 <Textarea
@@ -1194,7 +1240,7 @@ export function ApplicationDetailPage() {
                       className="font-mono text-[11px] tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(ev.created_at)}
                     >
-                      {formatRelativeTime(ev.created_at)}
+                      {formatCompactRelativeTime(ev.created_at)}
                     </p>
                   </li>
                 ))}

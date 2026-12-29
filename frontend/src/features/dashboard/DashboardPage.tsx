@@ -53,7 +53,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
 import { cn } from "@/lib/utils";
 
@@ -100,7 +100,7 @@ export function DashboardPage() {
       .sort((a, b) => (b.last_posting_count ?? 0) - (a.last_posting_count ?? 0))
       .slice(0, 10)
       .map((s) => ({
-        name: s.display_name.length > 14 ? `${s.display_name.slice(0, 13)}…` : s.display_name,
+        name: s.display_name.length > 11 ? `${s.display_name.slice(0, 10)}…` : s.display_name,
         fullName: s.display_name,
         postings: s.last_posting_count ?? 0,
       }));
@@ -205,21 +205,21 @@ export function DashboardPage() {
       label: "Relevant",
       count: relevantCount,
       pct: Math.round((relevantCount / totalClassified) * 100),
-      barClass: "bg-status-success",
+      barClass: "bg-foreground/70",
       to: "/jobs?decision=relevant",
     },
     {
       label: "Needs review",
       count: reviewCount,
       pct: Math.round((reviewCount / totalClassified) * 100),
-      barClass: "bg-status-warning",
+      barClass: "bg-muted-foreground/55",
       to: "/jobs?decision=needs_review",
     },
     {
       label: "Rejected",
       count: rejectedCount,
       pct: Math.round((rejectedCount / totalClassified) * 100),
-      barClass: "bg-muted-foreground/50",
+      barClass: "bg-muted-foreground/30",
       to: "/jobs?decision=rejected",
     },
   ];
@@ -229,25 +229,25 @@ export function DashboardPage() {
       label: "Preparing",
       count: preparingCount,
       pct: Math.round((preparingCount / totalAppsInFunnel) * 100),
-      barClass: "bg-status-warning",
+      barClass: "bg-muted-foreground/40",
     },
     {
       label: "Applied",
       count: appliedCount,
       pct: Math.round((appliedCount / totalAppsInFunnel) * 100),
-      barClass: "bg-brand",
+      barClass: "bg-muted-foreground/65",
     },
     {
       label: "Interviews",
       count: interviewCount,
       pct: Math.round((interviewCount / totalAppsInFunnel) * 100),
-      barClass: "bg-agent",
+      barClass: "bg-foreground/75",
     },
     {
       label: "Offers & hired",
       count: offersCount,
       pct: Math.round((offersCount / totalAppsInFunnel) * 100),
-      barClass: "bg-status-success",
+      barClass: "bg-brand",
     },
   ];
 
@@ -295,32 +295,52 @@ export function DashboardPage() {
       >
         <StatCard
           label="Relevant jobs"
-          value={jobStatsQuery.isLoading ? null : fitpathyCount + relevantCount}
+          value={
+            jobStatsQuery.isLoading
+              ? null
+              : jobStatsQuery.isError
+                ? "—"
+                : fitpathyCount + relevantCount
+          }
           hint={
-            fitpathyCount > 0
-              ? `${fitpathyCount} by ${agentName} · ${newToday} new`
-              : `${newToday} new in 24h`
+            jobStatsQuery.isError
+              ? "Failed to load"
+              : fitpathyCount > 0
+                ? `${fitpathyCount} by ${agentName} · ${newToday} new today`
+                : `${newToday} new in 24h`
           }
           tone={fitpathyCount > 0 ? "agent" : "default"}
           to={fitpathyCount > 0 ? "/jobs?decision=approved_by_fitpathy" : "/jobs?decision=relevant"}
         />
         <StatCard
           label="Needs review"
-          value={jobStatsQuery.isLoading ? null : reviewCount}
-          hint="Awaiting review"
+          value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : reviewCount}
+          hint={jobStatsQuery.isError ? "Failed to load" : "Awaiting triage"}
           tone={reviewCount > 0 ? "warning" : "default"}
           to="/jobs?decision=needs_review"
         />
         <StatCard
           label="Active applications"
-          value={appBoardQuery.isLoading ? null : (appBoardQuery.data?.total_active ?? 0)}
-          hint={`${interviewCount} in interview stages`}
+          value={
+            appBoardQuery.isLoading
+              ? null
+              : appBoardQuery.isError
+                ? "—"
+                : (appBoardQuery.data?.total_active ?? 0)
+          }
+          hint={appBoardQuery.isError ? "Failed to load" : `${interviewCount} in interview stages`}
           to="/applications"
         />
         <StatCard
           label="Follow-ups due"
-          value={appBoardQuery.isLoading ? null : overdueFollowUps}
-          hint={overdueFollowUps > 0 ? "Action needed today" : "All caught up"}
+          value={appBoardQuery.isLoading ? null : appBoardQuery.isError ? "—" : overdueFollowUps}
+          hint={
+            appBoardQuery.isError
+              ? "Failed to load"
+              : overdueFollowUps > 0
+                ? "Action needed today"
+                : "All caught up"
+          }
           tone={overdueFollowUps > 0 ? "danger" : "default"}
           to="/applications"
         />
@@ -530,6 +550,10 @@ export function DashboardPage() {
           <CardContent className="flex-1">
             {isSourcesLoading ? (
               <Skeleton className="h-72 w-full" />
+            ) : sourcesQuery.isError ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                Unable to load posting counts right now
+              </p>
             ) : stats.chartData.length === 0 ? (
               <EmptyState
                 icon={<Radar className="h-4 w-4" strokeWidth={1.5} />}
@@ -546,7 +570,7 @@ export function DashboardPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={stats.chartData}
-                    margin={{ top: 8, right: 8, left: -16, bottom: 16 }}
+                    margin={{ top: 8, right: 8, left: -12, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="2 4"
@@ -560,10 +584,9 @@ export function DashboardPage() {
                         fill: "var(--color-muted-foreground)",
                         fontFamily: "var(--font-mono)",
                       }}
-                      interval={0}
-                      angle={-20}
-                      textAnchor="end"
-                      height={54}
+                      interval="preserveStartEnd"
+                      height={32}
+                      tickMargin={8}
                       axisLine={{ stroke: "var(--color-border)" }}
                       tickLine={false}
                     />
@@ -712,7 +735,7 @@ export function DashboardPage() {
             <div
               role="tablist"
               aria-label="Scan activity view"
-              className="inline-flex self-start rounded-lg border border-border bg-surface-subtle/60 p-0.5 sm:self-auto"
+              className="inline-flex shrink-0 self-start rounded-lg border border-border bg-surface-subtle/60 p-0.5 sm:self-auto"
             >
               <button
                 type="button"
@@ -720,7 +743,7 @@ export function DashboardPage() {
                 aria-selected={scanTab === "upcoming"}
                 onClick={() => setScanTab("upcoming")}
                 className={cn(
-                  "h-7 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                   scanTab === "upcoming"
                     ? "fp-nav-active font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -734,7 +757,7 @@ export function DashboardPage() {
                 aria-selected={scanTab === "recent"}
                 onClick={() => setScanTab("recent")}
                 className={cn(
-                  "h-7 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                   scanTab === "recent"
                     ? "fp-nav-active font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -774,7 +797,7 @@ export function DashboardPage() {
                         className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
                         title={formatAbsoluteTime(s.next_scan_at)}
                       >
-                        {formatRelativeTime(s.next_scan_at)}
+                        {formatCompactRelativeTime(s.next_scan_at)}
                       </span>
                     </li>
                   ))}
@@ -806,7 +829,7 @@ export function DashboardPage() {
                       className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
                       title={formatAbsoluteTime(s.last_success_at)}
                     >
-                      {formatRelativeTime(s.last_success_at)}
+                      {formatCompactRelativeTime(s.last_success_at)}
                     </span>
                   </li>
                 ))}

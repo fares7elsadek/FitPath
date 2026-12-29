@@ -61,15 +61,18 @@ export function NewSourcePage() {
   const [searchParams] = useSearchParams();
   const initialCompanyId = searchParams.get("companyId") || "";
 
-  const companiesQuery = useCompaniesQuery({ page: 1, size: 100 });
+  const modeParam = searchParams.get("mode");
+  const [mode, setMode] = useState<WizardMode>(() => resolveInitialMode(modeParam));
+
+  const companiesQuery = useCompaniesQuery(
+    { page: 1, size: 100 },
+    { enabled: mode !== "bulk" },
+  );
   const supportedProvidersQuery = useSupportedProvidersQuery();
   const detectSource = useDetectSourceMutation();
   const createSource = useCreateSourceMutation();
   const bulkCreateSources = useBulkCreateSourcesMutation();
   const triggerScan = useTriggerScanMutation();
-
-  const modeParam = searchParams.get("mode");
-  const [mode, setMode] = useState<WizardMode>(() => resolveInitialMode(modeParam));
 
   useEffect(() => {
     setMode(resolveInitialMode(modeParam));
@@ -345,38 +348,60 @@ export function NewSourcePage() {
         description="Auto-detect a careers URL, bulk-import multiple pages, or configure an ATS manually"
       />
 
-      {/* Mode Switcher */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Button
-          variant={mode === "detect" ? "default" : "outline"}
+      {/* Mode Switcher — segmented control bar */}
+      <div
+        role="group"
+        aria-label="Source creation mode"
+        className="grid grid-cols-1 gap-1 rounded-xl border border-border bg-card p-1 sm:grid-cols-3"
+      >
+        <button
+          type="button"
+          aria-pressed={mode === "detect"}
           onClick={() => {
             setMode("detect");
             setSubmitError(null);
           }}
+          className={
+            mode === "detect"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+          }
         >
           <Radar className="h-4 w-4" strokeWidth={1.5} />
           Auto-detect URL
-        </Button>
-        <Button
-          variant={mode === "bulk" ? "default" : "outline"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "bulk"}
           onClick={() => {
             setMode("bulk");
             setBulkError(null);
           }}
+          className={
+            mode === "bulk"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+          }
         >
           <ListPlus className="h-4 w-4" strokeWidth={1.5} />
           Bulk import URLs
-        </Button>
-        <Button
-          variant={mode === "manual" ? "default" : "outline"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "manual"}
           onClick={() => {
             setMode("manual");
             setSubmitError(null);
           }}
+          className={
+            mode === "manual"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+          }
         >
           <Wrench className="h-4 w-4" strokeWidth={1.5} />
           Manual ATS config
-        </Button>
+        </button>
       </div>
 
       {mode === "bulk" ? (
@@ -1131,8 +1156,11 @@ export function NewSourcePage() {
                   <Button asChild variant="outline">
                     <Link to="/sources">Cancel</Link>
                   </Button>
-                  <Button type="submit" disabled={createSource.isPending}>
-                    {createSource.isPending ? (
+                  <Button
+                    type="submit"
+                    disabled={createSource.isPending || triggerScan.isPending}
+                  >
+                    {createSource.isPending || triggerScan.isPending ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Adding source…

@@ -222,7 +222,7 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-/* Dialog / sheet entrance */
+/* Dialog / sheet / drawer entrance */
 @keyframes fp-fade-in {
   from {
     opacity: 0;
@@ -243,12 +243,59 @@
   }
 }
 
+@keyframes fp-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fp-skeleton-shimmer {
+  0% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes fp-loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 .fp-overlay-enter {
   animation: fp-fade-in 180ms var(--ease-out) both;
 }
 
 .fp-modal-enter {
   animation: fp-modal-in 200ms var(--ease-out) both;
+}
+
+.fp-drawer-enter {
+  animation: fp-drawer-in 220ms var(--ease-out) both;
+}
+
+.fp-skeleton {
+  animation: fp-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+.fp-loading-bar::after {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  background-color: var(--brand);
+  animation: fp-loading-bar 1.1s var(--ease-out) infinite;
 }
 
 /* Scrollbar utilities */

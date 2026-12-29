@@ -42,8 +42,9 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { useIsMobile } from "@/lib/use-media-query";
+import { cn } from "@/lib/utils";
 
 const createCompanySchema = z.object({
   name: z.string().trim().min(1, "Company name is required.").max(200),
@@ -204,7 +205,13 @@ export function CompaniesPage() {
           onRetry={() => void companiesQuery.refetch()}
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="relative overflow-hidden">
+          {companiesQuery.isPlaceholderData && companiesQuery.isFetching ? (
+            <div
+              aria-hidden="true"
+              className="fp-loading-bar absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-surface-subtle"
+            />
+          ) : null}
           {companiesQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
               <Skeleton className="h-12 w-full" />
@@ -233,7 +240,12 @@ export function CompaniesPage() {
             </div>
           ) : isMobile ? (
             <>
-              <div className="divide-y divide-border">
+              <div
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  companiesQuery.isPlaceholderData && companiesQuery.isFetching && "opacity-60",
+                )}
+              >
                 {companies.map((company) => (
                   <article key={company.id} className="space-y-3 p-4">
                     <div className="flex items-start gap-3">
@@ -273,7 +285,7 @@ export function CompaniesPage() {
                         className="font-mono tabular-nums"
                         title={formatAbsoluteTime(company.created_at)}
                       >
-                        Added {formatRelativeTime(company.created_at)}
+                        Added {formatCompactRelativeTime(company.created_at)}
                       </span>
                     </div>
 
@@ -325,7 +337,12 @@ export function CompaniesPage() {
             </>
           ) : (
             <>
-              <Table>
+              <Table
+                className={cn(
+                  "transition-opacity duration-150",
+                  companiesQuery.isPlaceholderData && companiesQuery.isFetching && "opacity-60",
+                )}
+              >
                 <TableHeader>
                   <TableRow>
                     <TableHead>Name</TableHead>
@@ -397,7 +414,7 @@ export function CompaniesPage() {
                         className="font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap"
                         title={formatAbsoluteTime(company.created_at)}
                       >
-                        {formatRelativeTime(company.created_at)}
+                        {formatCompactRelativeTime(company.created_at)}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="inline-flex items-center gap-1">
@@ -443,6 +460,7 @@ export function CompaniesPage() {
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
+          if (isSubmitting && !open) return;
           setCreateOpen(open);
           if (!open) reset();
         }}

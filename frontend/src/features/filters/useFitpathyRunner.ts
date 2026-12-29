@@ -1,5 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import { useAIStatusQuery, useTriggerAIEvaluateMutation } from "@/api/queries/filters";
@@ -85,8 +93,9 @@ export interface FitpathyRunnerState {
  * - Invalidates jobs & stats live as each batch commits and `pending_jobs` decreases
  * - Surfaces real pause/error reasons (rate limit, daily quota, worker error) instead of hanging
  */
-export function useFitpathyRunner(options?: {
-  /** Only one mounted consumer (AppShell) needs to emit completion toasts. */
+const FitpathyRunnerContext = createContext<FitpathyRunnerState | null>(null);
+
+function useFitpathyRunnerController(options?: {
   emitToasts?: boolean;
 }): FitpathyRunnerState {
   const emitToasts = options?.emitToasts ?? false;
@@ -330,4 +339,27 @@ export function useFitpathyRunner(options?: {
     statusMessage,
     runFitpathy,
   };
+}
+
+/**
+ * Mounts a single Fitpathy runner controller for the whole authenticated shell,
+ * eliminating duplicate poll effects, timers, and double query invalidations.
+ */
+export function FitpathyRunnerProvider({ children }: { children: ReactNode }) {
+  const runner = useFitpathyRunnerController({ emitToasts: true });
+  return createElement(FitpathyRunnerContext.Provider, { value: runner }, children);
+}
+
+/**
+ * Reads the shared Fitpathy runner from `FitpathyRunnerProvider` when inside `AppShell`,
+ * or falls back to a standalone controller when a page is rendered in isolation.
+ */
+export function useFitpathyRunner(options?: { emitToasts?: boolean }): FitpathyRunnerState {
+  const shared = useContext(FitpathyRunnerContext);
+  // Hook call order stays deterministic per mount site (either always inside AppShell or always standalone)
+  if (shared) {
+    return shared;
+  }
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  return useFitpathyRunnerController(options);
 }
