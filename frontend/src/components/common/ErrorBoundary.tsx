@@ -1,0 +1,67 @@
+import { AlertCircle, RefreshCw } from "lucide-react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+
+import { FitPathMark } from "@/components/brand/FitPathLogo";
+import { Button } from "@/components/ui/button";
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string | null;
+}
+
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = {
+    hasError: false,
+    errorMessage: null,
+  };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || "An unexpected rendering error occurred.",
+    };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("FitPath render error:", error, info.componentStack);
+  }
+
+  handleReload = () => {
+    window.location.reload();
+  };
+
+  render() {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-12 text-foreground">
+        <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center space-y-4">
+          <div className="flex justify-center">
+            <FitPathMark size="lg" />
+          </div>
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-status-danger-border bg-status-danger-bg text-status-danger">
+            <AlertCircle className="h-4 w-4" strokeWidth={1.5} />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-base font-medium text-foreground">Something went wrong</h1>
+            <p className="text-xs leading-5 text-muted-foreground break-words">
+              {this.state.errorMessage ?? "FitPath encountered an unexpected error."}
+            </p>
+          </div>
+          <div className="flex justify-center pt-1">
+            <Button size="sm" onClick={this.handleReload}>
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Reload FitPath
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}

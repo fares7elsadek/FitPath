@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 
 import { AppShell } from "@/components/common/AppShell";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { ThemeProvider, useTheme } from "@/components/common/ThemeProvider";
 import { ApplicationDetailPage } from "@/features/applications/ApplicationDetailPage";
 import { ApplicationSettingsPage } from "@/features/applications/ApplicationSettingsPage";
@@ -74,9 +75,11 @@ export function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <ErrorBoundary>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </ErrorBoundary>
           <ThemedToaster />
         </AuthProvider>
       </QueryClientProvider>
