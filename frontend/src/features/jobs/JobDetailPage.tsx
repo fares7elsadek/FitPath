@@ -47,6 +47,11 @@ import { toUiError } from "@/lib/errors";
 import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+function formatSentenceLabel(raw: string): string {
+  const spaced = raw.replace(/_/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 function RuleIcon({ outcome }: { outcome: string }) {
   if (outcome === "pass") {
     return <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success" strokeWidth={1.5} />;
@@ -242,13 +247,14 @@ export function JobDetailPage() {
         actions={
           <>
             {job.application_id ? (
-              <Button asChild size="sm">
+              <Button asChild variant="brand" size="sm">
                 <Link to={`/applications/${job.application_id}`}>
                   Open Application ({(job.application_status ?? "tracked").replace(/_/g, " ")})
                 </Link>
               </Button>
             ) : (
               <Button
+                variant="brand"
                 size="sm"
                 disabled={startApplication.isPending}
                 onClick={() => void handleStartApply()}
@@ -274,7 +280,7 @@ export function JobDetailPage() {
       />
 
       {/* Metadata strip */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
         {job.company_id && job.company_name ? (
           <Link
             to={`/companies/${job.company_id}`}
@@ -294,8 +300,8 @@ export function JobDetailPage() {
           </Badge>
         ) : null}
         {job.employment_type ? (
-          <Badge variant="muted" className="capitalize">
-            {job.employment_type.replace("_", " ")}
+          <Badge variant="muted">
+            {formatSentenceLabel(job.employment_type)}
           </Badge>
         ) : null}
         <span
@@ -304,26 +310,25 @@ export function JobDetailPage() {
         >
           · First seen {formatCompactRelativeTime(job.first_seen_at)}
         </span>
+        {job.locations_raw.length > 0 ? (
+          <span className="ml-auto inline-flex flex-wrap items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" strokeWidth={1.5} />
+            {job.locations_raw.map((loc, idx) => (
+              <Badge key={idx} variant="secondary">
+                {String(loc.raw ?? "")}
+              </Badge>
+            ))}
+          </span>
+        ) : null}
       </div>
 
-      {job.locations_raw.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <MapPin className="h-4 w-4 text-muted-foreground shrink-0" strokeWidth={1.5} />
-          {job.locations_raw.map((loc, idx) => (
-            <Badge key={idx} variant="outline">
-              {String(loc.raw ?? "")}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-
-      {/* Main grid */}
+      {/* Main dossier grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2 min-w-0">
-          {/* Fitpathy Evaluation Card — Moment #2 */}
+          {/* Fitpathy Evaluation Dossier — Moment #2 */}
           {job.ai_evaluation ? (
-            <Card className="border-agent-border overflow-hidden">
-              <CardHeader className="border-b border-border">
+            <Card className="overflow-hidden border-agent-border border-l-[3px] border-l-agent">
+              <CardHeader className="border-b border-border bg-surface-subtle/30">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
                     <FitpathyAvatar size="md" state="active" />
@@ -334,7 +339,7 @@ export function JobDetailPage() {
                       </CardDescription>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex shrink-0 items-center gap-3">
                     <Badge
                       variant={
                         job.ai_evaluation.decision === "approved_by_fitpathy"
@@ -346,7 +351,7 @@ export function JobDetailPage() {
                         ? `Approved by ${job.ai_evaluation.agent_name}`
                         : `Rejected by ${job.ai_evaluation.agent_name}`}
                     </Badge>
-                    <span className="font-mono text-2xl font-medium tabular-nums text-foreground">
+                    <span className="font-mono text-3xl font-medium tracking-[-0.03em] tabular-nums text-foreground">
                       {job.ai_evaluation.match_percentage}%
                     </span>
                   </div>
@@ -363,14 +368,14 @@ export function JobDetailPage() {
                 >
                   <div
                     className={cn(
-                      "h-full rounded-full transition-[width] duration-300",
+                      "h-full w-full transition-transform duration-300 origin-left",
                       job.ai_evaluation.match_percentage >= 80
                         ? "bg-status-success"
                         : job.ai_evaluation.match_percentage >= 60
                           ? "bg-agent"
                           : "bg-status-danger",
                     )}
-                    style={{ width: `${job.ai_evaluation.match_percentage}%` }}
+                    style={{ transform: `scaleX(${job.ai_evaluation.match_percentage / 100})` }}
                   />
                 </div>
 
@@ -382,7 +387,7 @@ export function JobDetailPage() {
                 job.ai_evaluation.concerns.length > 0 ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {job.ai_evaluation.strengths.length > 0 ? (
-                      <div className="rounded-lg border border-status-success-border bg-status-success-bg/50 p-3.5 space-y-2">
+                      <div className="rounded-[10px] border border-status-success-border bg-status-success-bg/50 p-3.5 space-y-2">
                         <p className="text-xs font-medium text-status-success">Strengths</p>
                         <ul className="space-y-1.5 text-xs leading-5 text-foreground">
                           {job.ai_evaluation.strengths.map((item, idx) => (
@@ -399,7 +404,7 @@ export function JobDetailPage() {
                     ) : null}
 
                     {job.ai_evaluation.concerns.length > 0 ? (
-                      <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/50 p-3.5 space-y-2">
+                      <div className="rounded-[10px] border border-status-warning-border bg-status-warning-bg/50 p-3.5 space-y-2">
                         <p className="text-xs font-medium text-status-warning">
                           Concerns &amp; gaps
                         </p>
@@ -419,7 +424,7 @@ export function JobDetailPage() {
                   </div>
                 ) : null}
 
-                <p className="font-mono text-xs text-muted-foreground">
+                <p className="border-t border-border pt-3 font-mono text-xs text-muted-foreground">
                   {job.ai_evaluation.model_id} · Evaluated{" "}
                   <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
                     {formatCompactRelativeTime(job.ai_evaluation.evaluated_at)}
@@ -432,7 +437,7 @@ export function JobDetailPage() {
 
           {/* Rule-by-rule evaluation */}
           <Card>
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Rule Evaluation</CardTitle>
               <CardDescription>
                 Deterministic decision:{" "}
@@ -442,7 +447,7 @@ export function JobDetailPage() {
                   : ""}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2.5">
+            <CardContent className="space-y-2.5 pt-5">
               {job.rule_results.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Pending evaluation — the background worker will classify this job shortly.
@@ -451,13 +456,16 @@ export function JobDetailPage() {
                 job.rule_results.map((r: RuleResult) => (
                   <div
                     key={r.rule}
-                    className={cn("rounded-lg border p-3.5 space-y-1.5", ruleContainerTone(r.outcome))}
+                    className={cn(
+                      "rounded-[10px] border p-3.5 space-y-1.5",
+                      ruleContainerTone(r.outcome),
+                    )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <RuleIcon outcome={r.outcome} />
-                        <span className="text-sm font-medium capitalize text-foreground">
-                          {r.rule.replace(/_/g, " ")}
+                        <span className="text-sm font-medium text-foreground">
+                          {formatSentenceLabel(r.rule)}
                         </span>
                       </div>
                       <RuleOutcomeBadge outcome={r.outcome} />
@@ -466,7 +474,7 @@ export function JobDetailPage() {
                       {r.message}
                     </p>
                     {r.evidence ? (
-                      <blockquote className="ml-6 border-l-2 border-input pl-2.5 text-xs leading-5 text-muted-foreground break-words">
+                      <blockquote className="ml-6 border-l-2 border-brand/40 pl-2.5 text-xs leading-5 text-muted-foreground break-words">
                         “{r.evidence}”
                       </blockquote>
                     ) : null}
@@ -478,15 +486,15 @@ export function JobDetailPage() {
 
           {/* Job description */}
           <Card>
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Job description</CardTitle>
               <CardDescription>
                 Normalized text extracted from the primary ATS posting
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-5">
               {job.description_text ? (
-                <div className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
+                <div className="max-w-[72ch] whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
                   {job.description_text}
                 </div>
               ) : (
@@ -496,18 +504,18 @@ export function JobDetailPage() {
           </Card>
         </div>
 
-        <div className="space-y-6 min-w-0">
+        <div className="space-y-6 min-w-0 lg:sticky lg:top-20 lg:self-start">
           {/* Manual Override */}
           <Card>
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Manual override</CardTitle>
               <CardDescription>
                 Overrides persist across rule and Fitpathy re-evaluations
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 pt-4">
               {job.override_decision ? (
-                <div className="rounded-lg border border-border bg-surface-subtle p-3 text-xs space-y-1">
+                <div className="rounded-[8px] border border-brand-border bg-brand-subtle p-3 text-xs space-y-1">
                   <p className="font-medium text-foreground">
                     Active override:{" "}
                     <span className="capitalize">{job.override_decision.replace(/_/g, " ")}</span>
@@ -568,14 +576,14 @@ export function JobDetailPage() {
 
           {/* Extracted Facts */}
           <Card>
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Extracted facts</CardTitle>
               <CardDescription>Structured signals parsed from the posting</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4 text-xs">
+            <CardContent className="space-y-4 pt-4 text-xs">
               <div>
                 <p className="mb-1 text-xs text-muted-foreground">Experience</p>
-                <p className="text-sm font-medium text-foreground">
+                <p className="font-mono text-sm font-medium text-foreground">
                   {minYears !== null ? `${minYears}+ years required` : "Not specified"}
                 </p>
               </div>
@@ -644,19 +652,19 @@ export function JobDetailPage() {
 
           {/* Linked Postings */}
           <Card>
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Linked postings ({job.postings.length})</CardTitle>
               <CardDescription>
                 ATS postings deduplicated into this canonical job
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 pt-4">
               {job.postings.map((p) => {
                 const isUnmerging = unmergingPostingId === p.id;
                 return (
                   <div
                     key={p.id}
-                    className="rounded-lg border border-border bg-surface-subtle/40 p-3 text-xs space-y-2"
+                    className="rounded-[10px] border border-border bg-surface-subtle/45 p-3 text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">

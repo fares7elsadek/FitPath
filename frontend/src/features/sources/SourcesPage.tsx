@@ -210,7 +210,7 @@ export function SourcesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Job Sources"
-        description="Manage tracked ATS boards, scan schedules, and feed health"
+        description="Manage tracked ATS feeds, periodic scan schedules, and connector health"
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setScheduleOpen(true)}>
@@ -223,7 +223,7 @@ export function SourcesPage() {
                 Bulk import
               </Link>
             </Button>
-            <Button asChild size="sm">
+            <Button asChild variant="brand" size="sm">
               <Link to="/sources/new">
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add source
@@ -304,7 +304,7 @@ export function SourcesPage() {
                     : "Paste a careers page or ATS board URL (Greenhouse, Lever, Ashby, Workday, BambooHR, Breezy HR, iCIMS, Rippling, and more) to start automatic discovery."
                 }
                 action={
-                  <Button asChild size="sm">
+                  <Button asChild variant="brand" size="sm">
                     <Link to="/sources/new">
                       <Plus className="h-4 w-4" strokeWidth={1.5} />
                       Add source
@@ -352,7 +352,7 @@ export function SourcesPage() {
                         <SourceHealthBadge source={source} />
                       </div>
 
-                      <dl className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface-subtle/40 p-2.5 text-xs sm:grid-cols-4">
+                      <dl className="grid grid-cols-2 gap-2 rounded-[10px] border border-border bg-surface-subtle/45 p-2.5 text-xs sm:grid-cols-4">
                         <div>
                           <dt className="text-muted-foreground">Postings</dt>
                           <dd className="font-mono font-medium tabular-nums text-foreground">
@@ -437,7 +437,7 @@ export function SourcesPage() {
               />
             </>
           ) : (
-            /* Desktop Table (>= 1024px) */
+            /* Desktop Ledger Table (>= 1024px) */
             <>
               <Table
                 className={cn(
@@ -629,7 +629,7 @@ export function SourcesPage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-subtle/40 p-3">
+            <div className="flex items-center gap-3 rounded-[10px] border border-border bg-surface-subtle/45 p-3">
               <Switch
                 id="schedule-only-enabled"
                 checked={onlyEnabledSchedule}
@@ -644,7 +644,7 @@ export function SourcesPage() {
               <Button type="button" variant="outline" onClick={() => setScheduleOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={bulkUpdateSchedule.isPending}>
+              <Button type="submit" variant="brand" disabled={bulkUpdateSchedule.isPending}>
                 {bulkUpdateSchedule.isPending ? "Updating…" : "Apply schedule"}
               </Button>
             </DialogFooter>

@@ -1,19 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#19191b" />
-  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" stroke="#ededed" stroke-opacity="0.14" />
+  <rect width="32" height="32" rx="8" fill="#141816" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" stroke="#F4F1EA" stroke-opacity="0.14" />
+  <!-- Alignment gates ("Fit") -->
   <path
-    d="M10 23V11.5C10 10.1193 11.1193 9 12.5 9H19"
-    stroke="#ededed"
-    stroke-width="2.4"
+    d="M8.5 14.25V9.25C8.5 8.83579 8.83579 8.5 9.25 8.5H14.25"
+    stroke="#F4F1EA"
+    stroke-width="2.75"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
   <path
-    d="M10 16.5H17.5C18.8807 16.5 20 15.3807 20 14V13"
-    stroke="#a1a1a6"
-    stroke-width="2.2"
+    d="M23.5 17.75V22.75C23.5 23.1642 23.1642 23.5 22.75 23.5H17.75"
+    stroke="#F4F1EA"
+    stroke-width="2.75"
     stroke-linecap="round"
     stroke-linejoin="round"
   />
-  <circle cx="22.5" cy="9" r="2.75" fill="#5b9bf8" />
+  <!-- Ascending 45-deg compass vector ("Path") -->
+  <path
+    d="M9 23L22.75 9.25"
+    stroke="#E46B48"
+    stroke-width="2.9"
+    stroke-linecap="round"
+  />
+  <path
+    d="M17.25 8.5H22.75C23.1642 8.5 23.5 8.83579 23.5 9.25V14.75"
+    stroke="#E46B48"
+    stroke-width="2.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

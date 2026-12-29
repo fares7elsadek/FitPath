@@ -28,14 +28,14 @@ function HighlightedDorkQuery({ query }: { query: string }) {
       {parts.map((part, index) => {
         if (part === "AND" || part === "OR") {
           return (
-            <span key={index} className="font-semibold text-brand">
+            <span key={index} className="font-medium text-brand">
               {part}
             </span>
           );
         }
         if (part === "NOT") {
           return (
-            <span key={index} className="font-semibold text-status-danger">
+            <span key={index} className="font-medium text-status-danger">
               {part}
             </span>
           );
@@ -72,7 +72,7 @@ function FilterNoteBadge({ dork }: { dork: LinkedInDorkPreset }) {
   if (dork.linkedInParams?.f_WT === "2") {
     return (
       <Badge variant="info">
-        <SlidersHorizontal className="h-3 w-3" strokeWidth={1.75} />
+        <SlidersHorizontal className="h-3 w-3" strokeWidth={1.5} />
         {dork.filterNote}
       </Badge>
     );
@@ -81,7 +81,7 @@ function FilterNoteBadge({ dork }: { dork: LinkedInDorkPreset }) {
   if (dork.linkedInParams?.location) {
     return (
       <Badge variant="default">
-        <MapPin className="h-3 w-3" strokeWidth={1.75} />
+        <MapPin className="h-3 w-3" strokeWidth={1.5} />
         {dork.filterNote}
       </Badge>
     );
@@ -89,7 +89,7 @@ function FilterNoteBadge({ dork }: { dork: LinkedInDorkPreset }) {
 
   return (
     <Badge variant="outline">
-      <Globe className="h-3 w-3" strokeWidth={1.75} />
+      <Globe className="h-3 w-3" strokeWidth={1.5} />
       {dork.filterNote}
     </Badge>
   );
@@ -130,14 +130,15 @@ export function LinkedInDorksPage() {
       <PageHeader
         title="LinkedIn Dorks"
         badge={<Badge variant="secondary">{LINKEDIN_DORKS.length} presets</Badge>}
-        description="Curated Boolean search queries for LinkedIn Jobs. Copy a query or open it directly on LinkedIn with preset filters."
+        description="Curated Boolean search queries for LinkedIn Jobs. Copy a query or launch it directly with preset filters."
       />
 
       {/* Quick LinkedIn launch options */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <span className="text-xs font-medium text-muted-foreground">Posted within</span>
           <SegmentedTabs
+            variant="pill"
             ariaLabel="Filter LinkedIn search by date posted"
             items={TIME_POSTED_OPTIONS}
             value={timePosted}
@@ -146,7 +147,10 @@ export function LinkedInDorksPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <label htmlFor="linkedin-dorks-sort" className="shrink-0 text-xs font-medium text-muted-foreground">
+          <label
+            htmlFor="linkedin-dorks-sort"
+            className="shrink-0 text-xs font-medium text-muted-foreground"
+          >
             Sort by
           </label>
           <Select
@@ -174,10 +178,10 @@ export function LinkedInDorksPage() {
 
           return (
             <Card key={dork.id}>
-              <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <CardHeader className="gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border bg-surface-subtle px-1.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
+                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-[6px] border border-brand-border bg-brand-subtle px-1.5 font-mono text-xs font-medium tabular-nums text-brand">
                       {String(dork.number).padStart(2, "0")}
                     </span>
                     <CardTitle className="text-base">{dork.title}</CardTitle>
@@ -205,7 +209,7 @@ export function LinkedInDorksPage() {
                       </>
                     )}
                   </Button>
-                  <Button asChild size="sm">
+                  <Button asChild variant="brand" size="sm">
                     <a
                       href={searchUrl}
                       target="_blank"
@@ -219,8 +223,8 @@ export function LinkedInDorksPage() {
                 </div>
               </CardHeader>
 
-              <CardContent className="space-y-3">
-                <div className="rounded-lg border border-border bg-surface-subtle/60 px-3.5 py-3">
+              <CardContent className="space-y-3 pt-4">
+                <div className="rounded-[10px] border border-border bg-surface-subtle/55 px-4 py-3">
                   <code className="block break-words font-mono text-xs leading-6 text-foreground sm:text-[13px] select-all">
                     <HighlightedDorkQuery query={dork.query} />
                   </code>
@@ -232,7 +236,7 @@ export function LinkedInDorksPage() {
                     activeParams.map((label) => (
                       <span
                         key={label}
-                        className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary"
+                        className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary"
                       >
                         {label}
                       </span>

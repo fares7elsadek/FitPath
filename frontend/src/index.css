@@ -3,129 +3,135 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Light mode — graphite neutral ramp */
-  --sidebar: #f4f4f5;
-  --background: #fafafa;
-  --foreground: #171717;
-  --foreground-secondary: #525252;
+  /* Light mode — Warm Architectural Stone & Alabaster Paper */
+  --sidebar: #efede7;
+  --background: #f9f8f5;
+  --foreground: #161817;
+  --foreground-secondary: #4a4d4a;
   --card: #ffffff;
-  --card-foreground: #171717;
+  --card-foreground: #161817;
   --popover: #ffffff;
-  --popover-foreground: #171717;
-  --surface-subtle: #f4f4f5;
-  --surface-elevated: #ececef;
+  --popover-foreground: #161817;
+  --surface-subtle: #f2f0ea;
+  --surface-elevated: #e7e4dc;
 
-  /* Primary interactive fill (ink on light) + Signal Cobalt brand accent */
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --brand: #2563eb;
-  --brand-subtle: rgba(37, 99, 235, 0.08);
-  --brand-border: rgba(37, 99, 235, 0.24);
+  /* Primary interactive ink + Signal Terracotta wayfinding accent */
+  --primary: #161817;
+  --primary-foreground: #faf9f6;
+  --brand: #c84b28;
+  --brand-foreground: #ffffff;
+  --brand-subtle: rgba(200, 75, 40, 0.08);
+  --brand-border: rgba(200, 75, 40, 0.25);
 
-  /* Fitpathy AI Signal — calibrated teal */
-  --agent: #0f766e;
-  --agent-bg: rgba(15, 118, 110, 0.08);
-  --agent-border: rgba(15, 118, 110, 0.24);
+  /* Fitpathy Verification Signal — Veridian Pine */
+  --agent: #137557;
+  --agent-bg: rgba(19, 117, 87, 0.08);
+  --agent-border: rgba(19, 117, 87, 0.23);
 
-  /* Supporting neutrals */
-  --secondary: #f4f4f5;
-  --secondary-foreground: #171717;
-  --muted: #f4f4f5;
-  --muted-foreground: #6b6b70;
-  --accent: #ececef;
-  --accent-foreground: #171717;
+  /* Supporting stone neutrals */
+  --secondary: #f0eee8;
+  --secondary-foreground: #161817;
+  --muted: #f0eee8;
+  --muted-foreground: #6e716c;
+  --accent: #e8e5dd;
+  --accent-foreground: #161817;
 
-  /* Destructive & hairlines */
-  --destructive: #dc2626;
+  /* Destructive & architectural hairlines */
+  --destructive: #c9352b;
   --destructive-foreground: #ffffff;
-  --border: rgba(23, 23, 23, 0.09);
-  --input: rgba(23, 23, 23, 0.14);
-  --ring: #2563eb;
+  --border: rgba(22, 24, 23, 0.09);
+  --input: rgba(22, 24, 23, 0.16);
+  --ring: #c84b28;
 
-  /* Semantic status palette (light) */
-  --status-success: #15803d;
-  --status-success-bg: rgba(22, 163, 74, 0.09);
-  --status-success-border: rgba(22, 163, 74, 0.22);
+  /* Calibrated semantic status palette (light) */
+  --status-success: #157347;
+  --status-success-bg: rgba(21, 115, 71, 0.085);
+  --status-success-border: rgba(21, 115, 71, 0.22);
 
-  --status-info: #1d4ed8;
-  --status-info-bg: rgba(37, 99, 235, 0.09);
-  --status-info-border: rgba(37, 99, 235, 0.22);
+  --status-info: #1f5f8b;
+  --status-info-bg: rgba(31, 95, 139, 0.085);
+  --status-info-border: rgba(31, 95, 139, 0.22);
 
-  --status-warning: #b45309;
-  --status-warning-bg: rgba(217, 119, 6, 0.1);
-  --status-warning-border: rgba(217, 119, 6, 0.24);
+  --status-warning: #a6570c;
+  --status-warning-bg: rgba(166, 87, 12, 0.095);
+  --status-warning-border: rgba(166, 87, 12, 0.24);
 
-  --status-danger: #dc2626;
-  --status-danger-bg: rgba(220, 38, 38, 0.09);
-  --status-danger-border: rgba(220, 38, 38, 0.22);
+  --status-danger: #c9352b;
+  --status-danger-bg: rgba(201, 53, 43, 0.085);
+  --status-danger-border: rgba(201, 53, 43, 0.22);
 
-  /* Motion & geometry */
+  /* Motion & nested geometry */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 }
 
 .dark {
-  /* Dark mode — graphite neutral ramp */
-  --sidebar: #0f0f10;
-  --background: #141415;
-  --foreground: #ededed;
-  --foreground-secondary: #a1a1a6;
-  --card: #19191b;
-  --card-foreground: #ededed;
-  --popover: #1c1c1f;
-  --popover-foreground: #ededed;
-  --surface-subtle: #202023;
-  --surface-elevated: #26262a;
+  /* Dark mode — Deep Mineral Pine-Obsidian & Warm Parchment Ink */
+  --sidebar: #0d0f0e;
+  --background: #131615;
+  --foreground: #efece6;
+  --foreground-secondary: #a7a69f;
+  --card: #191d1b;
+  --card-foreground: #efece6;
+  --popover: #1d2220;
+  --popover-foreground: #efece6;
+  --surface-subtle: #1f2422;
+  --surface-elevated: #272d2a;
 
-  /* Primary interactive fill (off-white on dark) + Signal Cobalt brand accent */
-  --primary: #ededed;
-  --primary-foreground: #141415;
-  --brand: #5b9bf8;
-  --brand-subtle: rgba(91, 155, 248, 0.11);
-  --brand-border: rgba(91, 155, 248, 0.28);
+  /* Primary interactive fill + Luminous Terracotta Ember accent */
+  --primary: #efece6;
+  --primary-foreground: #131615;
+  --brand: #e46b48;
+  --brand-foreground: #131615;
+  --brand-subtle: rgba(228, 107, 72, 0.12);
+  --brand-border: rgba(228, 107, 72, 0.28);
 
-  /* Fitpathy AI Signal — calibrated teal */
-  --agent: #34c9b2;
-  --agent-bg: rgba(52, 201, 178, 0.1);
-  --agent-border: rgba(52, 201, 178, 0.26);
+  /* Fitpathy Verification Signal — Veridian */
+  --agent: #38b890;
+  --agent-bg: rgba(56, 184, 144, 0.11);
+  --agent-border: rgba(56, 184, 144, 0.26);
 
-  /* Supporting dark neutrals */
-  --secondary: #222225;
-  --secondary-foreground: #ededed;
-  --muted: #202023;
-  --muted-foreground: #85858b;
-  --accent: #242428;
-  --accent-foreground: #ededed;
+  /* Supporting dark mineral neutrals */
+  --secondary: #212624;
+  --secondary-foreground: #efece6;
+  --muted: #1e2321;
+  --muted-foreground: #85867f;
+  --accent: #252b28;
+  --accent-foreground: #efece6;
 
   /* Destructive & quiet hairlines */
-  --destructive: #e5484d;
+  --destructive: #e35148;
   --destructive-foreground: #ffffff;
-  --border: rgba(237, 237, 237, 0.08);
-  --input: rgba(237, 237, 237, 0.13);
-  --ring: #5b9bf8;
+  --border: rgba(239, 236, 230, 0.08);
+  --input: rgba(239, 236, 230, 0.14);
+  --ring: #e46b48;
 
-  /* Semantic status palette (dark) */
-  --status-success: #4cc38a;
-  --status-success-bg: rgba(76, 195, 138, 0.1);
-  --status-success-border: rgba(76, 195, 138, 0.24);
+  /* Calibrated semantic status palette (dark) */
+  --status-success: #46c087;
+  --status-success-bg: rgba(70, 192, 135, 0.11);
+  --status-success-border: rgba(70, 192, 135, 0.25);
 
-  --status-info: #5b9bf8;
-  --status-info-bg: rgba(91, 155, 248, 0.1);
-  --status-info-border: rgba(91, 155, 248, 0.24);
+  --status-info: #62a8d8;
+  --status-info-bg: rgba(98, 168, 216, 0.11);
+  --status-info-border: rgba(98, 168, 216, 0.25);
 
-  --status-warning: #e5a93c;
-  --status-warning-bg: rgba(229, 169, 60, 0.11);
-  --status-warning-border: rgba(229, 169, 60, 0.24);
+  --status-warning: #e3a33b;
+  --status-warning-bg: rgba(227, 163, 59, 0.11);
+  --status-warning-border: rgba(227, 163, 59, 0.25);
 
-  --status-danger: #e5484d;
-  --status-danger-bg: rgba(229, 72, 77, 0.1);
-  --status-danger-border: rgba(229, 72, 77, 0.24);
+  --status-danger: #e35148;
+  --status-danger-bg: rgba(227, 81, 72, 0.11);
+  --status-danger-border: rgba(227, 81, 72, 0.25);
 }
 
 @theme inline {
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans:
+    "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --font-display:
+    "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-sidebar: var(--sidebar);
   --color-background: var(--background);
@@ -140,6 +146,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-brand-subtle: var(--brand-subtle);
   --color-brand-border: var(--brand-border);
   --color-agent: var(--agent);
@@ -173,8 +180,8 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
 }
 
 @layer base {
@@ -185,18 +192,23 @@
   html {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
-  html.light {
-    color-scheme: light;
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
     @apply bg-background text-foreground font-sans;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: clip;
   }
+}
+
+/* Cartographic coordinate dot grid — quiet architectural paper texture */
+.fp-dot-grid {
+  background-image: radial-gradient(circle, var(--input) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 /* Quiet interactive surface hover — surface step + hairline highlight, zero glow */
@@ -211,15 +223,16 @@
   background-color: var(--surface-subtle);
 }
 
-/* Subtle active nav / dark button top highlight without glow */
+/* Active navigation / segmented control surface step */
 .dark .fp-nav-active {
-  background: linear-gradient(180deg, #28282c 0%, #202023 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background-color: var(--card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-.light .fp-nav-active {
+.light .fp-nav-active,
+:root:not(.dark) .fp-nav-active {
   background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px rgba(22, 24, 23, 0.06);
 }
 
 /* Dialog / sheet / drawer entrance */
@@ -254,13 +267,13 @@
 
 @keyframes fp-skeleton-shimmer {
   0% {
-    opacity: 0.55;
+    opacity: 0.5;
   }
   50% {
-    opacity: 0.9;
+    opacity: 0.85;
   }
   100% {
-    opacity: 0.55;
+    opacity: 0.5;
   }
 }
 

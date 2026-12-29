@@ -2,7 +2,7 @@ import {
   Briefcase,
   Building2,
   ClipboardList,
-  LayoutDashboard,
+  Compass,
   ListPlus,
   Moon,
   Plus,
@@ -27,7 +27,7 @@ interface CommandItem {
   label: string;
   hint?: string;
   keywords: string;
-  icon: typeof LayoutDashboard;
+  icon: typeof Compass;
   run: () => void;
 }
 
@@ -50,7 +50,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         label: "Dashboard",
         hint: "Overview & scan health",
         keywords: "home overview metrics kpi dashboard",
-        icon: LayoutDashboard,
+        icon: Compass,
         run: () => navigate("/"),
       },
       {
@@ -66,7 +66,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         id: "nav-jobs-fitpathy",
         group: "Navigate",
         label: "Approved by Fitpathy",
-        hint: "Top AI-matched roles",
+        hint: "Top verified matches",
         keywords: "fitpathy approved ai matches best jobs",
         icon: Briefcase,
         run: () => navigate("/jobs?decision=approved_by_fitpathy"),
@@ -112,7 +112,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         group: "Navigate",
         label: "LinkedIn Dorks",
         hint: "Boolean job search presets",
-        keywords: "linkedin dorks boolean search queries remote visa relocation egypt ai early career",
+        keywords:
+          "linkedin dorks boolean search queries remote visa relocation egypt ai early career",
         icon: SearchCode,
         run: () => navigate("/linkedin-dorks"),
       },
@@ -221,13 +222,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           Jump to any page or run a workspace action
         </DialogDescription>
 
-        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 pr-11">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 pr-11">
+          <Search className="h-4 w-4 shrink-0 text-brand" strokeWidth={1.5} />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to page or action"
+            placeholder="Jump to view or run action"
             aria-label="Search pages and actions"
             className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
@@ -236,7 +237,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <div className="board-scroll max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-              No matching pages or actions
+              No matching views or actions
             </p>
           ) : (
             <div className="space-y-3">
@@ -262,17 +263,23 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                             onMouseEnter={() => setActiveIndex(globalIdx)}
                             onClick={() => executeItem(item)}
                             className={cn(
-                              "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors duration-100 cursor-pointer",
+                              "relative flex w-full items-center justify-between gap-3 rounded-[8px] px-3 py-2 text-left text-sm transition-colors duration-100 cursor-pointer",
                               isActive
-                                ? "bg-surface-elevated text-foreground"
-                                : "text-foreground-secondary hover:bg-surface-subtle hover:text-foreground",
+                                ? "bg-surface-subtle text-foreground"
+                                : "text-foreground-secondary hover:bg-surface-subtle/60 hover:text-foreground",
                             )}
                           >
+                            {isActive ? (
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-brand"
+                              />
+                            ) : null}
                             <span className="flex min-w-0 items-center gap-2.5">
                               <Icon
                                 className={cn(
                                   "h-4 w-4 shrink-0",
-                                  isActive ? "text-foreground" : "text-muted-foreground",
+                                  isActive ? "text-brand" : "text-muted-foreground",
                                 )}
                                 strokeWidth={1.5}
                               />
@@ -293,19 +300,19 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border bg-surface-subtle/40 px-4 py-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-border bg-surface-subtle/45 px-4 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded-[4px] border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
               ↑↓
             </kbd>
-            Navigate
-            <kbd className="ml-1 rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+            Select
+            <kbd className="ml-1 rounded-[4px] border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
               ↵
             </kbd>
             Open
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded-[4px] border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
               Esc
             </kbd>
             Close

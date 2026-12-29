@@ -202,7 +202,7 @@ export function CompanyDetailPage() {
                 </a>
               </Button>
             ) : null}
-            <Button asChild size="sm">
+            <Button asChild variant="brand" size="sm">
               <Link to={`/sources/new?companyId=${company.id}`}>
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add source
@@ -262,7 +262,7 @@ export function CompanyDetailPage() {
               </div>
 
               <div className="flex justify-end">
-                <Button type="submit" disabled={!isDirty || isSubmitting}>
+                <Button type="submit" variant="brand" disabled={!isDirty || isSubmitting}>
                   {isSubmitting ? "Saving…" : "Save changes"}
                 </Button>
               </div>

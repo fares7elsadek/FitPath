@@ -165,7 +165,7 @@ export function CompaniesPage() {
         title="Companies"
         description="Track target companies, normalized domains, and aliases for job deduplication"
         actions={
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Button variant="brand" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" strokeWidth={1.5} />
             New company
           </Button>
@@ -522,7 +522,7 @@ export function CompaniesPage() {
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" variant="brand" disabled={isSubmitting}>
                 {isSubmitting ? "Creating…" : "Create company"}
               </Button>
             </DialogFooter>

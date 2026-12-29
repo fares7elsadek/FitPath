@@ -372,6 +372,7 @@ export function SourceDetailPage() {
               </Button>
             ) : null}
             <Button
+              variant="brand"
               size="sm"
               disabled={triggerScan.isPending || isPolling}
               onClick={() => void handleScanNow()}
@@ -400,15 +401,17 @@ export function SourceDetailPage() {
         }
       />
 
-      {/* Health summary cards */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {/* Health telemetry ledger */}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border shadow-[0_1px_3px_rgba(22,24,23,0.035)] dark:shadow-none lg:grid-cols-4">
         <StatCard
+          variant="ledger"
           compact
           label="Last success"
           value={formatCompactRelativeTime(source.last_success_at)}
           hint={formatAbsoluteTime(source.last_success_at)}
         />
         <StatCard
+          variant="ledger"
           compact
           label="Next scheduled scan"
           value={
@@ -417,12 +420,14 @@ export function SourceDetailPage() {
           hint={formatAbsoluteTime(source.next_scan_at)}
         />
         <StatCard
+          variant="ledger"
           compact
           label="Last postings"
           value={source.last_posting_count !== null ? String(source.last_posting_count) : "—"}
           hint="Baseline for anomaly guard"
         />
         <StatCard
+          variant="ledger"
           compact
           label="Failures"
           value={String(source.consecutive_failures)}

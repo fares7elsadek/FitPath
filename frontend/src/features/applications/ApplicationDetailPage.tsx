@@ -38,7 +38,6 @@ import type {
   InterviewKind,
   InterviewOutcome,
 } from "@/api/types";
-import { FitpathyAvatar } from "@/components/brand/FitpathyAvatar";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -97,13 +96,10 @@ export function ApplicationDetailPage() {
   const detailQuery = useApplicationDetailQuery(applicationId);
   const promptQuery = useApplicationPromptQuery(applicationId);
 
-  // Separate mutation instances so status updates never freeze tracking form or vice versa
   const updateStatus = useUpdateApplicationMutation();
   const updateTracking = useUpdateApplicationMutation();
   const deleteApp = useDeleteApplicationMutation();
 
-  // Strictly isolated mutation instances per document so CV and Cover Letter
-  // actions can NEVER interfere, disable each other, or trigger duplicate downloads.
   const saveCvYaml = useSaveDocumentYamlMutation();
   const saveCoverLetter = useSaveDocumentYamlMutation();
   const generateCvPdf = useGenerateDocumentPdfMutation();
@@ -114,7 +110,6 @@ export function ApplicationDetailPage() {
   const deleteInterview = useDeleteInterviewMutation();
   const addNote = useAddNoteMutation();
 
-  // Per-document in-flight guards + active application ref to prevent stale cross-route writes
   const cvBusyRef = useRef(false);
   const clBusyRef = useRef(false);
   const activeAppIdRef = useRef(applicationId);
@@ -179,7 +174,6 @@ export function ApplicationDetailPage() {
     };
   }, []);
 
-  // Hydrate editors & tracking form on initial load, and keep clean editors synced on background refetches
   useEffect(() => {
     const app = detailQuery.data;
     if (!app) return;
@@ -207,7 +201,6 @@ export function ApplicationDetailPage() {
       return;
     }
 
-    // Background refetch sync: only update clean fields so unsaved user typing is never clobbered
     if (cvYaml === cvSavedBaseline && serverCv !== cvSavedBaseline) {
       setCvYaml(serverCv);
       setCvSavedBaseline(serverCv);
@@ -227,7 +220,15 @@ export function ApplicationDetailPage() {
         notes: app.notes ?? "",
       });
     }
-  }, [detailQuery.data, initializedAppId, cvYaml, cvSavedBaseline, clYaml, clSavedBaseline, trackingDirty]);
+  }, [
+    detailQuery.data,
+    initializedAppId,
+    cvYaml,
+    cvSavedBaseline,
+    clYaml,
+    clSavedBaseline,
+    trackingDirty,
+  ]);
 
   if (detailQuery.isLoading) {
     return (
@@ -255,7 +256,8 @@ export function ApplicationDetailPage() {
   }
 
   const app = detailQuery.data;
-  const currentTab: WorkspaceTab = activeTab ?? (app.status === "preparing" ? "prepare" : "tracking");
+  const currentTab: WorkspaceTab =
+    activeTab ?? (app.status === "preparing" ? "prepare" : "tracking");
   const isCvDirty = initializedAppId === app.id && cvYaml !== cvSavedBaseline;
   const isClDirty = initializedAppId === app.id && clYaml !== clSavedBaseline;
   const cvLineCount = cvYaml.trim() ? cvYaml.split("\n").length : 0;
@@ -634,7 +636,12 @@ export function ApplicationDetailPage() {
             ) : null}
 
             {app.status === "preparing" ? (
-              <Button size="sm" onClick={handleMarkAppliedClick} disabled={updateStatus.isPending}>
+              <Button
+                variant="brand"
+                size="sm"
+                onClick={handleMarkAppliedClick}
+                disabled={updateStatus.isPending}
+              >
                 <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                 Mark as Applied
               </Button>
@@ -676,9 +683,11 @@ export function ApplicationDetailPage() {
         <div className="space-y-6">
           {/* Step 1: Copy AI Prompt */}
           <Card>
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
-                <FitpathyAvatar size="sm" state="active" className="mt-0.5" />
+                <span className="mt-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-[6px] border border-brand-border bg-brand-subtle px-1.5 font-mono text-xs font-medium text-brand">
+                  01
+                </span>
                 <div className="space-y-1">
                   <CardTitle>Step 1 — Copy AI Prompt</CardTitle>
                   <CardDescription>
@@ -712,7 +721,7 @@ export function ApplicationDetailPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-4">
               {promptQuery.isLoading ? (
                 <Skeleton className="h-32 w-full" />
               ) : promptQuery.isError ? (
@@ -720,7 +729,7 @@ export function ApplicationDetailPage() {
                   Could not render prompt template. Check your Application Settings.
                 </p>
               ) : (
-                <pre className="max-h-60 overflow-auto rounded-lg border border-border bg-surface-subtle/50 p-3.5 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground-secondary">
+                <pre className="board-scroll max-h-60 overflow-auto rounded-[10px] border border-border bg-surface-subtle/50 p-3.5 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-foreground-secondary">
                   {promptQuery.data?.rendered_prompt ?? ""}
                 </pre>
               )}
@@ -730,11 +739,11 @@ export function ApplicationDetailPage() {
           {/* Step 2: Independent CV YAML & Cover Letter Editors */}
           <div className="grid gap-6 lg:grid-cols-2">
             {/* CV YAML Card */}
-            <Card className="flex flex-col">
-              <CardHeader>
+            <Card className="flex flex-col overflow-hidden">
+              <CardHeader className="border-b border-border bg-surface-subtle/30 pb-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileCode2 className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                    <FileCode2 className="h-4 w-4 text-brand" strokeWidth={1.5} />
                     CV YAML (RenderCV)
                   </CardTitle>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -762,7 +771,7 @@ export function ApplicationDetailPage() {
                   </span>
                 </div>
               </CardHeader>
-              <CardContent className="flex flex-1 flex-col space-y-3">
+              <CardContent className="flex flex-1 flex-col space-y-3 pt-4">
                 <Textarea
                   aria-label="CV YAML"
                   rows={14}
@@ -777,12 +786,12 @@ export function ApplicationDetailPage() {
                 {cvError ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-[8px] border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {cvError}
                   </div>
                 ) : null}
-                <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
                     type="button"
                     variant="outline"
@@ -815,11 +824,11 @@ export function ApplicationDetailPage() {
             </Card>
 
             {/* Cover Letter Text Card */}
-            <Card className="flex flex-col">
-              <CardHeader>
+            <Card className="flex flex-col overflow-hidden">
+              <CardHeader className="border-b border-border bg-surface-subtle/30 pb-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                    <FileText className="h-4 w-4 text-brand" strokeWidth={1.5} />
                     Cover Letter Text
                   </CardTitle>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -848,7 +857,7 @@ export function ApplicationDetailPage() {
                   </span>
                 </div>
               </CardHeader>
-              <CardContent className="flex flex-1 flex-col space-y-3">
+              <CardContent className="flex flex-1 flex-col space-y-3 pt-4">
                 <Textarea
                   aria-label="Cover Letter Text"
                   rows={14}
@@ -865,12 +874,12 @@ export function ApplicationDetailPage() {
                 {clError ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                    className="rounded-[8px] border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
                   >
                     {clError}
                   </div>
                 ) : null}
-                <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <Button
                     type="button"
                     variant="outline"
@@ -906,15 +915,20 @@ export function ApplicationDetailPage() {
           </div>
 
           {/* Step 3: Submit & Confirm Applied */}
-          <Card className="border-input bg-surface-subtle/35">
+          <Card className="border-brand-border bg-brand-subtle/35">
             <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-foreground">
-                  Step 3 — Submit on the company portal &amp; confirm
-                </p>
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Upload your downloaded PDFs on the job portal, then mark this role as Applied.
-                </p>
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-[6px] border border-brand-border bg-card px-1.5 font-mono text-xs font-medium text-brand">
+                  03
+                </span>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-foreground">
+                    Step 3 — Submit on the company portal &amp; confirm
+                  </p>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Upload your downloaded PDFs on the job portal, then mark this role as Applied.
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {app.job_url ? (
@@ -927,6 +941,7 @@ export function ApplicationDetailPage() {
                 ) : null}
                 {app.status === "preparing" ? (
                   <Button
+                    variant="brand"
                     size="sm"
                     onClick={handleMarkAppliedClick}
                     disabled={updateStatus.isPending}
@@ -935,9 +950,7 @@ export function ApplicationDetailPage() {
                     I&apos;ve Applied — Move to Applied
                   </Button>
                 ) : (
-                  <Badge variant="success">
-                    Tracked as {app.status.replace(/_/g, " ")}
-                  </Badge>
+                  <Badge variant="success">Tracked as {app.status.replace(/_/g, " ")}</Badge>
                 )}
               </div>
             </CardContent>
@@ -951,16 +964,16 @@ export function ApplicationDetailPage() {
           <div className="space-y-6 lg:col-span-2 min-w-0">
             {/* Interviews & Assessments */}
             <Card>
-              <CardHeader>
+              <CardHeader className="border-b border-border pb-4">
                 <CardTitle className="flex items-center gap-2">
-                  <CalendarPlus className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                  <CalendarPlus className="h-4 w-4 text-brand" strokeWidth={1.5} />
                   Interviews &amp; assessments
                 </CardTitle>
                 <CardDescription>
                   Track screenings, coding tests, technical rounds, and outcomes
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-4 pt-5">
                 {app.interviews.length > 0 ? (
                   <div className="space-y-2.5">
                     {app.interviews.map((iv) => {
@@ -968,7 +981,7 @@ export function ApplicationDetailPage() {
                       return (
                         <div
                           key={iv.id}
-                          className="rounded-lg border border-border bg-surface-subtle/40 p-3.5 space-y-2 text-sm"
+                          className="rounded-[10px] border border-border bg-surface-subtle/45 p-3.5 space-y-2 text-sm"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1044,7 +1057,7 @@ export function ApplicationDetailPage() {
 
                 <form
                   onSubmit={(e) => void handleAddInterview(e)}
-                  className="space-y-3 rounded-lg border border-dashed border-input bg-surface-subtle/25 p-4"
+                  className="space-y-3 rounded-[10px] border border-dashed border-input bg-surface-subtle/30 p-4"
                 >
                   <p className="text-xs font-medium text-muted-foreground">
                     Add interview or assessment round
@@ -1115,11 +1128,11 @@ export function ApplicationDetailPage() {
 
             {/* Recruiter, Compensation, Follow-up & Notes */}
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
                 <CardTitle>Contacts, compensation &amp; follow-up</CardTitle>
                 {trackingDirty ? <Badge variant="warning">Unsaved changes</Badge> : null}
               </CardHeader>
-              <CardContent>
+              <CardContent className="pt-5">
                 <form onSubmit={(e) => void handleSaveTracking(e)} className="space-y-4">
                   <div className="grid gap-3.5 sm:grid-cols-2">
                     <div className="space-y-1.5">
@@ -1191,6 +1204,7 @@ export function ApplicationDetailPage() {
                   <div className="flex justify-end">
                     <Button
                       type="submit"
+                      variant="brand"
                       size="sm"
                       disabled={updateTracking.isPending || !trackingDirty}
                     >
@@ -1209,11 +1223,11 @@ export function ApplicationDetailPage() {
 
           {/* Right: Activity Timeline */}
           <Card className="h-fit">
-            <CardHeader>
+            <CardHeader className="border-b border-border pb-4">
               <CardTitle>Activity history</CardTitle>
               <CardDescription>Audit trail of status changes and notes</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-4 pt-4">
               <form onSubmit={(e) => void handleAddNote(e)} className="flex gap-2">
                 <Input
                   value={noteInput}
@@ -1253,15 +1267,15 @@ export function ApplicationDetailPage() {
       {/* TAB 3: Job Description Snapshot */}
       {currentTab === "description" ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="border-b border-border pb-4">
             <CardTitle>Saved job description</CardTitle>
             <CardDescription>
               Snapshot captured when you started this application (used for [job_description])
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-5">
             {app.job_description ? (
-              <div className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
+              <div className="max-w-[72ch] whitespace-pre-wrap break-words text-sm leading-6 text-foreground-secondary">
                 {app.job_description}
               </div>
             ) : (

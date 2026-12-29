@@ -40,6 +40,7 @@ import {
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
+import { SegmentedTabs } from "@/components/common/SegmentedTabs";
 import { StatCard } from "@/components/common/StatCard";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
 import { Button } from "@/components/ui/button";
@@ -205,7 +206,7 @@ export function DashboardPage() {
       label: "Relevant",
       count: relevantCount,
       pct: Math.round((relevantCount / totalClassified) * 100),
-      barClass: "bg-foreground/70",
+      barClass: "bg-foreground/75",
       to: "/jobs?decision=relevant",
     },
     {
@@ -241,7 +242,7 @@ export function DashboardPage() {
       label: "Interviews",
       count: interviewCount,
       pct: Math.round((interviewCount / totalAppsInFunnel) * 100),
-      barClass: "bg-foreground/75",
+      barClass: "bg-foreground/80",
     },
     {
       label: "Offers & hired",
@@ -255,7 +256,7 @@ export function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Job discovery, Fitpathy evaluations, and ATS scan health"
+        description="Live ATS discovery velocity, Fitpathy verification queue, and application pipeline"
         actions={
           <>
             <Button
@@ -270,7 +271,7 @@ export function DashboardPage() {
               />
               Refresh
             </Button>
-            <Button asChild size="sm">
+            <Button asChild variant="brand" size="sm">
               <Link to="/sources/new">
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add source
@@ -288,12 +289,13 @@ export function DashboardPage() {
         />
       ) : null}
 
-      {/* Primary KPI Row — clean numbers only, 4 equal cards */}
+      {/* Unified Architectural Metric Ledger — crisp 1px hairline grid */}
       <section
         aria-label="Job search highlights"
-        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border shadow-[0_1px_3px_rgba(22,24,23,0.035)] dark:shadow-none lg:grid-cols-4"
       >
         <StatCard
+          variant="ledger"
           label="Relevant jobs"
           value={
             jobStatsQuery.isLoading
@@ -313,6 +315,7 @@ export function DashboardPage() {
           to={fitpathyCount > 0 ? "/jobs?decision=approved_by_fitpathy" : "/jobs?decision=relevant"}
         />
         <StatCard
+          variant="ledger"
           label="Needs review"
           value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : reviewCount}
           hint={jobStatsQuery.isError ? "Failed to load" : "Awaiting triage"}
@@ -320,6 +323,7 @@ export function DashboardPage() {
           to="/jobs?decision=needs_review"
         />
         <StatCard
+          variant="ledger"
           label="Active applications"
           value={
             appBoardQuery.isLoading
@@ -329,9 +333,11 @@ export function DashboardPage() {
                 : (appBoardQuery.data?.total_active ?? 0)
           }
           hint={appBoardQuery.isError ? "Failed to load" : `${interviewCount} in interview stages`}
+          tone={interviewCount > 0 ? "info" : "default"}
           to="/applications"
         />
         <StatCard
+          variant="ledger"
           label="Follow-ups due"
           value={appBoardQuery.isLoading ? null : appBoardQuery.isError ? "—" : overdueFollowUps}
           hint={
@@ -346,12 +352,18 @@ export function DashboardPage() {
         />
       </section>
 
-      {/* Fitpathy Status Bar — restrained, operational */}
+      {/* Fitpathy Operational Command Strip */}
       {aiStatus ? (
-        <Card className={cn(fitpathy.isRunning && "border-agent-border")}>
+        <Card
+          className={cn(
+            "overflow-hidden",
+            aiStatus.enabled && "border-l-[3px] border-l-agent",
+            fitpathy.isRunning && "border-agent-border",
+          )}
+        >
           <CardContent className="p-4 sm:p-5 space-y-3">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-start gap-3.5 min-w-0">
                 <FitpathyAvatar
                   size="md"
                   state={
@@ -366,10 +378,10 @@ export function DashboardPage() {
                 />
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-medium text-foreground">{agentName} evaluation</h2>
+                    <h2 className="text-sm font-medium text-foreground">{agentName} verification</h2>
                     <FitpathyStatusBadge runner={fitpathy} />
                     {aiStatus.model_id ? (
-                      <span className="rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                      <span className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                         {aiStatus.model_id}
                       </span>
                     ) : null}
@@ -387,10 +399,12 @@ export function DashboardPage() {
                     <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs text-muted-foreground">
                       <div className="flex items-center gap-2">
                         <span>Daily quota</span>
-                        <div className="h-1 w-20 overflow-hidden rounded-full bg-surface-subtle">
+                        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-subtle">
                           <div
-                            className="h-full rounded-full bg-agent transition-[width] duration-300"
-                            style={{ width: `${agentQuotaPct}%` }}
+                            className="h-full w-full bg-agent transition-transform duration-300 origin-left"
+                            style={{
+                              transform: `scaleX(${aiStatus.batches_used_today > 0 ? Math.max(0.06, agentQuotaPct / 100) : 0})`,
+                            }}
                           />
                         </div>
                         <span className="font-mono tabular-nums text-foreground-secondary">
@@ -437,9 +451,9 @@ export function DashboardPage() {
                   aria-valuemax={100}
                 >
                   <div
-                    className="h-full rounded-full bg-agent transition-[width] duration-300"
+                    className="h-full w-full bg-agent transition-transform duration-300 origin-left"
                     style={{
-                      width: `${fitpathy.progressPct && fitpathy.progressPct > 0 ? Math.max(6, fitpathy.progressPct) : 16}%`,
+                      transform: `scaleX(${(fitpathy.progressPct && fitpathy.progressPct > 0 ? Math.max(6, fitpathy.progressPct) : 16) / 100})`,
                     }}
                   />
                 </div>
@@ -459,7 +473,7 @@ export function DashboardPage() {
 
       {/* Needs Attention — only shown when failures exist */}
       {!isSourcesLoading && stats.needsAttention.length > 0 ? (
-        <Card className="border-status-warning-border">
+        <Card className="border-status-warning-border border-l-[3px] border-l-status-warning">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-status-warning">
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
@@ -477,7 +491,7 @@ export function DashboardPage() {
               return (
                 <div
                   key={source.id}
-                  className="flex flex-col gap-3 rounded-lg border border-border bg-surface-subtle/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-[10px] border border-border bg-surface-subtle/45 p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -533,11 +547,11 @@ export function DashboardPage() {
       {/* Main Asymmetric Data Row: Primary Chart (8 cols) + Ranked Pipeline Breakdown (4 cols) */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-8 flex flex-col">
-          <CardHeader className="flex flex-row items-start justify-between gap-4">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
             <div className="space-y-1">
               <CardTitle>Postings by source</CardTitle>
               <CardDescription>
-                Latest open posting counts from top active ATS boards
+                Latest open posting counts across highest-volume active ATS boards
               </CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm" className="shrink-0">
@@ -547,7 +561,7 @@ export function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="flex-1">
+          <CardContent className="flex-1 pt-5">
             {isSourcesLoading ? (
               <Skeleton className="h-72 w-full" />
             ) : sourcesQuery.isError ? (
@@ -560,7 +574,7 @@ export function DashboardPage() {
                 title="No scan data yet"
                 description="Add an ATS job board and run a scan to populate posting counts."
                 action={
-                  <Button asChild size="sm">
+                  <Button asChild variant="brand" size="sm">
                     <Link to="/sources/new">Add your first source</Link>
                   </Button>
                 }
@@ -601,7 +615,7 @@ export function DashboardPage() {
                       tickLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: "var(--color-surface-subtle)", opacity: 0.55 }}
+                      cursor={{ fill: "var(--color-surface-subtle)", opacity: 0.6 }}
                       formatter={(value: number) => [`${value} postings`, "Observed"]}
                       labelFormatter={(_label, payload) =>
                         String(payload?.[0]?.payload?.fullName ?? _label)
@@ -612,17 +626,17 @@ export function DashboardPage() {
                         borderRadius: "8px",
                         fontSize: "12px",
                         color: "var(--color-popover-foreground)",
-                        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.16)",
+                        boxShadow: "0 8px 24px rgba(22, 24, 23, 0.12)",
                       }}
                     />
-                    <Bar dataKey="postings" radius={[4, 4, 0, 0]} maxBarSize={36}>
+                    <Bar dataKey="postings" radius={[4, 4, 0, 0]} maxBarSize={34}>
                       {stats.chartData.map((entry, index) => (
                         <Cell
                           key={entry.fullName}
                           fill={
                             index === 0
                               ? "var(--color-brand)"
-                              : "color-mix(in oklab, var(--color-muted-foreground) 38%, transparent)"
+                              : "color-mix(in oklab, var(--color-muted-foreground) 34%, transparent)"
                           }
                         />
                       ))}
@@ -637,7 +651,7 @@ export function DashboardPage() {
         {/* Ranked Breakdown List (4 cols) — Jobs + Applications funnel */}
         <Card className="lg:col-span-4 flex flex-col justify-between">
           <div>
-            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
               <div className="space-y-0.5">
                 <CardTitle>Pipeline breakdown</CardTitle>
                 <CardDescription>Open jobs &amp; active applications</CardDescription>
@@ -649,7 +663,7 @@ export function DashboardPage() {
                 </Link>
               </Button>
             </CardHeader>
-            <CardContent className="space-y-5">
+            <CardContent className="space-y-5 pt-5">
               {jobStatsQuery.isLoading ? (
                 <div className="space-y-3">
                   <Skeleton className="h-6 w-full" />
@@ -662,7 +676,7 @@ export function DashboardPage() {
                     <Link
                       key={row.label}
                       to={row.to}
-                      className="group block space-y-1.5 rounded-lg p-1 -mx-1 transition-colors duration-150 hover:bg-surface-subtle"
+                      className="group block space-y-1.5 rounded-[8px] p-1.5 -mx-1.5 transition-colors duration-150 hover:bg-surface-subtle"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-foreground-secondary group-hover:text-foreground">
@@ -727,62 +741,38 @@ export function DashboardPage() {
       {/* Lower Row: Scan Activity (7 cols) + Discovery Engine Health (5 cols) */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <CardTitle>Scan activity</CardTitle>
               <CardDescription>Scheduled worker runs and recent ATS checks</CardDescription>
             </div>
-            <div
-              role="tablist"
-              aria-label="Scan activity view"
-              className="inline-flex shrink-0 self-start rounded-lg border border-border bg-surface-subtle/60 p-0.5 sm:self-auto"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scanTab === "upcoming"}
-                onClick={() => setScanTab("upcoming")}
-                className={cn(
-                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
-                  scanTab === "upcoming"
-                    ? "fp-nav-active font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Upcoming ({stats.upcoming.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={scanTab === "recent"}
-                onClick={() => setScanTab("recent")}
-                className={cn(
-                  "h-7 whitespace-nowrap rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
-                  scanTab === "recent"
-                    ? "fp-nav-active font-medium text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Recent ({stats.recent.length})
-              </button>
-            </div>
+            <SegmentedTabs<ScanActivityTab>
+              variant="pill"
+              ariaLabel="Scan activity view"
+              value={scanTab}
+              onChange={setScanTab}
+              items={[
+                { id: "upcoming", label: "Upcoming", count: stats.upcoming.length },
+                { id: "recent", label: "Recent", count: stats.recent.length },
+              ]}
+            />
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-3">
             {isSourcesLoading ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 pt-2">
                 <Skeleton className="h-9 w-full" />
                 <Skeleton className="h-9 w-full" />
                 <Skeleton className="h-9 w-full" />
               </div>
             ) : scanTab === "upcoming" ? (
               stats.upcoming.length === 0 ? (
-                <p className="py-4 text-sm text-muted-foreground">No enabled sources scheduled</p>
+                <p className="py-6 text-sm text-muted-foreground">No enabled sources scheduled</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {stats.upcoming.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                      className="flex items-center justify-between gap-3 py-3 text-sm"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <Link
@@ -804,7 +794,7 @@ export function DashboardPage() {
                 </ul>
               )
             ) : stats.recent.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">
+              <p className="py-6 text-sm text-muted-foreground">
                 No completed scans yet. Trigger a scan from Job Sources.
               </p>
             ) : (
@@ -812,7 +802,7 @@ export function DashboardPage() {
                 {stats.recent.map((s) => (
                   <li
                     key={s.id}
-                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    className="flex items-center justify-between gap-3 py-3 text-sm"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <Link
@@ -839,7 +829,7 @@ export function DashboardPage() {
         </Card>
 
         <Card className="lg:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
             <div className="space-y-0.5">
               <CardTitle>Discovery engine</CardTitle>
               <CardDescription>Tracked ATS boards and organizations</CardDescription>
@@ -851,16 +841,16 @@ export function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-3">
             {isSourcesLoading ? (
-              <div className="space-y-3">
+              <div className="space-y-3 pt-2">
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-full" />
               </div>
             ) : (
               <dl className="divide-y divide-border text-sm">
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between py-3">
                   <dt className="text-foreground-secondary">Configured sources</dt>
                   <dd>
                     <Link
@@ -871,7 +861,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between py-3">
                   <dt className="text-foreground-secondary">Active &amp; scheduled</dt>
                   <dd>
                     <Link
@@ -882,7 +872,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between py-3">
                   <dt className="text-foreground-secondary">Degraded</dt>
                   <dd
                     className={cn(
@@ -893,7 +883,7 @@ export function DashboardPage() {
                     {stats.failingCount}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between py-3">
                   <dt className="text-foreground-secondary">Auto-paused</dt>
                   <dd>
                     <Link
@@ -909,7 +899,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
+                <div className="flex items-center justify-between py-3">
                   <dt className="text-foreground-secondary">Tracked companies</dt>
                   <dd>
                     <Link

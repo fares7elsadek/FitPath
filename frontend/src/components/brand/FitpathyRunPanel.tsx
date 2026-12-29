@@ -92,7 +92,7 @@ export function FitpathyRunButton({
   return (
     <Button
       type="button"
-      variant={busy || pendingJobs > 0 ? "agent" : "outline"}
+      variant={busy || (pendingJobs > 0 && !quotaReached) ? "agent" : "outline"}
       size="sm"
       disabled={disabled}
       onClick={() => void runFitpathy()}
@@ -115,8 +115,8 @@ export function FitpathyRunButton({
 }
 
 /**
- * Live Fitpathy execution banner — shown automatically while Fitpathy is
- * draining the evaluation queue or paused on rate limit / error.
+ * Live Fitpathy execution strip — appears automatically while draining
+ * the evaluation queue or paused on rate limit / quota / error.
  */
 export function FitpathyLiveBanner({
   runner,
@@ -154,10 +154,10 @@ export function FitpathyLiveBanner({
       role="status"
       aria-live="polite"
       className={cn(
-        "rounded-xl border p-4 transition-colors duration-150",
-        isRunning && "border-agent-border bg-agent-bg",
-        isWarning && "border-status-warning-border bg-status-warning-bg",
-        isDanger && "border-status-danger-border bg-status-danger-bg",
+        "rounded-[14px] border bg-card p-4 transition-colors duration-150",
+        isRunning && "border-agent-border",
+        isWarning && "border-status-warning-border",
+        isDanger && "border-status-danger-border",
         className,
       )}
     >
@@ -175,7 +175,7 @@ export function FitpathyLiveBanner({
               </span>
               <FitpathyStatusBadge runner={runner} />
               {aiStatus.model_id ? (
-                <span className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                <span className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {aiStatus.model_id}
                 </span>
               ) : null}
@@ -212,9 +212,9 @@ export function FitpathyLiveBanner({
       </div>
 
       {isRunning ? (
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-3 space-y-1.5 border-t border-border pt-3">
           <div
-            className="h-1.5 w-full overflow-hidden rounded-full bg-background/80"
+            className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
             role="progressbar"
             aria-label={`${agentName} evaluation progress`}
             aria-valuenow={progressPct ?? 0}
@@ -222,9 +222,9 @@ export function FitpathyLiveBanner({
             aria-valuemax={100}
           >
             <div
-              className="h-full rounded-full bg-agent transition-[width] duration-300"
+              className="h-full w-full bg-agent transition-transform duration-300 origin-left"
               style={{
-                width: `${progressPct && progressPct > 0 ? Math.max(6, progressPct) : 16}%`,
+                transform: `scaleX(${(progressPct && progressPct > 0 ? Math.max(6, progressPct) : 16) / 100})`,
               }}
             />
           </div>
