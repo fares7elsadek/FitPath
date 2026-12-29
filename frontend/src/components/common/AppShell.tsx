@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Radar,
   Search,
+  SearchCode,
   Settings,
   SlidersHorizontal,
   Sun,
@@ -58,6 +59,13 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { to: "/sources", label: "Job Sources", shortLabel: "Sources", icon: Radar, end: false },
       { to: "/filters", label: "Job Filters", icon: SlidersHorizontal, end: false },
       { to: "/companies", label: "Companies", icon: Building2, end: false },
+      {
+        to: "/linkedin-dorks",
+        label: "LinkedIn Dorks",
+        shortLabel: "Dorks",
+        icon: SearchCode,
+        end: true,
+      },
     ],
   },
   {
@@ -89,6 +97,7 @@ function getRouteContext(pathname: string): { label: string; icon: typeof Layout
   if (pathname.startsWith("/sources/new")) return { label: "Job Sources / Add", icon: Radar };
   if (pathname.startsWith("/sources")) return { label: "Job Sources", icon: Radar };
   if (pathname.startsWith("/companies")) return { label: "Companies", icon: Building2 };
+  if (pathname.startsWith("/linkedin-dorks")) return { label: "LinkedIn Dorks", icon: SearchCode };
   if (pathname.startsWith("/settings")) return { label: "Settings", icon: Settings };
   return { label: "FitPath", icon: LayoutDashboard };
 }
@@ -163,6 +172,7 @@ function AppShellLayout() {
   const isMoreRouteActive =
     location.pathname.startsWith("/filters") ||
     location.pathname.startsWith("/companies") ||
+    location.pathname.startsWith("/linkedin-dorks") ||
     location.pathname.startsWith("/settings");
 
   const routeContext = getRouteContext(location.pathname);
