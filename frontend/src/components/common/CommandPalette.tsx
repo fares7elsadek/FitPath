@@ -8,6 +8,7 @@ import {
   Plus,
   Radar,
   Search,
+  SearchCode,
   Settings,
   Settings2,
   SlidersHorizontal,
@@ -105,6 +106,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         keywords: "companies employers aliases domains",
         icon: Building2,
         run: () => navigate("/companies"),
+      },
+      {
+        id: "nav-linkedin-dorks",
+        group: "Navigate",
+        label: "LinkedIn Dorks",
+        hint: "Boolean job search presets",
+        keywords: "linkedin dorks boolean search queries remote visa relocation egypt ai early career",
+        icon: SearchCode,
+        run: () => navigate("/linkedin-dorks"),
       },
       {
         id: "nav-settings",
