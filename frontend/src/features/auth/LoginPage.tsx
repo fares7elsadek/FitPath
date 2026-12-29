@@ -168,13 +168,13 @@ export function LoginPage() {
               <FitPathMark size="lg" />
             </div>
             <h1 className="text-2xl font-medium tracking-[-0.015em] text-foreground">FitPath</h1>
-            <p className="text-sm text-muted-foreground">Sign in to your workspace</p>
+            <p className="text-sm text-muted-foreground">Access your job search workspace</p>
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>Sign in</CardTitle>
-              <CardDescription>Enter your account credentials to continue</CardDescription>
+              <CardTitle>Account credentials</CardTitle>
+              <CardDescription>Enter your email and password to continue</CardDescription>
             </CardHeader>
             <CardContent>
               {reason === "session_expired" && !formError ? (

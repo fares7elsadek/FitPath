@@ -128,7 +128,9 @@ function modelToFormState(m: AIModel): AIModelFormState {
 export function AIModelsSection() {
   const modelsQuery = useAIModelsQuery();
   const createMutation = useCreateAIModelMutation();
-  const updateMutation = useUpdateAIModelMutation();
+  // Isolated mutations so row switch toggles never freeze or lock the Edit modal
+  const toggleMutation = useUpdateAIModelMutation();
+  const saveEditMutation = useUpdateAIModelMutation();
   const deleteMutation = useDeleteAIModelMutation();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -165,7 +167,7 @@ export function AIModelsSection() {
     if (togglingIds[model.id]) return;
     setTogglingIds((prev) => ({ ...prev, [model.id]: true }));
     try {
-      await updateMutation.mutateAsync({
+      await toggleMutation.mutateAsync({
         modelId: model.id,
         body: { enabled: nextEnabled },
       });
@@ -187,7 +189,7 @@ export function AIModelsSection() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (createMutation.isPending || updateMutation.isPending) return;
+    if (createMutation.isPending || saveEditMutation.isPending) return;
 
     const trimmedModel = form.model_id.trim();
     if (!trimmedModel) {
@@ -222,7 +224,7 @@ export function AIModelsSection() {
         if (form.api_key.trim()) {
           payload.api_key = form.api_key.trim();
         }
-        await updateMutation.mutateAsync({ modelId: editingModel.id, body: payload });
+        await saveEditMutation.mutateAsync({ modelId: editingModel.id, body: payload });
         toast.success(`Updated ${trimmedModel}`);
       } else {
         const payload: CreateAIModelRequest = {
@@ -264,7 +266,7 @@ export function AIModelsSection() {
     }
   }
 
-  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const isSaving = createMutation.isPending || saveEditMutation.isPending;
 
   return (
     <>
@@ -510,7 +512,7 @@ export function AIModelsSection() {
                   wrapperClassName="w-full"
                 >
                   {PROVIDER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
+                    <option key={opt.value} value={opt.value} disabled={!opt.supported}>
                       {opt.label}
                     </option>
                   ))}

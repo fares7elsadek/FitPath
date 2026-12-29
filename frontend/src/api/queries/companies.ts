@@ -24,7 +24,10 @@ export const companyKeys = {
   detail: (id: string) => [...companyKeys.details(), id] as const,
 };
 
-export function useCompaniesQuery(filters: CompanyListFilters = {}) {
+export function useCompaniesQuery(
+  filters: CompanyListFilters = {},
+  options?: { enabled?: boolean },
+) {
   const query = {
     page: filters.page ?? 1,
     size: filters.size ?? 20,
@@ -33,6 +36,7 @@ export function useCompaniesQuery(filters: CompanyListFilters = {}) {
 
   return useQuery({
     queryKey: companyKeys.list(query),
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<PageCompany> => {
       const res = await api.GET("/api/v1/companies", { params: { query } });
       return unwrapOrThrow(res);

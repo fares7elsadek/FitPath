@@ -56,7 +56,7 @@ export function useSupportedProvidersQuery() {
 
 export function useSourcesQuery(
   filters: SourceListFilters = {},
-  options?: { refetchInterval?: number | false },
+  options?: { refetchInterval?: number | false; enabled?: boolean },
 ) {
   const query = {
     page: filters.page ?? 1,
@@ -68,6 +68,7 @@ export function useSourcesQuery(
 
   return useQuery({
     queryKey: sourceKeys.list(query),
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<PageJobSource> => {
       const res = await api.GET("/api/v1/sources", { params: { query } });
       return unwrapOrThrow(res);

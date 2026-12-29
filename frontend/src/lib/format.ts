@@ -7,6 +7,30 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   return formatDistanceToNow(date, { addSuffix: true });
 }
 
+/**
+ * Compact relative timestamp for dense tables, cards, and timelines (e.g. "9h ago", "in 15m").
+ * Always pair with `title={formatAbsoluteTime(iso)}` for exact timestamps on hover.
+ */
+export function formatCompactRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return "Never";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Invalid date";
+  const diffSec = Math.round((date.getTime() - Date.now()) / 1000);
+  const absSec = Math.abs(diffSec);
+
+  if (absSec < 45) return diffSec <= 0 ? "just now" : "in <1m";
+  const mins = Math.round(absSec / 60);
+  if (mins < 60) return diffSec < 0 ? `${mins}m ago` : `in ${mins}m`;
+  const hours = Math.round(absSec / 3600);
+  if (hours < 24) return diffSec < 0 ? `${hours}h ago` : `in ${hours}h`;
+  const days = Math.round(absSec / 86400);
+  if (days < 30) return diffSec < 0 ? `${days}d ago` : `in ${days}d`;
+  const months = Math.round(days / 30);
+  if (months < 12) return diffSec < 0 ? `${months}mo ago` : `in ${months}mo`;
+  const years = Math.round(days / 365);
+  return diffSec < 0 ? `${years}y ago` : `in ${years}y`;
+}
+
 export function formatAbsoluteTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const date = new Date(iso);

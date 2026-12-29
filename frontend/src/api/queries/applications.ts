@@ -97,7 +97,7 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
     link.click();
   } finally {
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 }
 
@@ -158,7 +158,10 @@ export function useApplicationsBoardQuery(
   });
 }
 
-export function useApplicationsListQuery(filters: ApplicationListFilters = {}) {
+export function useApplicationsListQuery(
+  filters: ApplicationListFilters = {},
+  options?: { enabled?: boolean },
+) {
   const query = {
     page: filters.page ?? 1,
     size: filters.size ?? 20,
@@ -170,6 +173,7 @@ export function useApplicationsListQuery(filters: ApplicationListFilters = {}) {
   };
   return useQuery({
     queryKey: applicationKeys.list(query),
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<PageApplicationSummary> => {
       const res = await api.GET("/api/v1/applications", { params: { query } });
       return unwrapOrThrow(res);
@@ -466,31 +470,29 @@ export function useGenerateDocumentPdfMutation() {
         applicationKeys.detail(vars.applicationId),
         (prev) => {
           if (!prev) return prev;
-          if (vars.docType === "cv" && prev.cv_document) {
+          const makeDoc = (existing: ApplicationDocument | null): ApplicationDocument => ({
+            id: existing?.id ?? `temp-${vars.docType}`,
+            application_id: vars.applicationId,
+            doc_type: vars.docType,
+            yaml_content:
+              vars.yamlContent && vars.saveYaml !== false
+                ? vars.yamlContent
+                : (existing?.yaml_content ?? ""),
+            version: existing?.version ?? 1,
+            last_generated_at: nowIso,
+            created_at: existing?.created_at ?? nowIso,
+            updated_at: nowIso,
+          });
+          if (vars.docType === "cv") {
             return {
               ...prev,
-              cv_document: {
-                ...prev.cv_document,
-                ...(vars.yamlContent && vars.saveYaml !== false
-                  ? { yaml_content: vars.yamlContent }
-                  : {}),
-                last_generated_at: nowIso,
-              },
+              cv_document: makeDoc(prev.cv_document),
             };
           }
-          if (vars.docType === "cover_letter" && prev.cover_letter_document) {
-            return {
-              ...prev,
-              cover_letter_document: {
-                ...prev.cover_letter_document,
-                ...(vars.yamlContent && vars.saveYaml !== false
-                  ? { yaml_content: vars.yamlContent }
-                  : {}),
-                last_generated_at: nowIso,
-              },
-            };
-          }
-          return prev;
+          return {
+            ...prev,
+            cover_letter_document: makeDoc(prev.cover_letter_document),
+          };
         },
       );
       void qc.invalidateQueries({ queryKey: applicationKeys.detail(vars.applicationId) });

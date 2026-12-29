@@ -52,16 +52,6 @@ export function ApplicationSettingsPage() {
   const [testCvError, setTestCvError] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
 
-  useEffect(() => {
-    if (settingsQuery.data && !initialized) {
-      setCandidateName(settingsQuery.data.candidate_name ?? "");
-      setFilenamePattern(settingsQuery.data.filename_pattern ?? "");
-      setPromptTemplate(settingsQuery.data.prompt_template ?? "");
-      setBaseCvYaml(settingsQuery.data.base_cv_yaml ?? "");
-      setInitialized(true);
-    }
-  }, [settingsQuery.data, initialized]);
-
   const isDirty =
     initialized &&
     Boolean(settingsQuery.data) &&
@@ -69,6 +59,16 @@ export function ApplicationSettingsPage() {
       filenamePattern !== (settingsQuery.data?.filename_pattern ?? "") ||
       promptTemplate !== (settingsQuery.data?.prompt_template ?? "") ||
       baseCvYaml !== (settingsQuery.data?.base_cv_yaml ?? ""));
+
+  useEffect(() => {
+    if (settingsQuery.data && (!initialized || !isDirty)) {
+      setCandidateName(settingsQuery.data.candidate_name ?? "");
+      setFilenamePattern(settingsQuery.data.filename_pattern ?? "");
+      setPromptTemplate(settingsQuery.data.prompt_template ?? "");
+      setBaseCvYaml(settingsQuery.data.base_cv_yaml ?? "");
+      setInitialized(true);
+    }
+  }, [settingsQuery.data, initialized, isDirty]);
 
   async function handleSave() {
     if (updateSettings.isPending || !isDirty) return;

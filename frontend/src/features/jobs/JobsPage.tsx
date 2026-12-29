@@ -54,7 +54,7 @@ import {
 import { ApplicationStatusBadge } from "@/features/applications/ApplicationsPage";
 import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { useIsCompactViewport } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -270,6 +270,25 @@ export function JobsPage() {
     q: urlQuery || undefined,
     sort: sortParam,
   });
+
+  // Clamp out-of-range page after filtering or rejecting the last item on a later page
+  useEffect(() => {
+    if (
+      jobsQuery.data &&
+      !jobsQuery.isPlaceholderData &&
+      jobsQuery.data.pages > 0 &&
+      page > jobsQuery.data.pages
+    ) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("page", String(jobsQuery.data.pages));
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [jobsQuery.data, jobsQuery.isPlaceholderData, page, setSearchParams]);
 
   function updateParam(key: string, value: string) {
     setSearchParams((prev) => {
@@ -603,7 +622,13 @@ export function JobsPage() {
           onRetry={() => void jobsQuery.refetch()}
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="relative overflow-hidden">
+          {jobsQuery.isPlaceholderData && jobsQuery.isFetching ? (
+            <div
+              aria-hidden="true"
+              className="fp-loading-bar absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-surface-subtle"
+            />
+          ) : null}
           {jobsQuery.isLoading ? (
             <div className="space-y-3 p-4 sm:p-5">
               <Skeleton className="h-14 w-full" />
@@ -652,7 +677,12 @@ export function JobsPage() {
                   </span>
                 </div>
               ) : null}
-              <div className="divide-y divide-border">
+              <div
+                className={cn(
+                  "divide-y divide-border transition-opacity duration-150",
+                  jobsQuery.isPlaceholderData && jobsQuery.isFetching && "opacity-60",
+                )}
+              >
                 {jobs.map((job) => {
                   const signalHint = getSignalHint(job);
                   const canReject = job.filter_decision !== "rejected";
@@ -738,7 +768,7 @@ export function JobsPage() {
                           className="shrink-0 font-mono tabular-nums"
                           title={formatAbsoluteTime(job.first_seen_at)}
                         >
-                          {formatRelativeTime(job.first_seen_at)}
+                          {formatCompactRelativeTime(job.first_seen_at)}
                         </span>
                       </div>
 
@@ -757,7 +787,7 @@ export function JobsPage() {
                           </Button>
                         ) : (
                           <Button
-                            variant="default"
+                            variant="secondary"
                             size="sm"
                             className="flex-1"
                             disabled={isApplying}
@@ -773,12 +803,12 @@ export function JobsPage() {
                         )}
                         {canReject ? (
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             aria-label={`Reject ${job.title}`}
                             disabled={isRejecting || bulkSetOverride.isPending}
                             onClick={() => void handleQuickReject(job)}
-                            className="border-status-danger-border text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
+                            className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger"
                           >
                             {isRejecting ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -810,7 +840,12 @@ export function JobsPage() {
           ) : (
             /* Desktop Fixed-Layout Table (>= 1024px) */
             <>
-              <Table className="table-fixed">
+              <Table
+                className={cn(
+                  "table-fixed transition-opacity duration-150",
+                  jobsQuery.isPlaceholderData && jobsQuery.isFetching && "opacity-60",
+                )}
+              >
                 <TableHeader>
                   <TableRow>
                     {showBulkSelect ? (
@@ -892,7 +927,7 @@ export function JobsPage() {
                                   title={formatAbsoluteTime(job.first_seen_at)}
                                 >
                                   {" "}
-                                  · {formatRelativeTime(job.first_seen_at)}
+                                  · {formatCompactRelativeTime(job.first_seen_at)}
                                 </span>
                               </p>
                             </div>
@@ -944,7 +979,7 @@ export function JobsPage() {
                           className="hidden xl:table-cell truncate font-mono text-xs tabular-nums text-muted-foreground"
                           title={formatAbsoluteTime(job.first_seen_at)}
                         >
-                          {formatRelativeTime(job.first_seen_at)}
+                          {formatCompactRelativeTime(job.first_seen_at)}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">
@@ -973,13 +1008,13 @@ export function JobsPage() {
                             )}
                             {canReject ? (
                               <Button
-                                variant="outline"
+                                variant="ghost"
                                 size="sm"
                                 title="Mark as rejected"
                                 aria-label={`Reject ${job.title}`}
                                 disabled={isRejecting || bulkSetOverride.isPending}
                                 onClick={() => void handleQuickReject(job)}
-                                className="px-2 xl:px-2.5 border-status-danger-border text-status-danger hover:bg-status-danger-bg hover:text-status-danger"
+                                className="px-2 xl:px-2.5 text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger"
                               >
                                 {isRejecting ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

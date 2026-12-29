@@ -44,7 +44,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DecisionBadge, MatchScorePill } from "@/features/jobs/JobsPage";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format";
+import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function RuleIcon({ outcome }: { outcome: string }) {
@@ -302,7 +302,7 @@ export function JobDetailPage() {
           className="font-mono text-xs tabular-nums"
           title={formatAbsoluteTime(job.first_seen_at)}
         >
-          · First seen {formatRelativeTime(job.first_seen_at)}
+          · First seen {formatCompactRelativeTime(job.first_seen_at)}
         </span>
       </div>
 
@@ -422,7 +422,7 @@ export function JobDetailPage() {
                 <p className="font-mono text-xs text-muted-foreground">
                   {job.ai_evaluation.model_id} · Evaluated{" "}
                   <span title={formatAbsoluteTime(job.ai_evaluation.evaluated_at)}>
-                    {formatRelativeTime(job.ai_evaluation.evaluated_at)}
+                    {formatCompactRelativeTime(job.ai_evaluation.evaluated_at)}
                   </span>{" "}
                   · Stage 1: {job.ai_evaluation.stage1_decision.replace(/_/g, " ")}
                 </p>
