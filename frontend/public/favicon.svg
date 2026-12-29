@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#0E1217" />
-  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" stroke="#A8B3CF" stroke-opacity="0.18" />
+  <rect width="32" height="32" rx="8" fill="#14171F" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" stroke="#9CA6BA" stroke-opacity="0.18" />
   <!-- Secondary track anchor -->
-  <path d="M5.5 11H9V16.5L5.5 20V11Z" fill="#A8B3CF" fill-opacity="0.45" />
+  <path d="M5.5 11H9V16.5L5.5 20V11Z" fill="#9CA6BA" fill-opacity="0.45" />
   <!-- Primary ascending career trajectory -->
-  <path d="M5.5 23L16 12.5L19.5 16L9 26.5L5.5 23Z" fill="#F5F7FA" />
+  <path d="M5.5 23L16 12.5L19.5 16L9 26.5L5.5 23Z" fill="#E4E8F0" />
   <!-- Directional pathfinder chevron -->
-  <path d="M10.5 5.5H26.5V21.5H21.25V10.75H10.5V5.5Z" fill="#FF5733" />
+  <path d="M10.5 5.5H26.5V21.5H21.25V10.75H10.5V5.5Z" fill="#738FE0" />
 </svg>

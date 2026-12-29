@@ -102,7 +102,7 @@ export function StatCard({
               tone === "muted" ? "text-muted-foreground" : "text-foreground",
             )}
           >
-            {value}
+            {typeof value === "number" ? value.toLocaleString() : value}
           </div>
         )}
         {hint ? (

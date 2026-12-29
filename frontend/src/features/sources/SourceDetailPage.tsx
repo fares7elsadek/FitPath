@@ -442,15 +442,15 @@ export function SourceDetailPage() {
 
       {/* Last error callout */}
       {source.last_error ? (
-        <Card className="border-status-danger-border bg-status-danger-bg/50">
-          <CardHeader className="pb-2">
+        <Card className="overflow-hidden border-status-danger-border/70 bg-status-danger-bg/40">
+          <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm text-status-danger">
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               Last recorded error ({formatCompactRelativeTime(source.last_error_at)})
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-xs whitespace-pre-wrap break-words">
+            <pre className="overflow-x-auto rounded-lg border border-border bg-card p-3 font-mono text-xs whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
               {source.last_error}
             </pre>
           </CardContent>
