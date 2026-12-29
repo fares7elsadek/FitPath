@@ -136,7 +136,6 @@ export function ApplicationsPage() {
     setSearchText(queryParam);
   }, [queryParam]);
 
-  // Functional searchParams update prevents clobbering concurrent view/filter toggles
   useEffect(() => {
     const trimmed = searchText.trim();
     if (trimmed === queryParam) return;
@@ -400,14 +399,14 @@ export function ApplicationsPage() {
     return (
       <article
         key={app.id}
-        className="fp-surface-interactive rounded-lg border border-border bg-card p-3 space-y-2.5"
+        className="fp-surface-interactive rounded-[10px] border border-border bg-card p-3 space-y-2.5 shadow-[0_1px_2px_rgba(22,24,23,0.03)] dark:shadow-none"
       >
         <div className="flex items-start gap-2.5">
           <CompanyLogo name={app.company_name} logoUrl={app.company_logo_url} size="sm" />
           <div className="min-w-0 flex-1">
             <Link
               to={`/applications/${app.id}`}
-              className="line-clamp-2 text-[13px] font-medium leading-5 text-foreground hover:text-brand hover:underline break-words"
+              className="line-clamp-2 text-[13.5px] font-medium leading-5 text-foreground hover:text-brand hover:underline break-words"
             >
               {app.job_title}
             </Link>
@@ -432,13 +431,13 @@ export function ApplicationsPage() {
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {showStageBadge ? <ApplicationStatusBadge status={app.status} /> : null}
             {app.has_cv_yaml ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+              <span className="inline-flex items-center gap-1 rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-status-success" />
                 CV
               </span>
             ) : null}
             {app.has_cover_letter_yaml ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
+              <span className="inline-flex items-center gap-1 rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-status-info" />
                 CL
               </span>
@@ -492,7 +491,7 @@ export function ApplicationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Job Applications"
-        description="Prepare tailored CV and cover letter PDFs and track every stage through offer"
+        description="Compile tailored RenderCV and cover letter PDFs and track every stage to offer"
         actions={
           <>
             <Button asChild variant="outline" size="sm">
@@ -502,6 +501,7 @@ export function ApplicationsPage() {
               </Link>
             </Button>
             <Button
+              variant="brand"
               size="sm"
               onClick={() => {
                 setExtractStatus(null);
@@ -515,14 +515,22 @@ export function ApplicationsPage() {
         }
       />
 
-      {/* KPI Strip — compact inline metrics so Kanban board has generous viewport height */}
+      {/* Funnel Ledger Strip */}
       {isMobile ? (
         <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-0.5 -mx-1 px-1">
           {[
             { label: "Preparing", val: counts.preparing ?? 0, dot: null as string | null },
             { label: "Applied", val: counts.applied ?? 0, dot: null as string | null },
-            { label: "Interviews", val: interviewTotal, dot: interviewTotal > 0 ? "bg-brand" : null },
-            { label: "Offers", val: offersHired, dot: offersHired > 0 ? "bg-status-success" : null },
+            {
+              label: "Interviews",
+              val: interviewTotal,
+              dot: interviewTotal > 0 ? "bg-brand" : null,
+            },
+            {
+              label: "Offers",
+              val: offersHired,
+              dot: offersHired > 0 ? "bg-status-success" : null,
+            },
             {
               label: "Follow-ups",
               val: overdueFollowUps,
@@ -531,20 +539,22 @@ export function ApplicationsPage() {
           ].map((kpi) => (
             <div
               key={kpi.label}
-              className="flex min-w-[96px] shrink-0 flex-col rounded-lg border border-border bg-card px-3 py-2"
+              className="flex min-w-[96px] shrink-0 flex-col rounded-[10px] border border-border bg-card px-3 py-2.5"
             >
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                {kpi.dot ? <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", kpi.dot)} /> : null}
+                {kpi.dot ? (
+                  <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", kpi.dot)} />
+                ) : null}
                 {kpi.label}
               </span>
-              <span className="mt-1 text-lg font-medium leading-none tabular-nums text-foreground">
+              <span className="mt-1 font-mono text-lg font-medium leading-none tabular-nums text-foreground">
                 {boardQuery.isLoading ? "…" : kpi.val}
               </span>
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-5 divide-x divide-border rounded-xl border border-border bg-card">
+        <div className="grid grid-cols-5 gap-px overflow-hidden rounded-[14px] border border-border bg-border shadow-[0_1px_3px_rgba(22,24,23,0.03)] dark:shadow-none">
           {[
             { label: "Preparing", val: counts.preparing ?? 0, dot: null as string | null },
             { label: "Applied", val: counts.applied ?? 0, dot: null as string | null },
@@ -564,14 +574,17 @@ export function ApplicationsPage() {
               dot: overdueFollowUps > 0 ? "bg-status-danger" : null,
             },
           ].map((kpi) => (
-            <div key={kpi.label} className="flex items-baseline justify-between gap-2 px-4 py-3">
+            <div
+              key={kpi.label}
+              className="flex items-baseline justify-between gap-2 bg-card px-4 py-3.5"
+            >
               <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                 {kpi.dot ? (
-                  <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", kpi.dot)} />
+                  <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", kpi.dot)} />
                 ) : null}
                 {kpi.label}
               </span>
-              <span className="font-mono text-lg font-medium leading-none tabular-nums text-foreground">
+              <span className="font-mono text-xl font-medium leading-none tabular-nums text-foreground">
                 {boardQuery.isLoading ? "…" : kpi.val}
               </span>
             </div>
@@ -599,7 +612,7 @@ export function ApplicationsPage() {
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setSearchText("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[6px] p-1 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
@@ -647,13 +660,13 @@ export function ApplicationsPage() {
         <div
           role="group"
           aria-label="Application view mode"
-          className="inline-flex self-start rounded-lg border border-border bg-card p-1 sm:self-auto"
+          className="inline-flex self-start rounded-[10px] border border-border bg-surface-subtle/75 p-1 sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setParam("view", "board")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-xs transition-colors duration-150 cursor-pointer",
               view === "board"
                 ? "fp-nav-active font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -666,7 +679,7 @@ export function ApplicationsPage() {
             type="button"
             onClick={() => setParam("view", "table")}
             className={cn(
-              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+              "inline-flex min-h-9 sm:min-h-0 sm:h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-xs transition-colors duration-150 cursor-pointer",
               view === "table"
                 ? "fp-nav-active font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -705,6 +718,7 @@ export function ApplicationsPage() {
                     <Link to="/jobs">Browse Discovered Jobs</Link>
                   </Button>
                   <Button
+                    variant="brand"
                     size="sm"
                     onClick={() => {
                       setExtractStatus(null);
@@ -724,7 +738,7 @@ export function ApplicationsPage() {
             <div
               role="tablist"
               aria-label="Application stages"
-              className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20 -mx-4 border-y border-border bg-background/95 px-4 py-2 backdrop-blur-md"
+              className="sticky top-[calc(3.25rem+env(safe-area-inset-top,0px))] z-20 -mx-4 border-y border-border bg-background/95 px-4 py-2 backdrop-blur-md"
             >
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
                 <button
@@ -733,9 +747,9 @@ export function ApplicationsPage() {
                   aria-selected={resolvedMobileStage === "all"}
                   onClick={() => setMobileStage("all")}
                   className={cn(
-                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                     resolvedMobileStage === "all"
-                      ? "fp-nav-active border-border font-medium text-foreground"
+                      ? "fp-nav-active border-brand-border font-medium text-foreground"
                       : "border-transparent bg-card text-muted-foreground",
                   )}
                 >
@@ -755,9 +769,9 @@ export function ApplicationsPage() {
                       aria-selected={active}
                       onClick={() => setMobileStage(col.value)}
                       className={cn(
-                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+                        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                         active
-                          ? "fp-nav-active border-border font-medium text-foreground"
+                          ? "fp-nav-active border-brand-border font-medium text-foreground"
                           : "border-transparent bg-card text-muted-foreground",
                       )}
                     >
@@ -776,7 +790,7 @@ export function ApplicationsPage() {
             </div>
 
             <Card className="overflow-hidden">
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-4 py-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/45 px-4 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
                   {resolvedMobileStage !== "all" ? (
                     <span
@@ -887,7 +901,7 @@ export function ApplicationsPage() {
           /* Desktop Horizontal Kanban Board (>= 768px) */
           <div className="space-y-3">
             {/* Stage Quick-Jump Bar */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-[12px] border border-border bg-card px-3 py-2">
               <div
                 aria-label="Jump to board stage"
                 className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
@@ -901,9 +915,9 @@ export function ApplicationsPage() {
                       type="button"
                       onClick={() => jumpToColumn(col.value)}
                       className={cn(
-                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
+                        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs transition-colors duration-150 cursor-pointer",
                         count > 0
-                          ? "border-border bg-surface-subtle/60 font-medium text-foreground hover:border-input hover:bg-surface-elevated"
+                          ? "border-border bg-surface-subtle/70 font-medium text-foreground hover:border-input hover:bg-surface-elevated"
                           : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-subtle/50",
                         isCollapsed && "opacity-60",
                       )}
@@ -960,7 +974,7 @@ export function ApplicationsPage() {
                       ref={(el) => {
                         columnRefs.current[col.value] = el;
                       }}
-                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-xl border border-border bg-surface-subtle/40 py-3 transition-colors duration-150 hover:border-input hover:bg-surface-subtle/70"
+                      className="flex h-full w-12 shrink-0 snap-start flex-col items-center rounded-[14px] border border-border bg-surface-subtle/55 py-3 transition-colors duration-150 hover:border-input hover:bg-surface-subtle"
                     >
                       <button
                         type="button"
@@ -995,7 +1009,7 @@ export function ApplicationsPage() {
                       columnRefs.current[col.value] = el as HTMLDivElement | null;
                     }}
                     aria-label={`${col.label} stage`}
-                    className="flex h-full min-h-0 w-80 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-surface-subtle/35"
+                    className="flex h-full min-h-0 w-80 shrink-0 snap-start flex-col overflow-hidden rounded-[14px] border border-border bg-surface-subtle/50"
                   >
                     {/* Column Header */}
                     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2.5">
@@ -1007,7 +1021,7 @@ export function ApplicationsPage() {
                         <span className="truncate text-sm font-medium text-foreground">
                           {col.label}
                         </span>
-                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                        <span className="rounded-[5px] bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums text-muted-foreground">
                           {cards.length}
                         </span>
                       </div>
@@ -1040,15 +1054,15 @@ export function ApplicationsPage() {
                     {/* Independent Vertical Scroll Area */}
                     <div className="board-scroll flex-1 min-h-0 space-y-2.5 overflow-y-auto overscroll-y-contain p-2.5">
                       {visibleCards.length === 0 ? (
-                        <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
-                          Empty
+                        <div className="flex h-24 items-center justify-center rounded-[10px] border border-dashed border-border text-xs text-muted-foreground">
+                          No roles in stage
                         </div>
                       ) : (
                         <>
                           {visibleCards.map((app) => renderApplicationCard(app))}
 
                           {remaining > 0 || limit > DESKTOP_COLUMN_BATCH ? (
-                            <div className="space-y-2 rounded-lg border border-border bg-card p-2.5 text-center">
+                            <div className="space-y-2 rounded-[10px] border border-border bg-card p-2.5 text-center">
                               <p className="font-mono text-xs tabular-nums text-muted-foreground">
                                 Showing{" "}
                                 <span className="font-medium text-foreground">
@@ -1301,7 +1315,7 @@ export function ApplicationsPage() {
               <div
                 role="status"
                 className={cn(
-                  "flex items-start gap-2 rounded-lg border p-3 text-xs",
+                  "flex items-start gap-2 rounded-[10px] border p-3 text-xs",
                   extractStatus.kind === "success"
                     ? "border-status-success-border bg-status-success-bg text-status-success"
                     : "border-status-warning-border bg-status-warning-bg text-status-warning",
@@ -1391,6 +1405,7 @@ export function ApplicationsPage() {
               </Button>
               <Button
                 type="submit"
+                variant="brand"
                 disabled={createManual.isPending || extractJobUrl.isPending}
               >
                 {createManual.isPending ? "Creating…" : "Create & Prepare"}

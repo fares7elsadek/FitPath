@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -29,12 +30,12 @@ interface StatCardProps {
   label: string;
   value: number | string | null;
   hint?: string;
-  /** Kept in props for API compatibility; stat cards stay focused on numbers per design system. */
   icon?: ReactNode;
   tone?: StatTone;
   to?: string;
   action?: ReactNode;
   compact?: boolean;
+  variant?: "card" | "ledger";
   className?: string;
 }
 
@@ -46,43 +47,64 @@ export function StatCard({
   to,
   action,
   compact = false,
+  variant = "card",
   className,
 }: StatCardProps) {
   const dotClass = TONE_DOT[tone];
+  const isLedger = variant === "ledger";
+
   const inner = (
     <div
       className={cn(
-        "flex h-full flex-col justify-between rounded-xl border border-border bg-card text-card-foreground",
-        compact ? "p-4" : "p-5",
-        to && "fp-surface-interactive",
+        "group flex h-full flex-col justify-between text-card-foreground",
+        isLedger
+          ? cn(
+              "bg-card transition-colors duration-150",
+              compact ? "p-3.5 sm:p-4" : "p-3.5 sm:p-5",
+              to && "hover:bg-surface-subtle/65",
+            )
+          : cn(
+              "rounded-[14px] border border-border bg-card shadow-[0_1px_3px_rgba(22,24,23,0.035)] dark:shadow-none",
+              compact ? "p-3.5 sm:p-4" : "p-4 sm:p-5",
+              to && "fp-surface-interactive",
+            ),
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 text-[13px] font-normal text-muted-foreground">
+      <div className="flex items-start justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs sm:text-[13px] font-normal leading-4 text-muted-foreground">
           {dotClass ? (
-            <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClass)} />
+            <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)} />
           ) : null}
-          <span className="truncate">{label}</span>
+          <span className="line-clamp-1">{label}</span>
         </span>
-        {action ?? null}
+        {action ? (
+          action
+        ) : to ? (
+          <ArrowUpRight
+            strokeWidth={1.5}
+            className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand"
+          />
+        ) : null}
       </div>
 
-      <div className={cn(compact ? "mt-2" : "mt-3")}>
+      <div className={cn(compact ? "mt-2.5" : "mt-3 sm:mt-3.5")}>
         {value === null ? (
-          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-8 w-16" />
         ) : (
           <div
             className={cn(
-              "font-medium leading-none tabular-nums",
-              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[30px]",
+              "font-mono font-medium leading-none tracking-[-0.03em] tabular-nums",
+              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[32px]",
               tone === "muted" ? "text-muted-foreground" : "text-foreground",
             )}
           >
             {value}
           </div>
         )}
-        {hint ? <p className="mt-2 truncate text-xs text-muted-foreground">{hint}</p> : null}
+        {hint ? (
+          <p className="mt-2 line-clamp-2 text-xs leading-4 text-muted-foreground">{hint}</p>
+        ) : null}
       </div>
     </div>
   );
@@ -91,7 +113,10 @@ export function StatCard({
     return (
       <Link
         to={to}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className={cn(
+          "block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          !isLedger && "rounded-[14px]",
+        )}
       >
         {inner}
       </Link>

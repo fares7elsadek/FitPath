@@ -58,14 +58,14 @@ function ChipToggle({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+        "inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         selected
-          ? "border-input bg-surface-elevated text-foreground dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+          ? "border-brand-border bg-brand-subtle text-foreground"
           : "border-border bg-card text-muted-foreground hover:border-input hover:bg-surface-subtle hover:text-foreground",
       )}
     >
       {selected ? (
-        <Check className="h-3 w-3 shrink-0 text-foreground" strokeWidth={2} />
+        <Check className="h-3 w-3 shrink-0 text-brand" strokeWidth={2.2} />
       ) : (
         <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-input" />
       )}
@@ -256,7 +256,12 @@ export function FilterSettingsPage() {
               )}
               {previewMutation.isPending ? "Previewing…" : "Preview impact"}
             </Button>
-            <Button size="sm" disabled={updateProfile.isPending} onClick={() => void handleSave()}>
+            <Button
+              variant="brand"
+              size="sm"
+              disabled={updateProfile.isPending}
+              onClick={() => void handleSave()}
+            >
               {updateProfile.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
@@ -713,7 +718,7 @@ export function FilterSettingsPage() {
           <AIModelsSection />
 
           {/* Fitpathy Candidate Context */}
-          <Card className="border-agent-border">
+          <Card className="border-agent-border border-l-[3px] border-l-agent">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
                 <FitpathyAvatar

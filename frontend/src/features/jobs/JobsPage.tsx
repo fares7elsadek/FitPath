@@ -106,10 +106,10 @@ export function MatchScorePill({
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-xs tabular-nums"
+      className="inline-flex items-center gap-1.5 rounded-[6px] border border-border bg-surface-subtle px-2 py-0.5 font-mono text-xs tabular-nums"
       aria-label={`${agentName} match score ${percentage}%`}
     >
-      <span className="h-1.5 w-6 overflow-hidden rounded-full bg-background/80" aria-hidden="true">
+      <span className="h-1.5 w-6 overflow-hidden rounded-full bg-background" aria-hidden="true">
         <span
           className={cn("block h-full rounded-full", barClass)}
           style={{ width: `${Math.min(100, Math.max(8, percentage))}%` }}
@@ -230,7 +230,6 @@ export function JobsPage() {
     setSelectedIds([]);
   }, [tab, page, statusParam, workModeParam, rejectedByParam, sortParam, urlQuery]);
 
-  // Functional searchParams updater so debounced search never clobbers concurrent tab/filter edits
   useEffect(() => {
     const trimmed = searchInput.trim();
     if (trimmed === urlQuery) return;
@@ -271,7 +270,6 @@ export function JobsPage() {
     sort: sortParam,
   });
 
-  // Clamp out-of-range page after filtering or rejecting the last item on a later page
   useEffect(() => {
     if (
       jobsQuery.data &&
@@ -455,7 +453,7 @@ export function JobsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Discovered Jobs"
-        description="Deduplicated postings filtered by deterministic rules and verified by Fitpathy"
+        description="Deduplicated ATS postings screened by deterministic rules and verified by Fitpathy"
         actions={
           <>
             <FitpathyRunButton runner={fitpathy} />
@@ -484,99 +482,101 @@ export function JobsPage() {
 
       <FitpathyLiveBanner runner={fitpathy} />
 
-      <SegmentedTabs
-        items={tabItems}
-        value={tab}
-        onChange={(next) => updateParam("decision", next)}
-        ariaLabel="Filter jobs by decision"
-      />
+      <div className="space-y-4">
+        <SegmentedTabs
+          items={tabItems}
+          value={tab}
+          onChange={(next) => updateParam("decision", next)}
+          ariaLabel="Filter jobs by decision"
+        />
 
-      {/* Filters toolbar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative w-full sm:min-w-[240px] sm:max-w-sm sm:flex-1">
-          <Search
-            strokeWidth={1.5}
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search jobs"
-            aria-label="Search jobs"
-            className="pl-9 pr-9"
-          />
-          {searchInput ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchInput("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </button>
-          ) : null}
-        </div>
+        {/* Filters toolbar */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative w-full sm:min-w-[240px] sm:max-w-sm sm:flex-1">
+            <Search
+              strokeWidth={1.5}
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search jobs"
+              aria-label="Search jobs"
+              className="pl-9 pr-9"
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[6px] p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
+            ) : null}
+          </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          <Select
-            aria-label="Filter by work mode"
-            value={workModeParam}
-            onChange={(e) => updateParam("work_mode", e.target.value)}
-            wrapperClassName="w-full sm:w-auto"
-          >
-            <option value="">All work modes</option>
-            <option value="remote">Remote</option>
-            <option value="hybrid">Hybrid</option>
-            <option value="onsite">On-site</option>
-          </Select>
-
-          <Select
-            aria-label="Filter by status"
-            value={statusParam}
-            onChange={(e) => updateParam("status", e.target.value)}
-            wrapperClassName="w-full sm:w-auto"
-          >
-            <option value="open">Open jobs</option>
-            <option value="closed">Closed jobs</option>
-          </Select>
-
-          {tab === "rejected" ? (
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <Select
-              aria-label="Filter by rejection rule"
-              value={rejectedByParam}
-              onChange={(e) => updateParam("rejected_by", e.target.value)}
+              aria-label="Filter by work mode"
+              value={workModeParam}
+              onChange={(e) => updateParam("work_mode", e.target.value)}
+              wrapperClassName="w-full sm:w-auto"
+            >
+              <option value="">All work modes</option>
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">On-site</option>
+            </Select>
+
+            <Select
+              aria-label="Filter by status"
+              value={statusParam}
+              onChange={(e) => updateParam("status", e.target.value)}
+              wrapperClassName="w-full sm:w-auto"
+            >
+              <option value="open">Open jobs</option>
+              <option value="closed">Closed jobs</option>
+            </Select>
+
+            {tab === "rejected" ? (
+              <Select
+                aria-label="Filter by rejection rule"
+                value={rejectedByParam}
+                onChange={(e) => updateParam("rejected_by", e.target.value)}
+                wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
+              >
+                {REJECTION_RULE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+
+            <Select
+              aria-label="Sort jobs"
+              value={sortParam}
+              onChange={(e) => updateParam("sort", e.target.value)}
               wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
             >
-              {REJECTION_RULE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
+              <option value="newest">Newest first</option>
+              <option value="match">Highest Fitpathy match</option>
+              <option value="company">Company A–Z</option>
+              <option value="title">Title A–Z</option>
             </Select>
-          ) : null}
 
-          <Select
-            aria-label="Sort jobs"
-            value={sortParam}
-            onChange={(e) => updateParam("sort", e.target.value)}
-            wrapperClassName="col-span-2 w-full sm:col-span-1 sm:w-auto"
-          >
-            <option value="newest">Newest first</option>
-            <option value="match">Highest Fitpathy match</option>
-            <option value="company">Company A–Z</option>
-            <option value="title">Title A–Z</option>
-          </Select>
-
-          {hasActiveFilters ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="col-span-2 sm:col-span-1"
-              onClick={handleResetFilters}
-            >
-              Reset filters
-            </Button>
-          ) : null}
+            {hasActiveFilters ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="col-span-2 sm:col-span-1"
+                onClick={handleResetFilters}
+              >
+                Reset filters
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -585,7 +585,7 @@ export function JobsPage() {
         <div
           role="region"
           aria-label="Bulk job actions"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-4 py-2.5 text-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-brand-border bg-brand-subtle px-4 py-2.5 text-sm"
         >
           <span className="font-medium text-foreground">
             {selectedIds.length} job{selectedIds.length === 1 ? "" : "s"} selected
@@ -614,7 +614,7 @@ export function JobsPage() {
         </div>
       ) : null}
 
-      {/* Results container */}
+      {/* Results ledger */}
       {jobsQuery.isError ? (
         <ErrorState
           title="Could not load discovered jobs"
@@ -650,7 +650,7 @@ export function JobsPage() {
                     <Button asChild size="sm" variant="outline">
                       <Link to="/sources">Go to Job Sources</Link>
                     </Button>
-                    <Button asChild size="sm">
+                    <Button asChild variant="brand" size="sm">
                       <Link to="/filters">Edit Filter Settings</Link>
                     </Button>
                   </>
@@ -661,7 +661,7 @@ export function JobsPage() {
             /* Mobile & Tablet Card Feed (< 1024px) */
             <>
               {showBulkSelect ? (
-                <div className="flex items-center justify-between border-b border-border bg-surface-subtle/40 px-4 py-2.5 text-xs">
+                <div className="flex items-center justify-between border-b border-border bg-surface-subtle/45 px-4 py-2.5 text-xs">
                   <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-muted-foreground">
                     <input
                       type="checkbox"
@@ -773,7 +773,7 @@ export function JobsPage() {
                       </div>
 
                       {signalHint ? (
-                        <p className="rounded-lg border border-border bg-surface-subtle/50 px-3 py-2 text-xs leading-5 text-muted-foreground break-words">
+                        <p className="rounded-[8px] border border-border bg-surface-subtle/55 px-3 py-2 text-xs leading-5 text-muted-foreground break-words">
                           {signalHint}
                         </p>
                       ) : null}
@@ -787,7 +787,7 @@ export function JobsPage() {
                           </Button>
                         ) : (
                           <Button
-                            variant="secondary"
+                            variant="default"
                             size="sm"
                             className="flex-1"
                             disabled={isApplying}
@@ -838,7 +838,7 @@ export function JobsPage() {
               />
             </>
           ) : (
-            /* Desktop Fixed-Layout Table (>= 1024px) */
+            /* Desktop Fixed-Layout Ledger Table (>= 1024px) */
             <>
               <Table
                 className={cn(
@@ -860,10 +860,10 @@ export function JobsPage() {
                       </TableHead>
                     ) : null}
                     <TableHead>Role &amp; company</TableHead>
-                    <TableHead className="w-[168px]">Location &amp; mode</TableHead>
-                    <TableHead className="w-[212px]">Decision</TableHead>
-                    <TableHead className="hidden xl:table-cell w-[132px]">Discovered</TableHead>
-                    <TableHead className="w-[260px] text-right">Actions</TableHead>
+                    <TableHead className="w-[172px]">Location &amp; mode</TableHead>
+                    <TableHead className="w-[220px]">Verification</TableHead>
+                    <TableHead className="hidden xl:table-cell w-[128px]">Discovered</TableHead>
+                    <TableHead className="w-[256px] text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -920,7 +920,9 @@ export function JobsPage() {
                                 {job.is_repost ? <Badge variant="muted">Repost</Badge> : null}
                               </div>
                               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                {job.company_name ?? "Unknown company"}
+                                <span className="text-foreground-secondary">
+                                  {job.company_name ?? "Unknown company"}
+                                </span>
                                 {job.seniority ? ` · ${job.seniority.replace("_", " ")}` : ""}
                                 <span
                                   className="xl:hidden font-mono tabular-nums"
@@ -935,7 +937,10 @@ export function JobsPage() {
                         </TableCell>
                         <TableCell className="min-w-0">
                           <div className="space-y-1">
-                            <p className="truncate text-sm text-foreground-secondary" title={locSummary}>
+                            <p
+                              className="truncate text-sm text-foreground-secondary"
+                              title={locSummary}
+                            >
                               {locSummary}
                             </p>
                             {job.work_mode ? (

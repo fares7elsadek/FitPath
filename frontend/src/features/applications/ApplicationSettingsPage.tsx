@@ -147,6 +147,7 @@ export function ApplicationSettingsPage() {
         badge={isDirty ? <Badge variant="warning">Unsaved changes</Badge> : undefined}
         actions={
           <Button
+            variant="brand"
             size="sm"
             disabled={updateSettings.isPending || !isDirty}
             onClick={() => void handleSave()}
@@ -163,13 +164,13 @@ export function ApplicationSettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="border-b border-border pb-4">
             <CardTitle>PDF filename configuration</CardTitle>
             <CardDescription>
               Controls the filename of downloaded CV and cover letter PDFs
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             <div className="space-y-1.5">
               <Label htmlFor="cand-name">Your full name</Label>
               <Input
@@ -194,8 +195,8 @@ export function ApplicationSettingsPage() {
                 <code className="font-mono">{"{doc_type}"}</code>
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-surface-subtle/50 p-3.5 text-xs space-y-1.5">
-              <p className="font-medium text-muted-foreground">Live preview</p>
+            <div className="rounded-[10px] border border-border bg-surface-subtle/55 p-3.5 text-xs space-y-1.5">
+              <p className="font-medium text-muted-foreground">Live output preview</p>
               <p className="break-all font-mono text-foreground">
                 {previewFilename(filenamePattern, candidateName, "CV")}
               </p>
@@ -207,14 +208,14 @@ export function ApplicationSettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="border-b border-border pb-4">
             <CardTitle>Base RenderCV YAML (optional)</CardTitle>
             <CardDescription>
               Injected whenever your prompt uses <code className="font-mono">[base_cv_yaml]</code>{" "}
               and pre-filled into new applications
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 pt-5">
             <Textarea
               aria-label="Base CV YAML"
               rows={10}
@@ -229,7 +230,7 @@ export function ApplicationSettingsPage() {
             {testCvError ? (
               <div
                 role="alert"
-                className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
+                className="rounded-[8px] border border-status-danger-border bg-status-danger-bg p-3 font-mono text-xs text-status-danger whitespace-pre-wrap break-words"
               >
                 {testCvError}
               </div>
@@ -254,14 +255,14 @@ export function ApplicationSettingsPage() {
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-border pb-4">
           <CardTitle>AI prompt template (CV &amp; cover letter)</CardTitle>
           <CardDescription>
             Click any placeholder to append it. FitPath replaces{" "}
             <code className="font-mono">[job_description]</code> and other tokens automatically.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 pt-5">
           <div className="flex flex-wrap gap-1.5">
             {placeholders.map((ph) => (
               <button
@@ -270,7 +271,7 @@ export function ApplicationSettingsPage() {
                 onClick={() =>
                   setPromptTemplate((prev) => `${prev}${prev.endsWith("\n") ? "" : "\n"}${ph}`)
                 }
-                className="min-h-9 sm:min-h-0 rounded-md border border-border bg-surface-subtle/60 px-2.5 py-1 font-mono text-xs text-foreground transition-colors duration-150 hover:border-input hover:bg-surface-elevated cursor-pointer"
+                className="min-h-9 sm:min-h-0 rounded-[6px] border border-border bg-surface-subtle/70 px-2.5 py-1 font-mono text-xs text-foreground transition-colors duration-150 hover:border-brand-border hover:bg-brand-subtle hover:text-brand cursor-pointer"
               >
                 {ph}
               </button>

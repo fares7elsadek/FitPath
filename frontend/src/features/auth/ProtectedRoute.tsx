@@ -1,7 +1,6 @@
-import { Loader2 } from "lucide-react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
-import { FitPathMark } from "@/components/brand/FitPathLogo";
+import { FitPathWordmark } from "@/components/brand/FitPathLogo";
 import { useAuth } from "@/features/auth/AuthContext";
 
 export function ProtectedRoute() {
@@ -10,11 +9,11 @@ export function ProtectedRoute() {
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-4">
-        <FitPathMark size="lg" />
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" strokeWidth={1.5} />
-          <span>Restoring session…</span>
+      <div className="fp-dot-grid flex min-h-dvh flex-col items-center justify-center gap-4 bg-sidebar px-4">
+        <FitPathWordmark size="lg" />
+        <div className="w-40 space-y-2 text-center">
+          <div className="fp-loading-bar h-0.5 w-full overflow-hidden rounded-full bg-surface-elevated" />
+          <p className="font-mono text-xs text-muted-foreground">Restoring workspace…</p>
         </div>
       </div>
     );

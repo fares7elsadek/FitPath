@@ -340,7 +340,7 @@ export function NewSourcePage() {
   const companies = companiesQuery.data?.items ?? [];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         backTo="/sources"
         backLabel="Job Sources"
@@ -348,11 +348,11 @@ export function NewSourcePage() {
         description="Auto-detect a careers URL, bulk-import multiple pages, or configure an ATS manually"
       />
 
-      {/* Mode Switcher — segmented control bar */}
+      {/* Mode Switcher — recessed architectural control bar */}
       <div
         role="group"
         aria-label="Source creation mode"
-        className="grid grid-cols-1 gap-1 rounded-xl border border-border bg-card p-1 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-1 rounded-[12px] border border-border bg-surface-subtle/75 p-1 sm:grid-cols-3"
       >
         <button
           type="button"
@@ -363,11 +363,11 @@ export function NewSourcePage() {
           }}
           className={
             mode === "detect"
-              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
-              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:text-foreground cursor-pointer"
           }
         >
-          <Radar className="h-4 w-4" strokeWidth={1.5} />
+          <Radar className={mode === "detect" ? "h-4 w-4 text-brand" : "h-4 w-4"} strokeWidth={1.5} />
           Auto-detect URL
         </button>
         <button
@@ -379,11 +379,11 @@ export function NewSourcePage() {
           }}
           className={
             mode === "bulk"
-              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
-              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:text-foreground cursor-pointer"
           }
         >
-          <ListPlus className="h-4 w-4" strokeWidth={1.5} />
+          <ListPlus className={mode === "bulk" ? "h-4 w-4 text-brand" : "h-4 w-4"} strokeWidth={1.5} />
           Bulk import URLs
         </button>
         <button
@@ -395,11 +395,11 @@ export function NewSourcePage() {
           }}
           className={
             mode === "manual"
-              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
-              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:bg-surface-subtle hover:text-foreground cursor-pointer"
+              ? "fp-nav-active inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-border px-3 text-sm font-medium text-foreground transition-colors duration-150 cursor-pointer"
+              : "inline-flex min-h-10 sm:min-h-0 sm:h-9 items-center justify-center gap-2 rounded-[8px] border border-transparent px-3 text-sm font-normal text-muted-foreground transition-colors duration-150 hover:text-foreground cursor-pointer"
           }
         >
-          <Wrench className="h-4 w-4" strokeWidth={1.5} />
+          <Wrench className={mode === "manual" ? "h-4 w-4 text-brand" : "h-4 w-4"} strokeWidth={1.5} />
           Manual ATS config
         </button>
       </div>
@@ -519,6 +519,7 @@ export function NewSourcePage() {
                   </Button>
                   <Button
                     type="submit"
+                    variant="brand"
                     disabled={bulkCreateSources.isPending || parsedBulkUrls.length === 0}
                   >
                     {bulkCreateSources.isPending ? (
@@ -1158,6 +1159,7 @@ export function NewSourcePage() {
                   </Button>
                   <Button
                     type="submit"
+                    variant="brand"
                     disabled={createSource.isPending || triggerScan.isPending}
                   >
                     {createSource.isPending || triggerScan.isPending ? (

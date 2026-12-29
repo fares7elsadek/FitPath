@@ -282,7 +282,7 @@ export function AIModelsSection() {
               the highest-priority enabled model with remaining quota and rolls over automatically.
             </CardDescription>
           </div>
-          <Button size="sm" onClick={openCreateDialog} className="shrink-0">
+          <Button variant="brand" size="sm" onClick={openCreateDialog} className="shrink-0">
             <Plus className="h-4 w-4" strokeWidth={1.5} />
             Add model
           </Button>
@@ -461,14 +461,14 @@ export function AIModelsSection() {
                         >
                           <div
                             className={cn(
-                              "h-full rounded-full transition-[width] duration-200",
+                              "h-full w-full transition-transform duration-200 origin-left",
                               pct >= 100
                                 ? "bg-status-warning"
                                 : m.enabled
                                   ? "bg-agent"
                                   : "bg-muted-foreground/40",
                             )}
-                            style={{ width: `${pct}%` }}
+                            style={{ transform: `scaleX(${pct / 100})` }}
                           />
                         </div>
                       </div>
@@ -775,7 +775,7 @@ export function AIModelsSection() {
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSaving}>
+              <Button type="submit" variant="brand" disabled={isSaving}>
                 {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {isSaving
                   ? "Saving…"
