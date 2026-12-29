@@ -27,7 +27,7 @@ export function ErrorState({
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[10px] border border-status-danger-border bg-card text-status-danger">
         <AlertCircle className="h-4 w-4" strokeWidth={1.5} />
       </div>
-      <h3 className="font-display text-lg font-normal text-foreground">{title}</h3>
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
       <p className="mt-1 max-w-md text-[13px] leading-5 text-muted-foreground">{description}</p>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">

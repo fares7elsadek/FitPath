@@ -40,8 +40,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
 
     return (
-      <div className="fp-dot-grid flex min-h-dvh items-center justify-center bg-sidebar px-4 py-12 text-foreground">
-        <div className="w-full max-w-md rounded-[18px] border border-border bg-card p-7 text-center space-y-5 shadow-[0_12px_36px_rgba(22,24,23,0.08)] dark:shadow-none">
+      <div className="fp-dot-grid flex min-h-dvh items-center justify-center bg-background px-4 py-12 text-foreground">
+        <div className="w-full max-w-md rounded-[16px] border border-border bg-card p-7 text-center space-y-5">
           <div className="flex justify-center">
             <FitPathWordmark size="md" />
           </div>
@@ -49,9 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <AlertCircle className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-xl font-normal text-foreground">
-              Something interrupted this view
-            </h1>
+            <h1 className="text-lg font-semibold text-foreground">Something interrupted this view</h1>
             <p className="text-xs leading-5 text-muted-foreground break-words">
               {this.state.errorMessage ?? "FitPath encountered an unexpected error."}
             </p>

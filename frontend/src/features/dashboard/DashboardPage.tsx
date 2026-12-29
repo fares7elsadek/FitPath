@@ -2,7 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
+  Bookmark,
+  Briefcase,
+  CheckCircle2,
+  ClipboardList,
   Loader2,
+  MapPin,
   Play,
   Plus,
   Radar,
@@ -26,7 +32,7 @@ import { toast } from "sonner";
 import { useApplicationsBoardQuery } from "@/api/queries/applications";
 import { useCompaniesQuery } from "@/api/queries/companies";
 import { filterKeys } from "@/api/queries/filters";
-import { useJobStatsQuery } from "@/api/queries/jobs";
+import { useJobsQuery, useJobStatsQuery } from "@/api/queries/jobs";
 import {
   useSourcesQuery,
   useTriggerScanMutation,
@@ -37,12 +43,14 @@ import {
   FitpathyRunButton,
   FitpathyStatusBadge,
 } from "@/components/brand/FitpathyRunPanel";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SegmentedTabs } from "@/components/common/SegmentedTabs";
 import { StatCard } from "@/components/common/StatCard";
 import { ProviderBadge, SourceHealthBadge } from "@/components/common/StatusBadges";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -53,8 +61,14 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFitpathyRunner } from "@/features/filters/useFitpathyRunner";
+import { DecisionBadge, MatchScorePill } from "@/features/jobs/JobsPage";
 import { toUiError } from "@/lib/errors";
-import { formatAbsoluteTime, formatCompactRelativeTime } from "@/lib/format";
+import {
+  formatAbsoluteTime,
+  formatCompactRelativeTime,
+  formatSalaryRange,
+  isNewWithinHours,
+} from "@/lib/format";
 import { getSourceHealth } from "@/lib/source-health";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +79,7 @@ export function DashboardPage() {
   const sourcesQuery = useSourcesQuery({ page: 1, size: 100 }, { refetchInterval: 30_000 });
   const companiesQuery = useCompaniesQuery({ page: 1, size: 1 });
   const jobStatsQuery = useJobStatsQuery({ refetchInterval: 30_000 });
+  const recentJobsQuery = useJobsQuery({ page: 1, size: 6, status: "open", sort: "newest" });
   const appBoardQuery = useApplicationsBoardQuery(false, { refetchInterval: 30_000 });
   const fitpathy = useFitpathyRunner();
 
@@ -160,21 +175,27 @@ export function DashboardPage() {
     void sourcesQuery.refetch();
     void companiesQuery.refetch();
     void jobStatsQuery.refetch();
+    void recentJobsQuery.refetch();
     void appBoardQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: filterKeys.aiStatus() });
   }
 
   const isSourcesLoading = sourcesQuery.isLoading || companiesQuery.isLoading;
   const isAnyFetching =
-    sourcesQuery.isFetching || jobStatsQuery.isFetching || appBoardQuery.isFetching;
+    sourcesQuery.isFetching ||
+    jobStatsQuery.isFetching ||
+    appBoardQuery.isFetching ||
+    recentJobsQuery.isFetching;
   const hasAnyError =
     sourcesQuery.isError || jobStatsQuery.isError || appBoardQuery.isError;
 
+  const totalOpenJobs = jobStatsQuery.data?.total_open ?? 0;
   const fitpathyCount = jobStatsQuery.data?.by_decision.approved_by_fitpathy ?? 0;
   const relevantCount = jobStatsQuery.data?.by_decision.relevant ?? 0;
   const reviewCount = jobStatsQuery.data?.by_decision.needs_review ?? 0;
   const rejectedCount = jobStatsQuery.data?.by_decision.rejected ?? 0;
   const newToday = jobStatsQuery.data?.new_today ?? 0;
+  const newWeek = jobStatsQuery.data?.new_last_7_days ?? 0;
   const totalClassified = Math.max(1, fitpathyCount + relevantCount + reviewCount + rejectedCount);
 
   const appCounts = appBoardQuery.data?.counts_by_status ?? {};
@@ -187,12 +208,15 @@ export function DashboardPage() {
     (appCounts.final_interview ?? 0);
   const offersCount = (appCounts.offer ?? 0) + (appCounts.hired ?? 0);
   const overdueFollowUps = appBoardQuery.data?.overdue_follow_ups ?? 0;
+  const totalActiveApps = appBoardQuery.data?.total_active ?? 0;
   const totalAppsInFunnel = Math.max(1, preparingCount + appliedCount + interviewCount + offersCount);
 
   const aiStatus = fitpathy.aiStatus;
   const agentName = fitpathy.agentName;
   const agentPending = fitpathy.pendingJobs;
   const agentQuotaPct = fitpathy.quotaPct;
+
+  const recentJobs = recentJobsQuery.data?.items ?? [];
 
   const pipelineRows = [
     {
@@ -206,57 +230,57 @@ export function DashboardPage() {
       label: "Relevant",
       count: relevantCount,
       pct: Math.round((relevantCount / totalClassified) * 100),
-      barClass: "bg-foreground/75",
+      barClass: "bg-status-info",
       to: "/jobs?decision=relevant",
     },
     {
       label: "Needs review",
       count: reviewCount,
       pct: Math.round((reviewCount / totalClassified) * 100),
-      barClass: "bg-muted-foreground/55",
+      barClass: "bg-status-warning",
       to: "/jobs?decision=needs_review",
     },
     {
       label: "Rejected",
       count: rejectedCount,
       pct: Math.round((rejectedCount / totalClassified) * 100),
-      barClass: "bg-muted-foreground/30",
+      barClass: "bg-muted-foreground/35",
       to: "/jobs?decision=rejected",
     },
   ];
 
   const applicationRows = [
     {
-      label: "Preparing",
+      label: "Saved / preparing",
       count: preparingCount,
       pct: Math.round((preparingCount / totalAppsInFunnel) * 100),
-      barClass: "bg-muted-foreground/40",
+      barClass: "bg-status-warning",
     },
     {
       label: "Applied",
       count: appliedCount,
       pct: Math.round((appliedCount / totalAppsInFunnel) * 100),
-      barClass: "bg-muted-foreground/65",
+      barClass: "bg-status-info",
     },
     {
       label: "Interviews",
       count: interviewCount,
       pct: Math.round((interviewCount / totalAppsInFunnel) * 100),
-      barClass: "bg-foreground/80",
+      barClass: "bg-brand",
     },
     {
       label: "Offers & hired",
       count: offersCount,
       pct: Math.round((offersCount / totalAppsInFunnel) * 100),
-      barClass: "bg-brand",
+      barClass: "bg-status-success",
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Dashboard"
-        description="Live ATS discovery velocity, Fitpathy verification queue, and application pipeline"
+        description="Real-time job discovery pulse, Fitpathy AI evaluations, and ATS sync health"
         actions={
           <>
             <Button
@@ -273,7 +297,7 @@ export function DashboardPage() {
             </Button>
             <Button asChild variant="brand" size="sm">
               <Link to="/sources/new">
-                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                <Plus className="h-4 w-4" strokeWidth={2} />
                 Add source
               </Link>
             </Button>
@@ -289,14 +313,23 @@ export function DashboardPage() {
         />
       ) : null}
 
-      {/* Unified Architectural Metric Ledger — crisp 1px hairline grid */}
+      {/* Compact High-Density Developer KPI Strip */}
       <section
         aria-label="Job search highlights"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border shadow-[0_1px_3px_rgba(22,24,23,0.035)] dark:shadow-none lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-5"
       >
         <StatCard
-          variant="ledger"
-          label="Relevant jobs"
+          icon={<Briefcase className="h-3.5 w-3.5" strokeWidth={1.5} />}
+          label="Discovered jobs"
+          value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : totalOpenJobs}
+          hint={
+            jobStatsQuery.isError ? "Failed to load" : `+${newToday} today · ${newWeek} in 7d`
+          }
+          to="/jobs?decision=all"
+        />
+        <StatCard
+          icon={<CheckCircle2 className="h-3.5 w-3.5 text-status-info" strokeWidth={1.5} />}
+          label="Matching rules"
           value={
             jobStatsQuery.isLoading
               ? null
@@ -307,63 +340,57 @@ export function DashboardPage() {
           hint={
             jobStatsQuery.isError
               ? "Failed to load"
-              : fitpathyCount > 0
-                ? `${fitpathyCount} by ${agentName} · ${newToday} new today`
-                : `${newToday} new in 24h`
+              : `${reviewCount} awaiting review`
           }
+          to="/jobs?decision=relevant"
+        />
+        <StatCard
           tone={fitpathyCount > 0 ? "agent" : "default"}
-          to={fitpathyCount > 0 ? "/jobs?decision=approved_by_fitpathy" : "/jobs?decision=relevant"}
+          label="High relevance"
+          value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : fitpathyCount}
+          hint={
+            jobStatsQuery.isError
+              ? "Failed to load"
+              : `Verified by ${agentName}`
+          }
+          to="/jobs?decision=approved_by_fitpathy"
         />
         <StatCard
-          variant="ledger"
-          label="Needs review"
-          value={jobStatsQuery.isLoading ? null : jobStatsQuery.isError ? "—" : reviewCount}
-          hint={jobStatsQuery.isError ? "Failed to load" : "Awaiting triage"}
-          tone={reviewCount > 0 ? "warning" : "default"}
-          to="/jobs?decision=needs_review"
+          icon={<Bookmark className="h-3.5 w-3.5 text-status-warning" strokeWidth={1.5} />}
+          label="Saved"
+          value={appBoardQuery.isLoading ? null : appBoardQuery.isError ? "—" : preparingCount}
+          hint={appBoardQuery.isError ? "Failed to load" : `${totalActiveApps} active in tracker`}
+          to="/applications"
         />
         <StatCard
-          variant="ledger"
-          label="Active applications"
+          icon={<ClipboardList className="h-3.5 w-3.5 text-brand" strokeWidth={1.5} />}
+          label="In progress"
           value={
             appBoardQuery.isLoading
               ? null
               : appBoardQuery.isError
                 ? "—"
-                : (appBoardQuery.data?.total_active ?? 0)
+                : appliedCount + interviewCount + offersCount
           }
-          hint={appBoardQuery.isError ? "Failed to load" : `${interviewCount} in interview stages`}
-          tone={interviewCount > 0 ? "info" : "default"}
-          to="/applications"
-        />
-        <StatCard
-          variant="ledger"
-          label="Follow-ups due"
-          value={appBoardQuery.isLoading ? null : appBoardQuery.isError ? "—" : overdueFollowUps}
           hint={
             appBoardQuery.isError
               ? "Failed to load"
               : overdueFollowUps > 0
-                ? "Action needed today"
-                : "All caught up"
+                ? `${overdueFollowUps} follow-up${overdueFollowUps === 1 ? "" : "s"} due`
+                : `${interviewCount} interviews · ${offersCount} offers`
           }
           tone={overdueFollowUps > 0 ? "danger" : "default"}
           to="/applications"
+          className="col-span-2 lg:col-span-1"
         />
       </section>
 
-      {/* Fitpathy Operational Command Strip */}
+      {/* Latest AI Evaluation Activity Strip */}
       {aiStatus ? (
-        <Card
-          className={cn(
-            "overflow-hidden",
-            aiStatus.enabled && "border-l-[3px] border-l-agent",
-            fitpathy.isRunning && "border-agent-border",
-          )}
-        >
-          <CardContent className="p-4 sm:p-5 space-y-3">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-start gap-3.5 min-w-0">
+        <Card className={cn(fitpathy.isRunning && "border-agent-border")}>
+          <CardContent className="p-4 space-y-3">
+            <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
                 <FitpathyAvatar
                   size="md"
                   state={
@@ -378,25 +405,27 @@ export function DashboardPage() {
                 />
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-medium text-foreground">{agentName} verification</h2>
+                    <h2 className="text-sm font-semibold text-foreground">
+                      {agentName} AI evaluation
+                    </h2>
                     <FitpathyStatusBadge runner={fitpathy} />
                     {aiStatus.model_id ? (
-                      <span className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                      <span className="rounded-[6px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground-secondary">
                         {aiStatus.model_id}
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-[13px] leading-5 text-muted-foreground">
+                  <p className="text-xs leading-5 text-muted-foreground">
                     {!aiStatus.enabled
-                      ? "Enable Fitpathy in Job Filters to score discovered roles against your background"
+                      ? "Configure an AI model in Job Filters to score incoming postings against your background"
                       : fitpathy.isRunning
                         ? fitpathy.statusMessage
                         : agentPending > 0
-                          ? `${fitpathy.statusMessage} · ${fitpathyCount} approved so far`
-                          : `${fitpathyCount} open job${fitpathyCount === 1 ? "" : "s"} approved across ${stats.enabledCount} active ATS source${stats.enabledCount === 1 ? "" : "s"}`}
+                          ? `${fitpathy.statusMessage} · ${fitpathyCount} high-relevance matches verified`
+                          : `${fitpathyCount} open job${fitpathyCount === 1 ? "" : "s"} approved across ${stats.enabledCount} synced ATS source${stats.enabledCount === 1 ? "" : "s"}`}
                   </p>
                   {aiStatus.enabled && aiStatus.daily_batch_limit > 0 ? (
-                    <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 text-xs text-muted-foreground">
                       <div className="flex items-center gap-2">
                         <span>Daily quota</span>
                         <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-subtle">
@@ -411,8 +440,9 @@ export function DashboardPage() {
                           {aiStatus.batches_used_today}/{aiStatus.daily_batch_limit}
                         </span>
                       </div>
-                      <span className="text-border">·</span>
-                      <span className="font-mono tabular-nums">Batch {aiStatus.batch_size}</span>
+                      <span className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        Batch {aiStatus.batch_size}
+                      </span>
                     </div>
                   ) : null}
                 </div>
@@ -471,9 +501,9 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      {/* Needs Attention — only shown when failures exist */}
+      {/* Needs Attention — only shown when source failures exist */}
       {!isSourcesLoading && stats.needsAttention.length > 0 ? (
-        <Card className="border-status-warning-border border-l-[3px] border-l-status-warning">
+        <Card className="border-status-warning-border">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-status-warning">
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
@@ -491,7 +521,7 @@ export function DashboardPage() {
               return (
                 <div
                   key={source.id}
-                  className="flex flex-col gap-3 rounded-[10px] border border-border bg-surface-subtle/45 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-[10px] border border-border bg-surface-subtle p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -544,14 +574,143 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      {/* Main Asymmetric Data Row: Primary Chart (8 cols) + Ranked Pipeline Breakdown (4 cols) */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      {/* Recent Job Discoveries — daily.dev compact card strip */}
+      <section aria-label="Recent job discoveries" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+              Recent job discoveries
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Newest open postings synced across your active ATS feeds
+            </p>
+          </div>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/jobs">
+              Open full feed
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Link>
+          </Button>
+        </div>
+
+        {recentJobsQuery.isLoading ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <Skeleton className="h-36 w-full rounded-[14px]" />
+            <Skeleton className="h-36 w-full rounded-[14px]" />
+            <Skeleton className="h-36 w-full rounded-[14px]" />
+          </div>
+        ) : recentJobs.length === 0 ? (
+          <EmptyState
+            icon={<Briefcase className="h-4 w-4" strokeWidth={1.5} />}
+            title="No discovered jobs yet"
+            description="Add company ATS feeds or trigger a scan to populate your developer job discovery feed."
+            action={
+              <Button asChild variant="brand" size="sm">
+                <Link to="/sources/new">Add your first ATS source</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {recentJobs.map((job) => {
+              const salary = formatSalaryRange(
+                job.salary_min,
+                job.salary_max,
+                job.salary_currency,
+                job.salary_interval,
+              );
+              const isNew = isNewWithinHours(job.first_seen_at, 24);
+              const loc =
+                job.locations_raw?.[0]?.raw && typeof job.locations_raw[0].raw === "string"
+                  ? job.locations_raw[0].raw
+                  : job.countries.join(", ") || "Location unspecified";
+
+              return (
+                <Link
+                  key={job.id}
+                  to={`/jobs/${job.id}`}
+                  className="fp-surface-interactive group flex flex-col justify-between gap-3 rounded-[14px] border border-border bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <CompanyLogo
+                          name={job.company_name ?? "Company"}
+                          logoUrl={job.company_logo_url}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-foreground-secondary">
+                            {job.company_name ?? "Unknown company"}
+                          </p>
+                          <p
+                            className="font-mono text-[11px] tabular-nums text-muted-foreground"
+                            title={formatAbsoluteTime(job.first_seen_at)}
+                          >
+                            {formatCompactRelativeTime(job.first_seen_at)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isNew ? <Badge variant="default">New</Badge> : null}
+                        <ArrowUpRight
+                          strokeWidth={1.5}
+                          className="h-3.5 w-3.5 text-muted-foreground transition-colors duration-150 group-hover:text-brand"
+                        />
+                      </div>
+                    </div>
+
+                    <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-foreground group-hover:text-brand">
+                      {job.title}
+                    </h3>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <DecisionBadge
+                        decision={job.filter_decision}
+                        hasOverride={job.has_override}
+                        aiEvaluation={job.ai_evaluation}
+                      />
+                      {job.ai_evaluation &&
+                      !(
+                        job.filter_decision === "rejected" &&
+                        !job.has_override &&
+                        job.ai_evaluation.decision === "rejected"
+                      ) ? (
+                        <MatchScorePill
+                          percentage={job.ai_evaluation.match_percentage}
+                          agentName={job.ai_evaluation.agent_name}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
+                    <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                      <MapPin className="h-3 w-3 shrink-0" strokeWidth={1.5} />
+                      <span className="truncate">{loc}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
+                      {job.work_mode ? (
+                        <span className="capitalize text-foreground-secondary">{job.work_mode}</span>
+                      ) : null}
+                      {salary ? <span className="text-agent">{salary}</span> : null}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Main Asymmetric Data Row: Source Volume Chart (8 cols) + Pipeline Breakdown (4 cols) */}
+      <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-8 flex flex-col">
           <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <CardTitle>Postings by source</CardTitle>
               <CardDescription>
-                Latest open posting counts across highest-volume active ATS boards
+                Open role inventory synced from highest-volume ATS boards
               </CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm" className="shrink-0">
@@ -563,7 +722,7 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="flex-1 pt-5">
             {isSourcesLoading ? (
-              <Skeleton className="h-72 w-full" />
+              <Skeleton className="h-64 w-full" />
             ) : sourcesQuery.isError ? (
               <p className="py-12 text-center text-sm text-muted-foreground">
                 Unable to load posting counts right now
@@ -580,7 +739,7 @@ export function DashboardPage() {
                 }
               />
             ) : (
-              <div className="h-72 w-full min-w-0">
+              <div className="h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={stats.chartData}
@@ -599,7 +758,7 @@ export function DashboardPage() {
                         fontFamily: "var(--font-mono)",
                       }}
                       interval="preserveStartEnd"
-                      height={32}
+                      height={30}
                       tickMargin={8}
                       axisLine={{ stroke: "var(--color-border)" }}
                       tickLine={false}
@@ -615,7 +774,7 @@ export function DashboardPage() {
                       tickLine={false}
                     />
                     <Tooltip
-                      cursor={{ fill: "var(--color-surface-subtle)", opacity: 0.6 }}
+                      cursor={{ fill: "var(--color-surface-elevated)", opacity: 0.45 }}
                       formatter={(value: number) => [`${value} postings`, "Observed"]}
                       labelFormatter={(_label, payload) =>
                         String(payload?.[0]?.payload?.fullName ?? _label)
@@ -623,20 +782,19 @@ export function DashboardPage() {
                       contentStyle={{
                         backgroundColor: "var(--color-popover)",
                         border: "1px solid var(--color-input)",
-                        borderRadius: "8px",
+                        borderRadius: "10px",
                         fontSize: "12px",
                         color: "var(--color-popover-foreground)",
-                        boxShadow: "0 8px 24px rgba(22, 24, 23, 0.12)",
                       }}
                     />
-                    <Bar dataKey="postings" radius={[4, 4, 0, 0]} maxBarSize={34}>
+                    <Bar dataKey="postings" radius={[6, 6, 0, 0]} maxBarSize={34}>
                       {stats.chartData.map((entry, index) => (
                         <Cell
                           key={entry.fullName}
                           fill={
                             index === 0
                               ? "var(--color-brand)"
-                              : "color-mix(in oklab, var(--color-muted-foreground) 34%, transparent)"
+                              : "color-mix(in oklab, var(--color-foreground-secondary) 32%, transparent)"
                           }
                         />
                       ))}
@@ -648,7 +806,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Ranked Breakdown List (4 cols) — Jobs + Applications funnel */}
+        {/* Ranked Breakdown List (4 cols) */}
         <Card className="lg:col-span-4 flex flex-col justify-between">
           <div>
             <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
@@ -663,7 +821,7 @@ export function DashboardPage() {
                 </Link>
               </Button>
             </CardHeader>
-            <CardContent className="space-y-5 pt-5">
+            <CardContent className="space-y-4 pt-4">
               {jobStatsQuery.isLoading ? (
                 <div className="space-y-3">
                   <Skeleton className="h-6 w-full" />
@@ -671,12 +829,12 @@ export function DashboardPage() {
                   <Skeleton className="h-6 w-full" />
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {pipelineRows.map((row) => (
                     <Link
                       key={row.label}
                       to={row.to}
-                      className="group block space-y-1.5 rounded-[8px] p-1.5 -mx-1.5 transition-colors duration-150 hover:bg-surface-subtle"
+                      className="group block space-y-1.5 rounded-[8px] p-1.5 -mx-1.5 transition-colors duration-150 hover:bg-surface-elevated"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-foreground-secondary group-hover:text-foreground">
@@ -698,7 +856,7 @@ export function DashboardPage() {
               )}
 
               <div className="border-t border-border pt-4">
-                <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="mb-2.5 flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted-foreground">Applications</span>
                   <Link
                     to="/applications"
@@ -713,7 +871,7 @@ export function DashboardPage() {
                     <Skeleton className="h-5 w-full" />
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {applicationRows.map((row) => (
                       <div key={row.label} className="space-y-1">
                         <div className="flex items-center justify-between gap-2 text-xs">
@@ -738,8 +896,8 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Lower Row: Scan Activity (7 cols) + Discovery Engine Health (5 cols) */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      {/* Lower Row: Scan Activity (7 cols) + Source Synchronization Status (5 cols) */}
+      <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
@@ -757,7 +915,7 @@ export function DashboardPage() {
               ]}
             />
           </CardHeader>
-          <CardContent className="pt-3">
+          <CardContent className="pt-2">
             {isSourcesLoading ? (
               <div className="space-y-2.5 pt-2">
                 <Skeleton className="h-9 w-full" />
@@ -766,13 +924,13 @@ export function DashboardPage() {
               </div>
             ) : scanTab === "upcoming" ? (
               stats.upcoming.length === 0 ? (
-                <p className="py-6 text-sm text-muted-foreground">No enabled sources scheduled</p>
+                <p className="py-5 text-sm text-muted-foreground">No enabled sources scheduled</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {stats.upcoming.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between gap-3 py-3 text-sm"
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <Link
@@ -794,7 +952,7 @@ export function DashboardPage() {
                 </ul>
               )
             ) : stats.recent.length === 0 ? (
-              <p className="py-6 text-sm text-muted-foreground">
+              <p className="py-5 text-sm text-muted-foreground">
                 No completed scans yet. Trigger a scan from Job Sources.
               </p>
             ) : (
@@ -802,7 +960,7 @@ export function DashboardPage() {
                 {stats.recent.map((s) => (
                   <li
                     key={s.id}
-                    className="flex items-center justify-between gap-3 py-3 text-sm"
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <Link
@@ -831,8 +989,8 @@ export function DashboardPage() {
         <Card className="lg:col-span-5">
           <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
             <div className="space-y-0.5">
-              <CardTitle>Discovery engine</CardTitle>
-              <CardDescription>Tracked ATS boards and organizations</CardDescription>
+              <CardTitle>Source synchronization</CardTitle>
+              <CardDescription>Tracked ATS connectors and organizations</CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm">
               <Link to="/filters">
@@ -841,7 +999,7 @@ export function DashboardPage() {
               </Link>
             </Button>
           </CardHeader>
-          <CardContent className="pt-3">
+          <CardContent className="pt-2">
             {isSourcesLoading ? (
               <div className="space-y-3 pt-2">
                 <Skeleton className="h-8 w-full" />
@@ -850,7 +1008,7 @@ export function DashboardPage() {
               </div>
             ) : (
               <dl className="divide-y divide-border text-sm">
-                <div className="flex items-center justify-between py-3">
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-foreground-secondary">Configured sources</dt>
                   <dd>
                     <Link
@@ -861,7 +1019,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-3">
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-foreground-secondary">Active &amp; scheduled</dt>
                   <dd>
                     <Link
@@ -872,7 +1030,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-3">
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-foreground-secondary">Degraded</dt>
                   <dd
                     className={cn(
@@ -883,7 +1041,7 @@ export function DashboardPage() {
                     {stats.failingCount}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-3">
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-foreground-secondary">Auto-paused</dt>
                   <dd>
                     <Link
@@ -899,7 +1057,7 @@ export function DashboardPage() {
                     </Link>
                   </dd>
                 </div>
-                <div className="flex items-center justify-between py-3">
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-foreground-secondary">Tracked companies</dt>
                   <dd>
                     <Link

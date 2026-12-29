@@ -115,8 +115,8 @@ export function FitpathyRunButton({
 }
 
 /**
- * Live Fitpathy execution strip — appears automatically while draining
- * the evaluation queue or paused on rate limit / quota / error.
+ * Live Fitpathy telemetry banner — displayed while draining the queue
+ * or paused on rate limit / daily quota / worker error.
  */
 export function FitpathyLiveBanner({
   runner,
@@ -175,7 +175,7 @@ export function FitpathyLiveBanner({
               </span>
               <FitpathyStatusBadge runner={runner} />
               {aiStatus.model_id ? (
-                <span className="rounded-[5px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                <span className="rounded-[6px] border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {aiStatus.model_id}
                 </span>
               ) : null}

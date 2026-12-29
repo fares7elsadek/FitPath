@@ -16,8 +16,8 @@ const AVATAR_SIZES: Record<"xs" | "sm" | "md" | "lg", string> = {
 };
 
 /**
- * Fitpathy Calibration Diamond — faceted cartographic compass rose in Veridian Pine.
- * Flat geometric strokes and solid center facet; zero AI sparkles or neon glows.
+ * Fitpathy Radar Node — geometric octagon-diamond calibration mark in Electric Emerald.
+ * Pure vector geometry, flat solid strokes, zero AI sparkles or neon blurs.
  */
 export function FitpathyAvatar({
   size = "md",
@@ -40,12 +40,17 @@ export function FitpathyAvatar({
       >
         <svg viewBox="0 0 16 16" fill="none" className="h-full w-full">
           <path
-            d="M8 1.75L14.25 8L8 14.25L1.75 8L8 1.75Z"
+            d="M8 1.5L14.5 8L8 14.5L1.5 8L8 1.5Z"
             className={isOffline ? "stroke-muted-foreground" : "stroke-agent"}
             strokeWidth="1.5"
           />
-          <path
-            d="M8 5.25L10.75 8L8 10.75L5.25 8L8 5.25Z"
+          <rect
+            x="6"
+            y="6"
+            width="4"
+            height="4"
+            rx="1"
+            transform="rotate(45 8 8)"
             className={isOffline ? "fill-muted-foreground" : "fill-agent"}
           />
         </svg>
@@ -56,7 +61,7 @@ export function FitpathyAvatar({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center rounded-[8px] border select-none",
+        "relative inline-flex shrink-0 items-center justify-center rounded-[10px] border select-none",
         isOffline
           ? "border-border bg-surface-subtle text-muted-foreground"
           : "border-agent-border bg-agent-bg text-agent",
@@ -68,21 +73,18 @@ export function FitpathyAvatar({
       <svg
         viewBox="0 0 24 24"
         fill="none"
-        className={cn("h-[62%] w-[62%]", isThinking && "animate-spin")}
-        style={isThinking ? { animationDuration: "3.6s" } : undefined}
+        className={cn("h-[60%] w-[60%]", isThinking && "animate-spin")}
+        style={isThinking ? { animationDuration: "3.2s" } : undefined}
       >
         <path
-          d="M12 2.75L21.25 12L12 21.25L2.75 12L12 2.75Z"
+          d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z"
           stroke="currentColor"
-          strokeWidth="1.6"
+          strokeWidth="1.65"
         />
         <path
-          d="M12 2.75V6.5M12 17.5V21.25M2.75 12H6.5M17.5 12H21.25"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeOpacity="0.45"
+          d="M12 7.5L16.5 12L12 16.5L7.5 12L12 7.5Z"
+          fill="currentColor"
         />
-        <path d="M12 8.25L15.75 12L12 15.75L8.25 12L12 8.25Z" fill="currentColor" />
       </svg>
       {!isOffline && isThinking ? (
         <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-card bg-agent" />

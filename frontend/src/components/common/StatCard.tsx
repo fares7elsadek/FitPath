@@ -43,6 +43,7 @@ export function StatCard({
   label,
   value,
   hint,
+  icon,
   tone = "default",
   to,
   action,
@@ -60,42 +61,44 @@ export function StatCard({
         isLedger
           ? cn(
               "bg-card transition-colors duration-150",
-              compact ? "p-3.5 sm:p-4" : "p-3.5 sm:p-5",
-              to && "hover:bg-surface-subtle/65",
+              compact ? "p-3.5 sm:p-4" : "p-3.5 sm:p-4",
+              to && "hover:bg-surface-elevated",
             )
           : cn(
-              "rounded-[14px] border border-border bg-card shadow-[0_1px_3px_rgba(22,24,23,0.035)] dark:shadow-none",
-              compact ? "p-3.5 sm:p-4" : "p-4 sm:p-5",
+              "rounded-[14px] border border-border bg-card",
+              compact ? "p-3.5 sm:p-4" : "p-4",
               to && "fp-surface-interactive",
             ),
-        className,
+        !to && className,
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs sm:text-[13px] font-normal leading-4 text-muted-foreground">
-          {dotClass ? (
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-2 text-xs font-medium text-foreground-secondary">
+          {icon ? (
+            <span className="text-muted-foreground">{icon}</span>
+          ) : dotClass ? (
             <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)} />
           ) : null}
-          <span className="line-clamp-1">{label}</span>
+          <span className="truncate">{label}</span>
         </span>
         {action ? (
           action
         ) : to ? (
           <ArrowUpRight
             strokeWidth={1.5}
-            className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand"
+            className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
           />
         ) : null}
       </div>
 
-      <div className={cn(compact ? "mt-2.5" : "mt-3 sm:mt-3.5")}>
+      <div className={cn(compact ? "mt-2" : "mt-2.5")}>
         {value === null ? (
-          <Skeleton className="h-8 w-16" />
+          <Skeleton className="h-7 w-14" />
         ) : (
           <div
             className={cn(
-              "font-mono font-medium leading-none tracking-[-0.03em] tabular-nums",
-              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[32px]",
+              "font-mono font-semibold leading-none tracking-[-0.03em] tabular-nums",
+              compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[28px]",
               tone === "muted" ? "text-muted-foreground" : "text-foreground",
             )}
           >
@@ -103,7 +106,7 @@ export function StatCard({
           </div>
         )}
         {hint ? (
-          <p className="mt-2 line-clamp-2 text-xs leading-4 text-muted-foreground">{hint}</p>
+          <p className="mt-1.5 line-clamp-2 text-xs leading-4 text-muted-foreground">{hint}</p>
         ) : null}
       </div>
     </div>
@@ -114,8 +117,9 @@ export function StatCard({
       <Link
         to={to}
         className={cn(
-          "block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          "block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           !isLedger && "rounded-[14px]",
+          className,
         )}
       >
         {inner}

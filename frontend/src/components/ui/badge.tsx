@@ -9,14 +9,14 @@ const badgeStyles = cva(
     variants: {
       variant: {
         default: "border-brand-border bg-brand-subtle text-brand",
-        secondary: "border-border bg-surface-subtle text-foreground-secondary",
-        outline: "border-input/80 bg-transparent text-foreground-secondary",
+        secondary: "border-border bg-surface-elevated/80 text-foreground-secondary",
+        outline: "border-border bg-transparent text-foreground-secondary",
         success: "border-status-success-border bg-status-success-bg text-status-success",
         info: "border-status-info-border bg-status-info-bg text-status-info",
         warning: "border-status-warning-border bg-status-warning-bg text-status-warning",
         danger: "border-status-danger-border bg-status-danger-bg text-status-danger",
         fitpathy: "border-agent-border bg-agent-bg text-agent",
-        muted: "border-border bg-muted text-muted-foreground",
+        muted: "border-border bg-surface-subtle text-muted-foreground",
       },
     },
     defaultVariants: {

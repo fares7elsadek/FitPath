@@ -66,6 +66,57 @@ export function formatInterval(minutes: number): string {
 }
 
 /**
+ * Formats optional ATS salary metadata cleanly in compact tabular notation
+ * (e.g. "€75k–€95k / yr" or "$120k+ / yr").
+ */
+function parseFiniteNumber(value: number | string | null | undefined): number | null {
+  if (value == null || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function formatSalaryRange(
+  min?: number | string | null,
+  max?: number | string | null,
+  currency?: string | null,
+  interval?: string | null,
+): string | null {
+  const minVal = parseFiniteNumber(min);
+  const maxVal = parseFiniteNumber(max);
+  if (minVal == null && maxVal == null) return null;
+  const code = (currency || "USD").toUpperCase();
+  const sym =
+    code === "EUR"
+      ? "€"
+      : code === "GBP"
+        ? "£"
+        : code === "USD"
+          ? "$"
+          : `${code} `;
+  const fmt = (n: number) =>
+    n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n));
+  const suffix =
+    interval === "year" || interval === "annual"
+      ? "/yr"
+      : interval === "month"
+        ? "/mo"
+        : interval === "hour"
+          ? "/hr"
+          : "";
+  if (minVal != null && maxVal != null && minVal !== maxVal) {
+    return `${sym}${fmt(minVal)}–${sym}${fmt(maxVal)}${suffix}`;
+  }
+  const val = minVal ?? maxVal!;
+  return `${sym}${fmt(val)}${suffix}`;
+}
+
+export function isNewWithinHours(iso: string | null | undefined, hours = 24): boolean {
+  if (!iso) return false;
+  const ms = Date.now() - new Date(iso).getTime();
+  return !Number.isNaN(ms) && ms >= 0 && ms <= hours * 3600 * 1000;
+}
+
+/**
  * Converts a UTC/ISO timestamp into local `YYYY-MM-DDTHH:mm` format suitable
  * for `<input type="datetime-local">` without timezone drift.
  */
@@ -97,7 +148,6 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
     textarea.setAttribute("readonly", "");
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
-    textarea.style.pointerEvents = "none";
     document.body.appendChild(textarea);
     textarea.select();
     const ok = document.execCommand("copy");
