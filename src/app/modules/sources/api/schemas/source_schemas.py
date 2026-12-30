@@ -148,8 +148,9 @@ class SupportedProviderResponse(BaseModel):
     provider_kind: ProviderKind
     display_name: str
     implementation: Literal["native", "ats_scrapers"]
+    category: Literal["ats", "company_site", "gov_board", "job_board"] = "ats"
     tier: int
-    input_mode: Literal["slug", "url", "slug_or_url"]
+    input_mode: Literal["slug", "url", "slug_or_url", "none"]
     config_fields: list[ProviderConfigFieldResponse] = Field(default_factory=list)
 
 

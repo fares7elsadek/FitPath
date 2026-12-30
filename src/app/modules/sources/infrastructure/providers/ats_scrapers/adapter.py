@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 import hashlib
+import importlib.util
 import inspect
 import logging
 from typing import Any, ClassVar
@@ -86,12 +87,34 @@ def _normalize_target_key(target: str) -> str:
     return f"{normalized[:220]}:{digest}"
 
 
+def _has_cloakbrowser() -> bool:
+    """Return True when the optional cloakbrowser package is installed."""
+    return importlib.util.find_spec("cloakbrowser") is not None
+
+
 def _build_config_model_for_spec(spec: AtsScraperSpec) -> type[AtsScraperConfig]:
     """Create a spec-aware config model enforcing allowed options & URL requirements."""
     allowed_option_names = frozenset(field.name for field in spec.extra_options)
     option_types = {field.name: field.field_type for field in spec.extra_options}
+    default_target = spec.default_target
 
     class _SpecConfig(AtsScraperConfig):
+        target: str = (
+            Field(default=default_target, max_length=2048)
+            if default_target is not None
+            else Field(min_length=1, max_length=2048)
+        )
+
+        @model_validator(mode="before")
+        @classmethod
+        def _apply_default_target(cls, data: Any) -> Any:
+            if default_target is not None and isinstance(data, dict):
+                raw_target = data.get("target")
+                if raw_target is None or (isinstance(raw_target, str) and not raw_target.strip()):
+                    data = dict(data)
+                    data["target"] = default_target
+            return data
+
         @model_validator(mode="after")
         def _validate_spec(self) -> "_SpecConfig":
             if spec.input_mode == "url" and not self.target.startswith(("http://", "https://")):
@@ -115,7 +138,10 @@ def _build_config_model_for_spec(spec: AtsScraperSpec) -> type[AtsScraperConfig]
                     except (TypeError, ValueError) as exc:
                         raise ValueError(f"Option '{key}' must be an integer.") from exc
                 elif expected == "boolean":
-                    coerced[key] = bool(raw_val)
+                    if isinstance(raw_val, str):
+                        coerced[key] = raw_val.strip().lower() in {"1", "true", "yes", "on"}
+                    else:
+                        coerced[key] = bool(raw_val)
                 elif expected == "url":
                     val_str = str(raw_val).strip()
                     parsed = urlparse(val_str)
@@ -167,7 +193,11 @@ class AtsScrapersProvider:
     def _preflight_ssrf(self, config: AtsScraperConfig, ctx: ProviderContext) -> None:
         """Validate any caller-supplied URLs before handing control to ats-scrapers."""
         resolver = ctx.http_client._resolver
-        for candidate in (config.target, config.options.get("base_url")):
+        for candidate in (
+            config.target,
+            config.options.get("base_url"),
+            config.options.get("sitemap"),
+        ):
             if isinstance(candidate, str) and candidate.startswith(("http://", "https://")):
                 try:
                     validate_outbound_url(candidate, resolve_host=True, resolver=resolver)
@@ -267,15 +297,24 @@ def register_ats_scraper_providers(
     scan_timeout_seconds: float | None = None,
     include_descriptions: bool | None = None,
     allow_httpcloak: bool | None = None,
+    allow_browser: bool | None = None,
 ) -> list[ProviderKind]:
     """Register enabled ats-scrapers providers into FitPath's ProviderRegistry.
 
-    Never overwrites already-registered native FitPath providers, and skips any
-    provider whose scraper class is unavailable in the installed library version.
+    Never overwrites already-registered native FitPath providers, skips any
+    provider whose scraper class is unavailable in the installed library version,
+    and gates browser-only scrapers behind ``allow_browser`` + ``cloakbrowser`` availability.
     """
     target_registry = registry or default_provider_registry
 
-    if enabled is None or max_tier is None or scan_timeout_seconds is None or include_descriptions is None or allow_httpcloak is None:
+    if (
+        enabled is None
+        or max_tier is None
+        or scan_timeout_seconds is None
+        or include_descriptions is None
+        or allow_httpcloak is None
+        or allow_browser is None
+    ):
         try:
             settings = get_settings()
         except Exception:
@@ -284,7 +323,7 @@ def register_ats_scraper_providers(
         if enabled is None:
             enabled = settings.ats_scrapers_enabled if settings is not None else True
         if max_tier is None:
-            max_tier = settings.ats_scrapers_max_tier if settings is not None else 1
+            max_tier = settings.ats_scrapers_max_tier if settings is not None else 3
         if scan_timeout_seconds is None:
             scan_timeout_seconds = (
                 settings.ats_scrapers_scan_timeout_seconds if settings is not None else 180.0
@@ -297,6 +336,11 @@ def register_ats_scraper_providers(
             allow_httpcloak = (
                 settings.ats_scrapers_allow_httpcloak if settings is not None else True
             )
+        if allow_browser is None:
+            setting_browser = (
+                settings.ats_scrapers_allow_browser if settings is not None else True
+            )
+            allow_browser = setting_browser and _has_cloakbrowser()
 
     if not enabled:
         return []
@@ -304,7 +348,11 @@ def register_ats_scraper_providers(
     existing_kinds = set(target_registry.supported_kinds())
     registered: list[ProviderKind] = []
 
-    for spec in get_enabled_specs(max_tier=max_tier, allow_httpcloak=allow_httpcloak):
+    for spec in get_enabled_specs(
+        max_tier=max_tier,
+        allow_httpcloak=allow_httpcloak,
+        allow_browser=allow_browser,
+    ):
         if spec.kind in existing_kinds:
             continue
         if not ScraperRegistry.has_scraper(spec.ats_type):

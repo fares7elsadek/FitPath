@@ -15,6 +15,7 @@ FitPath automates the operational overhead of a targeted job search: it periodic
 
 ## Table of Contents
 
+- [Screenshots](#screenshots)
 - [System Architecture](#system-architecture)
 - [Fitpathy AI — Multi-Model Agent Evaluation](#fitpathy-ai--multi-model-agent-evaluation)
 - [Engineering Highlights](#engineering-highlights)
@@ -24,6 +25,24 @@ FitPath automates the operational overhead of a targeted job search: it periodic
 - [Quick Start](#quick-start)
 - [Testing & CI/CD](#testing--cicd)
 - [License](#license)
+
+---
+
+## Screenshots
+
+### Discovered Jobs Feed & Live Fitpathy AI Screening
+Deduplicated multi-ATS job feed with Stage-1 deterministic filtering tabs, live Fitpathy AI batch progress & daily quota telemetry, and one-click Apply / Reject actions.
+
+<p align="center">
+  <img src="docs/screenshots/discovered-jobs-feed.png" alt="FitPath Discovered Jobs feed showing live Fitpathy AI evaluation progress and filtered job cards" width="100%" />
+</p>
+
+### Job Detail & Explainable Fitpathy AI Breakdown
+Structured compatibility scoring against your profile and CV, explicit gate-failure reasoning, parsed skill/experience signals, persistent manual overrides, and linked deduplicated postings.
+
+<p align="center">
+  <img src="docs/screenshots/job-detail-fitpathy-ai.jpg" alt="FitPath Job Detail view showing Fitpathy AI evaluation score, missing skills, parsed requirements, and manual override controls" width="100%" />
+</p>
 
 ---
 
@@ -48,7 +67,7 @@ flowchart LR
     end
 
     subgraph External["External Integrations"]
-        ATS["52 ATS Providers\n(8 Native + 44 ats-scrapers)"]
+        ATS["145 Job Providers\n(8 Native + 137 ats-scrapers)"]
         LLM["Fitpathy Multi-AI Router\n(Priority · Quotas · Failover)"]
     end
 
@@ -102,15 +121,19 @@ flowchart LR
 ## Engineering Highlights
 
 ### 1. Multi-ATS Ingestion & Resilient Scanning (`sources`)
-- **52 supported ATS platforms**: 8 native FitPath providers (`Greenhouse`, `Lever`, `Ashby`, `Workable`, `Recruitee`, `Teamtailor`, `SmartRecruiters`, `Personio`) plus a declarative adapter catalog over `ats-scrapers` (26 Tier-1 global/enterprise platforms such as Workday, BambooHR, Rippling, iCIMS, SuccessFactors, Eightfold AI, Taleo, and 18 Tier-2 regional platforms).
-- **URL auto-detection & bulk import**: Detects the ATS provider and board slug from a company careers URL, creates missing company records, resolves logos, and supports bulk scheduling.
+- **145 supported providers** (143 active out of the box; 2 browser-backed providers gated on optional `cloakbrowser`):
+  - **8 native FitPath providers**: `Greenhouse`, `Lever`, `Ashby`, `Workable`, `Recruitee`, `Teamtailor`, `SmartRecruiters`, `Personio`.
+  - **94 ATS platforms & marketplaces** via `ats-scrapers`: 46 Tier-1 global/enterprise platforms (Workday, BambooHR, Rippling, iCIMS, SuccessFactors, Eightfold AI, Taleo, Oracle HCM Cloud, Avature, Comeet, Homerun, Factorial, BrassRing, Gusto, Paycor, Phenom, TalentBrew, Paradox, etc.), 42 Tier-2 regional/long-tail ATS platforms, and 6 multi-employer ATS bulk feeds.
+  - **14 direct company career sites**: Apple, Uber, Amazon, Google, Shopify, TikTok, ByteDance, Bending Spoons, JD.com, Magnit, Ping An, generic sitemap + JSON-LD `career_site`, plus optional `cloakbrowser`-backed Meta and Tesla.
+  - **29 public & commercial job boards**: 9 government boards (USAJOBS, EURES, Bundesagentur für Arbeit, Job Bank Canada, MyCareersFuture, Arbetsförmedlingen, etc.) and 20 commercial/niche boards (Remote OK, We Work Remotely, Y Combinator, Wellfound, Welcome to the Jungle, Built In, SEEK, etc.).
+- **URL auto-detection & bulk import**: Detects ATS boards, direct company career sites (e.g., `jobs.apple.com`, `uber.com/.../careers`, `amazon.jobs`), and job boards directly from URLs or embedded career page HTML, creates missing company records, resolves logos, and supports bulk scheduling.
 - **Fault-tolerant scanning**:
   - Per-host token-bucket rate limiting (`aiolimiter`), `Retry-After` handling, and exponential failure backoff with automatic source suspension after repeated failures.
   - **Anomaly drop guard**: Aborts ingestion instead of mass-closing jobs if a scan returns an unexpectedly small fraction of the previous posting count (e.g., transient ATS API truncation).
   - **Outbound SSRF protection**: Validates scheme, rejects embedded credentials and internal/metadata hostnames, and resolves DNS to ensure every target IP is globally routable before sending requests.
 
 <details>
-<summary>View supported native ATS providers & endpoint formats</summary>
+<summary>View supported native ATS providers & ats-scrapers catalog breakdown</summary>
 
 | Provider | Config Keys | Public Endpoint Format |
 | :--- | :--- | :--- |
@@ -123,7 +146,7 @@ flowchart LR
 | **SmartRecruiters** | `company_identifier`, `fetch_details?` | `GET https://api.smartrecruiters.com/v1/companies/{company_identifier}/postings` (+ detail fetch) |
 | **Personio** | `company_slug`, `domain?`, `language?` | `GET https://{company_slug}.jobs.personio.{domain}/xml` |
 
-Additional 26 Tier-1 providers (enabled by default) and 18 Tier-2 providers (`ATS_SCRAPERS_MAX_TIER=2`) are registered automatically via `src/app/modules/sources/infrastructure/providers/ats_scrapers/catalog.py`.
+All **137 additional `ats-scrapers` providers** (46 Tier-1 ATSes, 42 Tier-2 ATSes, and 49 Tier-3 company career sites, multi-employer feeds, government boards, and job boards) are declared in `src/app/modules/sources/infrastructure/providers/ats_scrapers/catalog.py` and enabled by default (`ATS_SCRAPERS_MAX_TIER=3`). Browser-only scrapers (`meta`, `tesla`) remain safely gated unless `cloakbrowser` is installed (`ATS_SCRAPERS_ALLOW_BROWSER=true`).
 
 </details>
 
@@ -191,7 +214,7 @@ FitPath/
 │   └── modules/                     # Clean Architecture bounded contexts (domain / application / infrastructure / api)
 │       ├── auth/                    # Argon2id, JWT, rotating refresh token families, lockout
 │       ├── companies/               # Company directory, alias normalization, logo resolution
-│       ├── sources/                 # 52 ATS providers, URL detection, scanning, backoff, anomaly guard
+│       ├── sources/                 # 145 providers (ATS, company sites & boards), URL detection, scanning, backoff, anomaly guard
 │       ├── jobs/                    # Normalization, L1–L5 deduplication, tombstones, canonical lifecycle
 │       ├── filtering/               # 7-rule deterministic engine, YAML taxonomies, Fitpathy AI evaluator
 │       └── applications/            # Board/tracker, interviews, prompt renderer, RenderCV + Typst PDF engine

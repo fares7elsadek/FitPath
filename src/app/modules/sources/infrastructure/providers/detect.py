@@ -30,7 +30,7 @@ _SMARTRECRUITERS_HOSTS = frozenset({"careers.smartrecruiters.com", "jobs.smartre
 _PERSONIO_HOST_RE = re.compile(r"^([a-z0-9-]+)\.jobs\.personio\.(de|com)$")
 _PERSONIO_LANG_RE = re.compile(r"^[a-zA-Z]{2}(?:-[a-zA-Z]{2})?$")
 
-# Additional URL matchers for Tier 1 ats-scrapers providers not covered by resolve_careers_url
+# Additional URL matchers for ats-scrapers providers not covered by resolve_careers_url
 _ADP_HOSTS = frozenset({"workforcenow.adp.com", "workforcenow.cloud.adp.com"})
 _CSOD_HOST_RE = re.compile(r"^([a-z0-9-]+)\.csod\.com$")
 _CSOD_SITE_RE = re.compile(r"/ux/ats/careersite/(\d+)(?:/|$)", re.IGNORECASE)
@@ -38,6 +38,68 @@ _CSOD_IGNORED_SUBS = frozenset({"www", "na", "eu", "uk", "ap", "api", "help", "s
 _SF_LEGACY_HOST_RE = re.compile(r"^career\d*\.successfactors\.(?:com|eu)$")
 _SF_JOBS2WEB_HOST_RE = re.compile(r"^([a-z0-9-]+)\.jobs2web\.com$")
 _RECRUITERBOX_HOST_RE = re.compile(r"^([a-z0-9-]+)\.(?:hire\.trakstar\.com|recruiterbox\.com)$")
+_ORACLE_HOST_RE = re.compile(r"^[a-z0-9-]+\.(?:fa\.[a-z0-9-]+\.)?oraclecloud\.com$")
+_WTTJ_COMPANY_PATH_RE = re.compile(r"^/(?:[a-z]{2}/)?companies/([a-z0-9][a-z0-9_-]*)(?:/|$)", re.IGNORECASE)
+
+# Direct host matchers for single-company career sites and single-source boards
+_DIRECT_HOST_PROVIDERS: dict[str, tuple[ProviderKind, str, str]] = {
+    # Company career sites
+    "amazon.jobs": (ProviderKind.AMAZON, "amazon", "Amazon"),
+    "jobs.apple.com": (ProviderKind.APPLE, "apple", "Apple"),
+    "careers.bendingspoons.com": (ProviderKind.BENDING_SPOONS, "bending_spoons", "Bending Spoons"),
+    "jobs.bendingspoons.com": (ProviderKind.BENDING_SPOONS, "bending_spoons", "Bending Spoons"),
+    "jobs.bytedance.com": (ProviderKind.BYTEDANCE, "bytedance", "ByteDance"),
+    "careers.google.com": (ProviderKind.GOOGLE, "google", "Google"),
+    "zhaopin.jd.com": (ProviderKind.JD, "jd", "JD.com"),
+    "campus.jd.com": (ProviderKind.JD, "jd", "JD.com"),
+    "rabota.magnit.ru": (ProviderKind.MAGNIT, "magnit", "Magnit"),
+    "metacareers.com": (ProviderKind.META, "meta", "Meta"),
+    "talent.pingan.com": (ProviderKind.PINGAN, "pingan", "Ping An"),
+    "campus.pingan.com": (ProviderKind.PINGAN, "pingan", "Ping An"),
+    "careers.tiktok.com": (ProviderKind.TIKTOK, "tiktok", "TikTok"),
+    "lifeattiktok.com": (ProviderKind.TIKTOK, "tiktok", "TikTok"),
+    # Multi-employer ATS bulk feeds
+    "apply.refline.ch": (ProviderKind.REFLINE, "refline", "Refline"),
+    "jobs.workable.com": (ProviderKind.WORKABLE_MARKETPLACE, "any", "Workable Marketplace"),
+    # Government & public-sector boards
+    "arbetsformedlingen.se": (ProviderKind.ARBETSFORMEDLINGEN, "arbetsformedlingen", "Arbetsförmedlingen"),
+    "arbeitsagentur.de": (ProviderKind.BUNDESAGENTUR, "bundesagentur", "Bundesagentur für Arbeit"),
+    "eures.europa.eu": (ProviderKind.EURES, "eures", "EURES"),
+    "jobbank.gc.ca": (ProviderKind.JOBBANKCA, "jobbankca", "Job Bank Canada"),
+    "mycareersfuture.gov.sg": (ProviderKind.MYCAREERSFUTURE, "mycareersfuture", "MyCareersFuture"),
+    "taiwanjobs.gov.tw": (ProviderKind.TAIWANJOBS, "taiwanjobs", "TaiwanJobs"),
+    "teaching-vacancies.service.gov.uk": (ProviderKind.TEACHING_VACANCIES, "teaching_vacancies", "Teaching Vacancies"),
+    "usajobs.gov": (ProviderKind.USAJOBS, "usajobs", "USAJOBS"),
+    # Commercial & niche job boards
+    "brightermonday.co.ke": (ProviderKind.BRIGHTERMONDAY, "ke", "BrighterMonday Kenya"),
+    "brightermonday.co.ug": (ProviderKind.BRIGHTERMONDAY, "ug", "BrighterMonday Uganda"),
+    "builtin.com": (ProviderKind.BUILTIN, "builtin", "Built In"),
+    "emploitic.com": (ProviderKind.EMPLOITIC, "emploitic", "Emploitic"),
+    "getonbrd.com": (ProviderKind.GETONBRD, "getonbrd", "Get on Board"),
+    "infojobs.net": (ProviderKind.INFOJOBS_ES, "infojobs_es", "InfoJobs Spain"),
+    "jobberman.com": (ProviderKind.JOBBERMAN, "ng", "Jobberman Nigeria"),
+    "jobberman.com.gh": (ProviderKind.JOBBERMAN, "gh", "Jobberman Ghana"),
+    "jobs.cz": (ProviderKind.JOBS_CZ, "jobs_cz", "jobs.cz"),
+    "jobs.ch": (ProviderKind.JOBSCH, "jobsch", "jobs.ch"),
+    "getmanfred.com": (ProviderKind.MANFRED, "manfred", "Manfred"),
+    "work.mercor.com": (ProviderKind.MERCOR, "mercor", "Mercor"),
+    "programathor.com.br": (ProviderKind.PROGRAMATHOR, "programathor", "Programathor"),
+    "remoteok.com": (ProviderKind.REMOTEOK, "remoteok", "Remote OK"),
+    "au.seek.com": (ProviderKind.SEEK, "au", "SEEK Australia"),
+    "seek.com.au": (ProviderKind.SEEK, "au", "SEEK Australia"),
+    "seek.co.nz": (ProviderKind.SEEK, "nz", "SEEK New Zealand"),
+    "hk.jobsdb.com": (ProviderKind.SEEK, "hk", "JobsDB Hong Kong"),
+    "th.jobsdb.com": (ProviderKind.SEEK, "th", "JobsDB Thailand"),
+    "my.jobstreet.com": (ProviderKind.SEEK, "my", "JobStreet Malaysia"),
+    "id.jobstreet.com": (ProviderKind.SEEK, "id", "JobStreet Indonesia"),
+    "ph.jobstreet.com": (ProviderKind.SEEK, "ph", "JobStreet Philippines"),
+    "sg.jobstreet.com": (ProviderKind.SEEK, "sg", "JobStreet Singapore"),
+    "thehub.io": (ProviderKind.THEHUB, "thehub", "The Hub"),
+    "wanted.co.kr": (ProviderKind.WANTED, "wanted", "Wanted"),
+    "wellfound.com": (ProviderKind.WELLFOUND, "wellfound", "Wellfound"),
+    "weworkremotely.com": (ProviderKind.WEWORKREMOTELY, "weworkremotely", "We Work Remotely"),
+    "workatastartup.com": (ProviderKind.YCOMBINATOR, "ycombinator", "Y Combinator"),
+}
 
 _EMBED_GH_RE = re.compile(
     r"(?:job-)?boards(?:\.[a-z]{2,4})?\.greenhouse\.io/([a-zA-Z0-9._-]+)",
@@ -99,6 +161,12 @@ def _humanize_slug(slug: str) -> str:
 
 def _suggest_name_for_ats_target(spec: AtsScraperSpec, target: str) -> str:
     """Derive a readable suggested company name from an ats-scrapers slug or board URL."""
+    if spec.input_mode == "none":
+        return (
+            spec.display_name.removesuffix(" Careers").removesuffix(" Jobs").strip()
+            or spec.display_name
+        )
+
     cleaned = target.strip()
     if cleaned.startswith(("http://", "https://")):
         parsed = urlparse(cleaned)
@@ -114,8 +182,12 @@ def _suggest_name_for_ats_target(spec: AtsScraperSpec, target: str) -> str:
             return "ADP Careers"
         if spec.kind == ProviderKind.UKG and segments:
             return _humanize_slug(segments[0])
+        if spec.kind == ProviderKind.APPLITRACK and segments:
+            return _humanize_slug(segments[0])
         if host:
             first_label = host.split(".")[0]
+            if first_label == "www" and len(host.split(".")) > 2:
+                first_label = host.split(".")[1]
             if first_label.startswith("careers-"):
                 first_label = first_label.removeprefix("careers-")
             elif first_label.startswith("uscareers-"):
@@ -123,11 +195,20 @@ def _suggest_name_for_ats_target(spec: AtsScraperSpec, target: str) -> str:
             return _humanize_slug(first_label)
         return spec.display_name
 
-    if spec.kind == ProviderKind.TALEO_ENTERPRISE:
+    if spec.kind in {ProviderKind.TALEO_ENTERPRISE, ProviderKind.DVINCI}:
         zone = cleaned.split("/", 1)[0].split(".", 1)[0]
         return _humanize_slug(zone)
-    if spec.kind in {ProviderKind.DAYFORCE, ProviderKind.PAGEUP}:
+    if spec.kind in {
+        ProviderKind.DAYFORCE,
+        ProviderKind.PAGEUP,
+        ProviderKind.COMEET,
+        ProviderKind.CATSONE,
+    }:
         return _humanize_slug(cleaned.split("/", 1)[0])
+    if spec.kind == ProviderKind.MOKA:
+        parts = cleaned.split("/")
+        tenant = parts[1] if parts and parts[0] == "hire-r1" and len(parts) > 1 else parts[0]
+        return _humanize_slug(tenant)
     if spec.kind == ProviderKind.JOBVITE and cleaned.startswith("careers/"):
         return _humanize_slug(cleaned.removeprefix("careers/"))
     return _humanize_slug(cleaned.split("/")[-1])
@@ -138,6 +219,7 @@ def _build_ats_detected_source(
     target: str,
     *,
     options: dict[str, Any] | None = None,
+    suggested_name: str | None = None,
     confidence: str = "direct_url",
     registry: ProviderRegistry | None = None,
 ) -> DetectedSource | None:
@@ -154,7 +236,7 @@ def _build_ats_detected_source(
         provider_kind=spec.kind,
         provider_key=provider_key,
         config=validated.model_dump(),
-        suggested_name=_suggest_name_for_ats_target(spec, target),
+        suggested_name=suggested_name or _suggest_name_for_ats_target(spec, target),
         confidence=confidence,
     )
 
@@ -164,11 +246,75 @@ def _detect_custom_ats_url(
     *,
     registry: ProviderRegistry | None = None,
 ) -> DetectedSource | None:
-    """Detect Tier 1 ats-scrapers URLs not covered by ats_scrapers.resolve_careers_url."""
+    """Detect ats-scrapers URLs not covered by ats_scrapers.resolve_careers_url."""
     parsed = urlparse(url.strip())
     host = (parsed.hostname or "").lower()
     if not host:
         return None
+    bare_host = host.removeprefix("www.")
+    path_lower = parsed.path.lower()
+
+    # Direct single-company career sites & job/gov boards by host
+    if bare_host in _DIRECT_HOST_PROVIDERS:
+        kind, default_target, name = _DIRECT_HOST_PROVIDERS[bare_host]
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[kind],
+            default_target,
+            suggested_name=name,
+            registry=registry,
+        )
+
+    # Path-scoped company career sites on main corporate domains
+    if bare_host == "google.com" and "/about/careers" in path_lower:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.GOOGLE],
+            "google",
+            suggested_name="Google",
+            registry=registry,
+        )
+    if bare_host == "uber.com" and "/careers" in path_lower:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.UBER],
+            "uber",
+            suggested_name="Uber",
+            registry=registry,
+        )
+    if bare_host == "shopify.com" and "/careers" in path_lower:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.SHOPIFY],
+            "shopify",
+            suggested_name="Shopify",
+            registry=registry,
+        )
+    if bare_host == "tesla.com" and "/careers" in path_lower:
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.TESLA],
+            "tesla",
+            suggested_name="Tesla",
+            registry=registry,
+        )
+
+    # Welcome to the Jungle: all jobs or company-scoped page
+    if bare_host == "welcometothejungle.com":
+        comp_match = _WTTJ_COMPANY_PATH_RE.match(parsed.path)
+        target = comp_match.group(1) if comp_match else "*"
+        name = _humanize_slug(target) if comp_match else "Welcome to the Jungle"
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.WELCOMETOTHEJUNGLE],
+            target,
+            suggested_name=name,
+            registry=registry,
+        )
+
+    # Oracle HCM Cloud: {tenant}.fa.{region}.oraclecloud.com/hcmUI/CandidateExperience/...
+    if _ORACLE_HOST_RE.match(host) and "/hcmui/candidateexperience" in path_lower:
+        query = f"?{parsed.query}" if parsed.query else ""
+        canonical = f"https://{host}{parsed.path.rstrip('/')}{query}"
+        return _build_ats_detected_source(
+            ATS_SCRAPER_SPECS[ProviderKind.ORACLE],
+            canonical,
+            registry=registry,
+        )
 
     # ADP Workforce Now: workforcenow[.cloud].adp.com/.../recruitment.html?cid=...&ccId=...
     if host in _ADP_HOSTS:
