@@ -8,11 +8,11 @@ import {
   Plus,
   Radar,
   Search,
-  SearchCode,
   Settings,
   Settings2,
   SlidersHorizontal,
   Sun,
+  TextSearch,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -108,14 +108,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         run: () => navigate("/companies"),
       },
       {
-        id: "nav-linkedin-dorks",
+        id: "nav-linkedin-search",
         group: "Navigate",
-        label: "LinkedIn Dorks",
-        hint: "Boolean search presets",
+        label: "LinkedIn AI Search",
+        hint: "Natural-language job prompts",
         keywords:
-          "linkedin dorks boolean search queries remote visa relocation egypt ai early career",
-        icon: SearchCode,
-        run: () => navigate("/linkedin-dorks"),
+          "linkedin ai search semantic prompts queries remote visa relocation egypt early career dorks",
+        icon: TextSearch,
+        run: () => navigate("/linkedin-search"),
       },
       {
         id: "nav-settings",
