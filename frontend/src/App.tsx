@@ -17,7 +17,7 @@ import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { FilterSettingsPage } from "@/features/filters/FilterSettingsPage";
 import { JobDetailPage } from "@/features/jobs/JobDetailPage";
 import { JobsPage } from "@/features/jobs/JobsPage";
-import { LinkedInDorksPage } from "@/features/linkedin-dorks/LinkedInDorksPage";
+import { LinkedInSearchPage } from "@/features/linkedin-search/LinkedInSearchPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { NewSourcePage } from "@/features/sources/NewSourcePage";
 import { SourceDetailPage } from "@/features/sources/SourceDetailPage";
@@ -63,7 +63,8 @@ export function AppRoutes() {
           <Route path="sources" element={<SourcesPage />} />
           <Route path="sources/new" element={<NewSourcePage />} />
           <Route path="sources/:sourceId" element={<SourceDetailPage />} />
-          <Route path="linkedin-dorks" element={<LinkedInDorksPage />} />
+          <Route path="linkedin-search" element={<LinkedInSearchPage />} />
+          <Route path="linkedin-dorks" element={<Navigate to="/linkedin-search" replace />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>

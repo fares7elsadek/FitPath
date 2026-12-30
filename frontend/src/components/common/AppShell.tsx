@@ -13,10 +13,10 @@ import {
   Plus,
   Radar,
   Search,
-  SearchCode,
   Settings,
   SlidersHorizontal,
   Sun,
+  TextSearch,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -65,10 +65,10 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { to: "/filters", label: "Job Filters", icon: SlidersHorizontal, end: false },
       { to: "/companies", label: "Companies", icon: Building2, end: false },
       {
-        to: "/linkedin-dorks",
-        label: "LinkedIn Dorks",
-        shortLabel: "Dorks",
-        icon: SearchCode,
+        to: "/linkedin-search",
+        label: "LinkedIn AI Search",
+        shortLabel: "LinkedIn",
+        icon: TextSearch,
         end: true,
       },
     ],
@@ -183,7 +183,7 @@ function AppShellLayout() {
   const isMoreRouteActive =
     location.pathname.startsWith("/filters") ||
     location.pathname.startsWith("/companies") ||
-    location.pathname.startsWith("/linkedin-dorks") ||
+    location.pathname.startsWith("/linkedin-search") ||
     location.pathname.startsWith("/settings");
 
   const agentName = runner.agentName;

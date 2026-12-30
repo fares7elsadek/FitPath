@@ -184,7 +184,7 @@ Postings from multiple sources are normalized (title, seniority, work mode, ISO 
 
 ### 6. Type-Safe Full-Stack Contract & UX (`frontend`)
 - End-to-end TypeScript safety generated directly from FastAPI's OpenAPI schema (`openapi-typescript` + `openapi-fetch`), eliminating manual API type drift.
-- Responsive desktop/mobile shell with `Cmd/Ctrl+K` command palette, Recharts dashboard analytics, theme support, error boundaries, and a **LinkedIn Boolean Dorks** query builder for targeted job searches.
+- Responsive desktop/mobile shell with `Cmd/Ctrl+K` command palette, Recharts dashboard analytics, theme support, error boundaries, and a **LinkedIn AI Search** prompt builder for natural-language job searches.
 
 ---
 
@@ -222,7 +222,7 @@ FitPath/
 │   ├── src/
 │   │   ├── api/                     # OpenAPI-typed client, single-flight refresh middleware, TanStack Query hooks
 │   │   ├── components/              # AppShell, CommandPalette, ErrorBoundary, Radix UI primitives
-│   │   ├── features/                # dashboard, jobs, applications, filters, sources, companies, linkedin-dorks, auth, settings
+│   │   ├── features/                # dashboard, jobs, applications, filters, sources, companies, linkedin-search, auth, settings
 │   │   └── test/                    # Vitest + Testing Library + MSW test suite
 │   └── Dockerfile                   # Node 22 build → Nginx 1.27 SPA + API reverse proxy
 ├── migrations/                      # Alembic async migrations (9 revisions)
