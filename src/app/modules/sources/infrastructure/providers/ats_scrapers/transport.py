@@ -41,6 +41,7 @@ class FitPathHttpxTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         body = await request.aread()
+
         forwarded_headers = {
             key: value
             for key, value in request.headers.items()
@@ -48,6 +49,7 @@ class FitPathHttpxTransport(httpx.AsyncBaseTransport):
         }
 
         self._ctx.http_requests += 1
+
         response = await self._ctx.http_client.request(
             request.method,
             str(request.url),
@@ -57,9 +59,20 @@ class FitPathHttpxTransport(httpx.AsyncBaseTransport):
             resolve_host=self._resolve_host,
             follow_redirects=False,
         )
+
+        response_headers = {
+            key: value
+            for key, value in response.headers.items()
+            if key.lower() not in {
+                "content-encoding",
+                "content-length",
+                "transfer-encoding",
+            }
+        }
+
         return httpx.Response(
             status_code=response.status_code,
-            headers=response.headers,
+            headers=response_headers,
             content=response.content,
             request=request,
         )
