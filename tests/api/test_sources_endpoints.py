@@ -345,16 +345,30 @@ async def test_supported_providers_endpoint_and_ats_scrapers_registration(
 
     assert by_kind["greenhouse"]["implementation"] == "native"
     assert by_kind["workday"]["implementation"] == "ats_scrapers"
+    assert by_kind["workday"]["category"] == "ats"
     assert by_kind["workday"]["input_mode"] == "url"
     assert any(f["name"] == "target" for f in by_kind["workday"]["config_fields"])
-    assert "oracle" not in by_kind
-    assert "workable_marketplace" not in by_kind
 
-    # Detect and create Workday + BambooHR + Cornerstone sources via URL
+    # Newly added ATSes, company sites, and job boards are exposed
+    assert by_kind["oracle"]["category"] == "ats"
+    assert by_kind["workable_marketplace"]["input_mode"] == "none"
+    assert by_kind["apple"]["category"] == "company_site"
+    assert by_kind["apple"]["input_mode"] == "none"
+    assert by_kind["apple"]["config_fields"] == []
+    assert by_kind["uber"]["category"] == "company_site"
+    assert by_kind["remoteok"]["category"] == "job_board"
+
+    # Browser-only scrapers stay gated out unless cloakbrowser is installed
+    assert "meta" not in by_kind
+    assert "tesla" not in by_kind
+
+    # Detect and create Workday + BambooHR + Cornerstone + Apple + Uber sources via URL
     for url, expected_kind in [
         ("https://acme.wd5.myworkdayjobs.com/External", "workday"),
         ("https://acme.bamboohr.com/careers", "bamboohr"),
         ("https://henkel.csod.com/ux/ats/careersite/4/home?c=henkel", "cornerstone"),
+        ("https://jobs.apple.com/en-us/search", "apple"),
+        ("https://www.uber.com/us/en/careers/list/", "uber"),
     ]:
         det = await client.post("/api/v1/sources/detect", headers=headers, json={"url": url})
         assert det.status_code == 200
@@ -363,6 +377,15 @@ async def test_supported_providers_endpoint_and_ats_scrapers_registration(
         created = await client.post("/api/v1/sources", headers=headers, json={"careers_url": url})
         assert created.status_code == 201
         assert created.json()["provider_kind"] == expected_kind
+
+    # Single-source provider can also be created manually without passing a target
+    created_amazon = await client.post(
+        "/api/v1/sources",
+        headers=headers,
+        json={"provider_kind": "amazon", "config": {}},
+    )
+    assert created_amazon.status_code == 201
+    assert created_amazon.json()["provider_key"] == "amazon"
 
     # Invalid manual config for Workday (slug instead of full URL) -> 422
     bad_wd = await client.post(
