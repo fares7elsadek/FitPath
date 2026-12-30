@@ -7,15 +7,16 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**End-to-end personal job discovery, multi-ATS ingestion, hybrid deterministic + AI screening, tailored CV/cover-letter PDF generation, and application tracking platform.**
+**End-to-end personal job discovery, multi-ATS ingestion, deterministic filtering, multi-model AI agent screening (Fitpathy), tailored CV/cover-letter PDF generation, and application tracking platform.**
 
-FitPath automates the operational overhead of a targeted job search: it periodically ingests postings directly from company ATS boards, deduplicates cross-posted roles into canonical jobs, filters out noise with a deterministic rule engine followed by structured LLM screening (**Fitpathy**), compiles tailored CVs and cover letters on demand via RenderCV and Typst, and tracks applications through interviews and follow-ups.
+FitPath automates the operational overhead of a targeted job search: it periodically ingests postings directly from company ATS boards, deduplicates cross-posted roles into canonical jobs, screens out noise with an explainable deterministic rule engine followed by **Fitpathy** — a multi-model AI evaluation engine with priority-based routing, per-model rate/quota limits, and automatic failover — compiles tailored CVs and cover letters on demand via RenderCV and Typst, and tracks applications through interviews and follow-ups.
 
 ---
 
 ## Table of Contents
 
 - [System Architecture](#system-architecture)
+- [Fitpathy AI — Multi-Model Agent Evaluation](#fitpathy-ai--multi-model-agent-evaluation)
 - [Engineering Highlights](#engineering-highlights)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
@@ -48,7 +49,7 @@ flowchart LR
 
     subgraph External["External Integrations"]
         ATS["52 ATS Providers\n(8 Native + 44 ats-scrapers)"]
-        LLM["LLM Providers\n(Gemini Structured Output)"]
+        LLM["Fitpathy Multi-AI Router\n(Priority · Quotas · Failover)"]
     end
 
     UI -- "HTTPS / REST + HttpOnly Refresh Cookie" --> API
@@ -57,8 +58,44 @@ flowchart LR
     API -- "Enqueue tasks" --> PG
     Worker -- "Poll / Execute (psycopg 3)" --> PG
     Worker -- "Rate-limited · SSRF-checked HTTP" --> ATS
-    Worker -- "Batched JSON Schema eval" --> LLM
+    Worker -- "Token-packed JSON Schema batches" --> LLM
 ```
+
+---
+
+## Fitpathy AI — Multi-Model Agent Evaluation
+
+FitPath includes **Fitpathy**, a configurable AI screening agent layer that evaluates open jobs against both your `FilterProfile` and base **CV YAML**, producing structured match scores, strengths, concerns, and approval verdicts (`approved_by_fitpathy` vs `rejected`).
+
+### Multi-AI Priority Routing & Automatic Failover
+Instead of hardcoding a single model or API key, FitPath lets you register **multiple AI models/agents**, each with its own priority, encrypted API key, batching budget, and rate limits, behind an extensible `LLMInterface` / `MultiProviderLLM` router (Gemini structured JSON output implemented; provider slots modeled for OpenAI, Anthropic, DeepSeek, and Mistral):
+
+```mermaid
+flowchart LR
+    Pending["Pending Eligible Jobs\n(Stage-1 relevant / needs_review)"] --> Select["Select Highest-Priority\nEnabled Model with 24h Quota"]
+    Select --> Pack["Token-Aware Batch Packing\n(max_input_tokens · batch_size)"]
+    Pack --> Eval["Structured JSON Eval\n(Paced by min_seconds_between_requests)"]
+    Eval -- "200 OK" --> Commit["Enforce Gates + Preserve Human Overrides\nLog Tokens & Commit Verdicts"]
+    Eval -- "429 Rate Limit / Quota Full / Fatal Error" --> Failover["Log Event · Exclude Model for Run\nRoll Over to Next Priority Model"]
+    Failover --> Select
+```
+
+- **Priority & Quota-Aware Selection**: Before every batch, FitPath queries enabled models ordered by `priority`, checks each model's rolling **24-hour request usage** against `max_requests_per_day`, and automatically picks the highest-priority model with remaining capacity.
+- **Seamless Failover Across Models**: If the active model hits a provider rate limit (`429` / `RESOURCE_EXHAUSTED`), exhausts its daily quota, or returns a fatal API error (`400`/`401`/`403`/`404`), FitPath logs the failure, excludes that model for the remainder of the run, and **rolls over to the next highest-priority model** — letting you chain multiple keys or model tiers without dropping jobs.
+- **Per-Model Controls & Guardrails**:
+
+| Control Group | Per-Model Settings | Purpose |
+| :--- | :--- | :--- |
+| **Routing & Identity** | `agent_name`, `provider`, `model_id`, `priority`, `enabled` | Define agent persona, model, and execution order |
+| **Quota & Pacing** | `max_requests_per_day`, `max_batches_per_run`, `min_seconds_between_requests` | Enforce rolling 24h limits, per-run caps, and inter-batch cooldowns |
+| **Token & Batch Packing** | `jobs_batch_size`, `input_tokens_per_job`, `output_tokens_per_job`, `max_input_tokens`, `max_output_tokens` | Dynamically pack job cards into batches without overflowing context windows |
+| **Scoring** | `approval_min_match_pct`, `temperature` | Control strictness threshold and determinism |
+
+### Reliability, Cost & Security Safeguards
+- **Token-saving Stage-1 gate**: Hard-rejected deterministic jobs never reach the LLM — only `relevant` and `needs_review` jobs are queued for Fitpathy.
+- **Schema-ordered reasoning & server-side gate enforcement**: Structured verdicts require evaluating `title_assessment` → `job_function` → `failed_gates` → `gate_evidence` *before* scoring. If any rejection gate is triggered, Python deterministically caps the score (`≤ 49%`) and rejects the role even if the model attempts to approve it.
+- **Prompt-injection defense & human precedence**: Job descriptions are explicitly isolated as untrusted data, and manual user overrides are re-checked immediately before committing so human decisions always win.
+- **Encrypted credentials & live telemetry**: Per-model API keys are stored encrypted in PostgreSQL via **Fernet** (AES-128-CBC + HMAC-SHA256) and only exposed as masked previews. Every batch logs status (`succeeded`, `rate_limited`, `failed`), token usage, and errors to power real-time quota and run monitoring (`/api/v1/filters/ai-status`).
 
 ---
 
@@ -104,12 +141,10 @@ Postings from multiple sources are normalized (title, seniority, work mode, ISO 
 - **4 safety guards** prevent false merges across conflicting requisition IDs, different seniority levels, different employment types, or distinct regional postings from the same source. Users can also manually unmerge postings.
 - **Lifecycle integrity**: Jobs close only after consecutive missed complete scans (`JOB_CLOSURE_MISSED_SCANS=2`), and **purged-posting tombstones** prevent deleted rejected jobs from re-entering the pipeline on subsequent scans.
 
-### 3. Two-Stage Hybrid Job Screening (`filtering`)
-- **Stage 1 — Deterministic Explainable Engine**: Extracts structured facts from job HTML/text (sections, years of experience, skills, spoken languages, visa/relocation signals) against YAML taxonomies and runs 7 independent rules (`RoleRelevance`, `Seniority`, `EmploymentType`, `LocationAndWorkMode`, `Experience`, `TechStack`, `SpokenLanguage`). Includes a **dry-run preview endpoint** to test filter profile changes against existing jobs before persisting, plus automatic versioned re-evaluation sweeps.
-- **Stage 2 — Fitpathy AI Evaluator**: Batches only Stage-1 eligible jobs (`relevant` / `needs_review` — hard-rejected jobs never consume tokens) to an LLM router (`LLMInterface` / `MultiProviderLLM`, with Gemini structured JSON output active and extensible provider slots).
-  - Enforces schema-ordered reasoning (title assessment → job function → screening gates → match score) with server-side gate overrides.
-  - Supports **multiple prioritized AI models** with automatic failover on rate limits (`429`) or exhausted 24-hour rolling request quotas.
-  - User-supplied API keys are encrypted at rest in PostgreSQL using **Fernet authenticated encryption** (AES-128-CBC + HMAC-SHA256) and only exposed as masked previews.
+### 3. Deterministic Rule Engine & Profile Preview (`filtering`)
+- **Explainable Stage-1 screening**: Extracts structured facts from job HTML/text (sections, years of experience, skills, spoken languages, visa/relocation signals) against YAML taxonomies and runs 7 independent rules (`RoleRelevance`, `Seniority`, `EmploymentType`, `LocationAndWorkMode`, `Experience`, `TechStack`, `SpokenLanguage`).
+- **Live dry-run preview & versioned sweeps**: Includes a preview endpoint (`POST /api/v1/filters/preview`) to simulate filter profile changes against existing jobs before saving, plus automatic background re-evaluation sweeps whenever rules or profile versions change.
+- Feeds only eligible (`relevant` / `needs_review`) jobs forward to **Fitpathy AI** (see [Fitpathy AI](#fitpathy-ai--multi-model-agent-evaluation)).
 
 ### 4. Ephemeral CV & Cover Letter PDF Pipeline (`applications`)
 - Full application pipeline (Kanban board & filterable table), external job URL metadata extraction, interview round scheduling, recruiter/salary tracking, and event audit logs.
