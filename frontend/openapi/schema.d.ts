@@ -2304,7 +2304,7 @@ export interface components {
          * ProviderKind
          * @enum {string}
          */
-        ProviderKind: "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "teamtailor" | "smartrecruiters" | "personio" | "manual" | "workday" | "bamboohr" | "breezy" | "icims" | "rippling" | "gem" | "pinpoint" | "jobvite" | "jazzhr" | "paylocity" | "paycom" | "ukg" | "dayforce" | "taleo" | "taleo_enterprise" | "clearcompany" | "softgarden" | "join_com" | "manatal" | "hireology" | "zoho_recruit" | "adp" | "cornerstone" | "successfactors" | "recruiterbox" | "eightfold" | "applicantpro" | "beisen" | "beisen_legacy" | "catsone" | "darwinbox" | "feishu_hire" | "greeting" | "gupy" | "herp" | "hrmos" | "keka" | "ninehire" | "pageup" | "peopleadmin" | "talentio" | "talentsoft" | "varbi" | "wintalent";
+        ProviderKind: "greenhouse" | "lever" | "ashby" | "workable" | "recruitee" | "teamtailor" | "smartrecruiters" | "personio" | "manual" | "workday" | "bamboohr" | "breezy" | "icims" | "rippling" | "gem" | "pinpoint" | "jobvite" | "jazzhr" | "paylocity" | "paycom" | "ukg" | "dayforce" | "taleo" | "taleo_enterprise" | "clearcompany" | "softgarden" | "join_com" | "manatal" | "hireology" | "zoho_recruit" | "adp" | "cornerstone" | "successfactors" | "recruiterbox" | "eightfold" | "applicantpro" | "beisen" | "beisen_legacy" | "catsone" | "darwinbox" | "feishu_hire" | "greeting" | "gupy" | "herp" | "hrmos" | "keka" | "ninehire" | "pageup" | "peopleadmin" | "talentio" | "talentsoft" | "varbi" | "wintalent" | "applicantstack" | "applitrack" | "avature" | "bite" | "bizneo" | "brassring" | "careerplug" | "comeet" | "compleo" | "concludis" | "coveto" | "crelate" | "dvinci" | "easycruit" | "emply" | "eploy" | "factorial" | "gr8people" | "gusto" | "hiretrue" | "hiringthing" | "homerun" | "isolved_hire" | "jibe" | "jobscore" | "jobtoolz" | "kallidus" | "moka" | "neogov" | "onapply" | "onlyfy" | "oracle" | "pandape" | "paradox" | "paradox_olivia" | "paycor" | "phenom" | "quickin" | "reachmee" | "recruiterflow" | "rexx" | "solides" | "talentbrew" | "traffit" | "apploi" | "betterteam" | "harri" | "higherme" | "refline" | "workable_marketplace" | "amazon" | "apple" | "bending_spoons" | "bytedance" | "career_site" | "google" | "jd" | "magnit" | "meta" | "pingan" | "shopify" | "tesla" | "tiktok" | "uber" | "arbetsformedlingen" | "bundesagentur" | "edjoin" | "eures" | "jobbankca" | "mycareersfuture" | "taiwanjobs" | "teaching_vacancies" | "usajobs" | "brightermonday" | "builtin" | "emploitic" | "getonbrd" | "infojobs_es" | "jobberman" | "jobs_cz" | "jobsch" | "manfred" | "mercor" | "programathor" | "remoteok" | "seek" | "thehub" | "wanted" | "wantedly" | "welcometothejungle" | "wellfound" | "weworkremotely" | "ycombinator";
         /** ReevaluateResponse */
         ReevaluateResponse: {
             /** Enqueued */
@@ -2450,13 +2450,19 @@ export interface components {
              * @enum {string}
              */
             implementation: "native" | "ats_scrapers";
+            /**
+             * Category
+             * @default ats
+             * @enum {string}
+             */
+            category: "ats" | "company_site" | "gov_board" | "job_board";
             /** Tier */
             tier: number;
             /**
              * Input Mode
              * @enum {string}
              */
-            input_mode: "slug" | "url" | "slug_or_url";
+            input_mode: "slug" | "url" | "slug_or_url" | "none";
             /** Config Fields */
             config_fields?: components["schemas"]["ProviderConfigFieldResponse"][];
         };

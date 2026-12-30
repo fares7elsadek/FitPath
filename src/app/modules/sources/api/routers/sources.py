@@ -49,6 +49,7 @@ async def list_supported_providers(
                 provider_kind=item.provider_kind,
                 display_name=item.display_name,
                 implementation=item.implementation,
+                category=item.category,
                 tier=item.tier,
                 input_mode=item.input_mode,
                 config_fields=[

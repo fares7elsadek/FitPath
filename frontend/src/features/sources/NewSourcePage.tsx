@@ -125,13 +125,39 @@ export function NewSourcePage() {
     return ATS_PROVIDER_OPTIONS.filter((opt) => NATIVE_PROVIDER_KINDS.has(opt.value));
   }, [supportedProviders]);
 
-  const extendedOptions = useMemo(() => {
-    const fromApi = supportedProviders.filter((p) => p.implementation === "ats_scrapers");
+  const extendedAtsOptions = useMemo(() => {
+    const fromApi = supportedProviders.filter(
+      (p) => p.implementation === "ats_scrapers" && (p.category ?? "ats") === "ats",
+    );
     if (fromApi.length > 0) {
       return fromApi.map((p) => ({ value: p.provider_kind, label: p.display_name }));
     }
     return ATS_PROVIDER_OPTIONS.filter((opt) => !NATIVE_PROVIDER_KINDS.has(opt.value));
   }, [supportedProviders]);
+
+  const companySiteOptions = useMemo(
+    () =>
+      supportedProviders
+        .filter((p) => p.category === "company_site")
+        .map((p) => ({ value: p.provider_kind, label: p.display_name })),
+    [supportedProviders],
+  );
+
+  const govBoardOptions = useMemo(
+    () =>
+      supportedProviders
+        .filter((p) => p.category === "gov_board")
+        .map((p) => ({ value: p.provider_kind, label: p.display_name })),
+    [supportedProviders],
+  );
+
+  const jobBoardOptions = useMemo(
+    () =>
+      supportedProviders
+        .filter((p) => p.category === "job_board")
+        .map((p) => ({ value: p.provider_kind, label: p.display_name })),
+    [supportedProviders],
+  );
 
   // Shared configuration
   const [displayName, setDisplayName] = useState("");
@@ -248,9 +274,13 @@ export function NewSourcePage() {
       }
       default: {
         if (NATIVE_PROVIDER_KINDS.has(providerKind)) return null;
-        if (!genericTarget.trim()) return null;
-        const options: Record<string, unknown> = {};
         const fields = selectedProviderMeta?.config_fields ?? [];
+        const targetField = fields.find((f) => f.name === "target");
+        const isSingleSource = selectedProviderMeta?.input_mode === "none";
+        const targetRequired = !isSingleSource && (targetField?.required ?? true);
+        if (targetRequired && !genericTarget.trim()) return null;
+
+        const options: Record<string, unknown> = {};
         for (const field of fields) {
           if (field.name === "target") continue;
           const raw = (genericOptions[field.name] ?? "").trim();
@@ -259,15 +289,20 @@ export function NewSourcePage() {
             const parsed = Number.parseInt(raw, 10);
             if (Number.isNaN(parsed)) return null;
             options[field.name] = parsed;
+          } else if (field.field_type === "boolean") {
+            options[field.name] = raw.toLowerCase() === "true";
           } else {
             options[field.name] = raw;
           }
         }
-        return {
-          target: genericTarget.trim(),
+        const cfg: Record<string, unknown> = {
           options,
           include_descriptions: genericIncludeDescriptions,
         };
+        if (!isSingleSource && genericTarget.trim()) {
+          cfg.target = genericTarget.trim();
+        }
+        return cfg;
       }
     }
   }
@@ -452,9 +487,9 @@ export function NewSourcePage() {
                     className="font-mono text-xs leading-relaxed"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Supports 30+ ATS platforms including Greenhouse, Lever, Ashby, Workday,
-                    BambooHR, Breezy HR, Workable, Recruitee, Teamtailor, SmartRecruiters,
-                    Personio, iCIMS, Rippling, Gem, Pinpoint, and company pages embedding them.
+                    Supports 140+ ATS platforms, direct company career sites (Apple, Uber, Amazon,
+                    Google, Shopify, TikTok, and more), public &amp; job boards, and career pages
+                    embedding them.
                   </p>
                 </div>
 
@@ -639,11 +674,10 @@ export function NewSourcePage() {
               <CardHeader>
                 <CardTitle>Step 1 — Detect ATS Provider</CardTitle>
                 <CardDescription className="break-words">
-                  Supports 30+ ATS platforms including Greenhouse, Lever, Ashby, Workday (
-                  <code className="font-mono text-xs">acme.wd5.myworkdayjobs.com/External</code>),
-                  BambooHR (<code className="font-mono text-xs">acme.bamboohr.com</code>),
-                  Workable, Recruitee, Teamtailor, SmartRecruiters, Personio, Rippling, iCIMS,
-                  Pinpoint, and company pages embedding them.
+                  Supports 140+ ATS platforms (Greenhouse, Lever, Ashby, Workday{" "}
+                  <code className="font-mono text-xs">acme.wd5.myworkdayjobs.com/External</code>,
+                  BambooHR, Comeet, Oracle, iCIMS, Rippling, and more), direct company sites (Apple,
+                  Uber, Amazon, Google, Shopify), and job boards.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -742,9 +776,36 @@ export function NewSourcePage() {
                         </option>
                       ))}
                     </optgroup>
-                    {extendedOptions.length > 0 ? (
+                    {extendedAtsOptions.length > 0 ? (
                       <optgroup label="Extended ATS Providers">
-                        {extendedOptions.map((opt) => (
+                        {extendedAtsOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {companySiteOptions.length > 0 ? (
+                      <optgroup label="Company Career Sites">
+                        {companySiteOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {govBoardOptions.length > 0 ? (
+                      <optgroup label="Government & Public Boards">
+                        {govBoardOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {jobBoardOptions.length > 0 ? (
+                      <optgroup label="Job Boards & Marketplaces">
+                        {jobBoardOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
@@ -991,27 +1052,37 @@ export function NewSourcePage() {
                   <div className="space-y-4">
                     {(() => {
                       const configFields = selectedProviderMeta?.config_fields ?? [];
+                      const isSingleSource = selectedProviderMeta?.input_mode === "none";
                       const targetField = configFields.find((f) => f.name === "target");
                       const extraFields = configFields.filter((f) => f.name !== "target");
                       return (
                         <>
-                          <div className="space-y-1.5">
-                            <Label htmlFor="generic-ats-target">
-                              {targetField?.label ?? "Board slug or URL"}
-                            </Label>
-                            <Input
-                              id="generic-ats-target"
-                              type={targetField?.field_type === "url" ? "url" : "text"}
-                              value={genericTarget}
-                              onChange={(e) => setGenericTarget(e.target.value)}
-                              placeholder={targetField?.placeholder ?? "e.g. acme or https://..."}
-                            />
-                            {targetField?.help_text ? (
-                              <p className="text-xs text-muted-foreground">
-                                {targetField.help_text}
-                              </p>
-                            ) : null}
-                          </div>
+                          {isSingleSource ? (
+                            <p className="rounded-lg border border-border/80 bg-surface-subtle/40 p-3 text-xs text-muted-foreground">
+                              Single-source scraper — fetches all public openings automatically. No
+                              company slug or board URL is required.
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <Label htmlFor="generic-ats-target">
+                                {targetField?.label ?? "Board slug or URL"}
+                              </Label>
+                              <Input
+                                id="generic-ats-target"
+                                type={targetField?.field_type === "url" ? "url" : "text"}
+                                value={genericTarget}
+                                onChange={(e) => setGenericTarget(e.target.value)}
+                                placeholder={
+                                  targetField?.placeholder ?? "e.g. acme or https://..."
+                                }
+                              />
+                              {targetField?.help_text ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {targetField.help_text}
+                                </p>
+                              ) : null}
+                            </div>
+                          )}
 
                           {extraFields.map((field) => (
                             <div key={field.name} className="space-y-1.5">

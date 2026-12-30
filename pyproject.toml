@@ -29,7 +29,7 @@ dependencies = [
     "pycountry>=26.2.16",
     "pyyaml>=6.0.4",
     "rendercv[full]>=2.8",
-    "ats-scrapers>=0.4.0",
+    "ats-scrapers @ https://github.com/kalil0321/ats-scrapers/archive/2586b52da8d106700b2923b044fd3e80b02f8219.tar.gz",
     "beautifulsoup4>=4.12",
     "httpcloak>=1.6",
     "google-genai>=1.20.0",

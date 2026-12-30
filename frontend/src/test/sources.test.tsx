@@ -794,4 +794,97 @@ describe("Sources flows", () => {
       });
     });
   });
+
+  it("configures a single-company career site (Apple) without requiring a target slug", async () => {
+    const user = userEvent.setup();
+    const createdPayloads: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.get("/api/v1/companies", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 100, pages: 0 }),
+      ),
+      http.post("/api/v1/sources", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        createdPayloads.push(body);
+        return HttpResponse.json(
+          {
+            id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            company_id: null,
+            provider_kind: body.provider_kind,
+            provider_key: "apple",
+            display_name: "Apple Jobs",
+            careers_url: null,
+            config: { target: "apple", options: {}, include_descriptions: true },
+            enabled: true,
+            scan_interval_minutes: 360,
+            next_scan_at: null,
+            last_scan_started_at: null,
+            last_success_at: null,
+            last_error_at: null,
+            last_error: null,
+            consecutive_failures: 0,
+            last_posting_count: null,
+            created_at: "2026-12-22T00:00:00Z",
+            updated_at: "2026-12-22T00:00:00Z",
+          },
+          { status: 201 },
+        );
+      }),
+      http.post("/api/v1/sources/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/scan", () =>
+        HttpResponse.json({
+          source_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          enqueued: true,
+          message: "Scan task enqueued.",
+        }),
+      ),
+      http.get("/api/v1/sources/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", () =>
+        HttpResponse.json({
+          id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          company_id: null,
+          provider_kind: "apple",
+          provider_key: "apple",
+          display_name: "Apple Jobs",
+          careers_url: null,
+          config: { target: "apple", options: {}, include_descriptions: true },
+          enabled: true,
+          scan_interval_minutes: 360,
+          next_scan_at: null,
+          last_scan_started_at: null,
+          last_success_at: null,
+          last_error_at: null,
+          last_error: null,
+          consecutive_failures: 0,
+          last_posting_count: null,
+          created_at: "2026-12-22T00:00:00Z",
+          updated_at: "2026-12-22T00:00:00Z",
+        }),
+      ),
+      http.get("/api/v1/sources/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/runs", () =>
+        HttpResponse.json({ items: [], total: 0, page: 1, size: 15, pages: 0 }),
+      ),
+    );
+
+    renderWithProviders(<AppRoutes />, { initialEntries: ["/sources/new?mode=manual"] });
+
+    const providerSelect = await screen.findByLabelText("ATS Provider");
+    await screen.findByRole("option", { name: "Apple Jobs" });
+    await user.selectOptions(providerSelect, "apple");
+
+    expect(
+      await screen.findByText(/Single-source scraper — fetches all public openings automatically/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create source" }));
+
+    await waitFor(() => {
+      expect(createdPayloads).toHaveLength(1);
+      expect(createdPayloads[0]).toMatchObject({
+        provider_kind: "apple",
+        config: {
+          options: {},
+          include_descriptions: true,
+        },
+      });
+    });
+  });
 });

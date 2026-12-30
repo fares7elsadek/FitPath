@@ -31,30 +31,24 @@ from app.modules.sources.infrastructure.providers.ats_scrapers import (
 from app.shared.infrastructure.http_client import OutboundHttpClient
 
 
-def test_native_providers_are_preserved_and_excluded_ats_not_registered() -> None:
+def test_native_providers_are_preserved_and_all_non_browser_ats_scrapers_registered() -> None:
     for native_kind in NATIVE_PROVIDER_KINDS:
         provider = default_provider_registry.get(native_kind)
         assert not isinstance(provider, AtsScrapersProvider)
 
-    supported_values = {k.value for k in default_provider_registry.supported_kinds()}
-    # Excluded: experimental oracle, single-source multi-employer feeds, browser-only, gov/job boards
-    for excluded in (
-        "oracle",
-        "workable_marketplace",
-        "avature",
-        "apploi",
-        "higherme",
-        "harri",
-        "betterteam",
-        "refline",
-        "meta",
-        "tesla",
-        "usajobs",
-        "remoteok",
-    ):
-        assert excluded not in supported_values
+    # Catalog covers every registered scraper in ats-scrapers (no missing providers)
+    lib_scrapers = set(ScraperRegistry._scrapers.keys())
+    catalog_scrapers = {k.value for k in NATIVE_PROVIDER_KINDS} | {
+        spec.ats_type for spec in ATS_SCRAPER_SPECS.values()
+    }
+    assert lib_scrapers == catalog_scrapers
 
-    # Tier 1 mainstream providers are registered by default
+    supported_values = {k.value for k in default_provider_registry.supported_kinds()}
+    # Browser-only scrapers stay gated out unless cloakbrowser is installed
+    assert "meta" not in supported_values
+    assert "tesla" not in supported_values
+
+    # Tier 1, Tier 2, newly added ATSes, company career sites, and boards are registered by default
     for expected in (
         ProviderKind.WORKDAY,
         ProviderKind.BAMBOOHR,
@@ -67,29 +61,89 @@ def test_native_providers_are_preserved_and_excluded_ats_not_registered() -> Non
         ProviderKind.CORNERSTONE,
         ProviderKind.SUCCESSFACTORS,
         ProviderKind.RECRUITERBOX,
+        ProviderKind.ORACLE,
+        ProviderKind.AVATURE,
+        ProviderKind.COMEET,
+        ProviderKind.HOMERUN,
+        ProviderKind.FACTORIAL,
+        ProviderKind.GUPY,
+        ProviderKind.DARWINBOX,
+        ProviderKind.APPLE,
+        ProviderKind.UBER,
+        ProviderKind.AMAZON,
+        ProviderKind.GOOGLE,
+        ProviderKind.SHOPIFY,
+        ProviderKind.TIKTOK,
+        ProviderKind.BYTEDANCE,
+        ProviderKind.REMOTEOK,
+        ProviderKind.USAJOBS,
+        ProviderKind.YCOMBINATOR,
     ):
         assert isinstance(default_provider_registry.get(expected), AtsScrapersProvider)
 
 
-def test_register_respects_enabled_tier_and_httpcloak_flags() -> None:
+def test_register_respects_enabled_tier_httpcloak_and_browser_flags() -> None:
     empty_reg = ProviderRegistry()
     assert register_ats_scraper_providers(empty_reg, enabled=False) == []
     assert empty_reg.supported_kinds() == []
 
     no_cloak_reg = ProviderRegistry()
     registered = register_ats_scraper_providers(
-        no_cloak_reg, enabled=True, max_tier=1, allow_httpcloak=False
+        no_cloak_reg, enabled=True, max_tier=1, allow_httpcloak=False, allow_browser=False
     )
     assert ProviderKind.WORKDAY not in registered
+    assert ProviderKind.AVATURE not in registered
     assert ProviderKind.BAMBOOHR in registered
+    assert ProviderKind.GUPY not in registered
+    assert ProviderKind.APPLE not in registered
 
     tier2_reg = ProviderRegistry()
     t2_registered = register_ats_scraper_providers(
-        tier2_reg, enabled=True, max_tier=2, allow_httpcloak=True
+        tier2_reg, enabled=True, max_tier=2, allow_httpcloak=True, allow_browser=False
     )
     assert ProviderKind.GUPY in t2_registered
     assert ProviderKind.DARWINBOX in t2_registered
+    assert ProviderKind.APPLE not in t2_registered
     assert len(t2_registered) > len(registered)
+
+    tier3_reg = ProviderRegistry()
+    t3_registered = register_ats_scraper_providers(
+        tier3_reg, enabled=True, max_tier=3, allow_httpcloak=True, allow_browser=False
+    )
+    assert ProviderKind.APPLE in t3_registered
+    assert ProviderKind.UBER in t3_registered
+    assert ProviderKind.REMOTEOK in t3_registered
+    assert ProviderKind.META not in t3_registered
+    assert ProviderKind.TESLA not in t3_registered
+    assert len(t3_registered) > len(t2_registered)
+
+    browser_reg = ProviderRegistry()
+    browser_registered = register_ats_scraper_providers(
+        browser_reg, enabled=True, max_tier=3, allow_httpcloak=True, allow_browser=True
+    )
+    assert ProviderKind.META in browser_registered
+    assert ProviderKind.TESLA in browser_registered
+
+
+def test_single_source_company_site_defaults_target_and_builds_key() -> None:
+    apple_provider = AtsScrapersProvider(ATS_SCRAPER_SPECS[ProviderKind.APPLE])
+    cfg = apple_provider.config_model.model_validate({})
+    assert isinstance(cfg, AtsScraperConfig)
+    assert cfg.target == "apple"
+    assert apple_provider.build_provider_key(cfg) == "apple"
+
+    uber_provider = AtsScrapersProvider(ATS_SCRAPER_SPECS[ProviderKind.UBER])
+    uber_cfg = uber_provider.config_model.model_validate({"target": "   "})
+    assert isinstance(uber_cfg, AtsScraperConfig)
+    assert uber_cfg.target == "uber"
+    assert uber_provider.build_provider_key(uber_cfg) == "uber"
+
+    # Optional-target board defaults to 'all'
+    seek_provider = AtsScrapersProvider(ATS_SCRAPER_SPECS[ProviderKind.SEEK])
+    seek_cfg = seek_provider.config_model.model_validate({"options": {"max_pages": "10"}})
+    assert isinstance(seek_cfg, AtsScraperConfig)
+    assert seek_cfg.target == "all"
+    assert seek_cfg.options == {"max_pages": 10}
 
 
 def test_config_validation_and_provider_key_normalization() -> None:

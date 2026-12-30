@@ -390,7 +390,7 @@ def test_detect_from_url_only_ats_scrapers_tier1(
     assert detected.confidence == "direct_url"
 
 
-def test_detect_from_url_only_extracts_extra_options_and_ignores_excluded() -> None:
+def test_detect_from_url_only_extracts_extra_options_and_detects_new_providers() -> None:
     csod = detect_from_url_only("https://henkel.csod.com/ux/ats/careersite/4/home?c=henkel")
     assert csod is not None
     assert csod.config["options"] == {"site_id": 4}
@@ -399,11 +399,58 @@ def test_detect_from_url_only_extracts_extra_options_and_ignores_excluded() -> N
     assert ef is not None
     assert ef.config["options"] == {"domain": "nvidia.com"}
 
-    # Excluded providers (experimental oracle, browser-only avature, job boards, Tier 2 when max_tier=1)
-    assert detect_from_url_only("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1") is None
-    assert detect_from_url_only("https://acme.avature.net/careers") is None
-    assert detect_from_url_only("https://www.wantedly.com/companies/acme") is None
-    assert detect_from_url_only("https://acme.gupy.io/") is None
+    # Newly enabled ATS platforms (Oracle, Avature, Comeet, Homerun, Factorial, Gupy, Wantedly)
+    oracle = detect_from_url_only(
+        "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1"
+    )
+    assert oracle is not None
+    assert oracle.provider_kind == ProviderKind.ORACLE
+
+    avature = detect_from_url_only("https://bloomberg.avature.net/careers")
+    assert avature is not None
+    assert avature.provider_kind == ProviderKind.AVATURE
+    assert avature.config["target"] == "bloomberg"
+
+    comeet = detect_from_url_only("https://www.comeet.com/jobs/enlightenergy/99.006")
+    assert comeet is not None
+    assert comeet.provider_kind == ProviderKind.COMEET
+    assert comeet.config["target"] == "enlightenergy/99.006"
+
+    homerun = detect_from_url_only("https://acme.homerun.co/")
+    assert homerun is not None
+    assert homerun.provider_kind == ProviderKind.HOMERUN
+    assert homerun.config["target"] == "acme"
+
+    gupy = detect_from_url_only("https://acme.gupy.io/")
+    assert gupy is not None
+    assert gupy.provider_kind == ProviderKind.GUPY
+    assert gupy.config["target"] == "acme"
+
+    wantedly = detect_from_url_only("https://www.wantedly.com/companies/acme")
+    assert wantedly is not None
+    assert wantedly.provider_kind == ProviderKind.WANTEDLY
+    assert wantedly.config["target"] == "acme"
+
+    # Company-specific career sites (Apple, Uber, Amazon, Google, Shopify, TikTok)
+    for url, expected_kind, expected_target, expected_name in (
+        ("https://jobs.apple.com/en-us/search", ProviderKind.APPLE, "apple", "Apple"),
+        ("https://www.uber.com/us/en/careers/list/", ProviderKind.UBER, "uber", "Uber"),
+        ("https://www.amazon.jobs/en/", ProviderKind.AMAZON, "amazon", "Amazon"),
+        ("https://www.google.com/about/careers/applications/jobs/results/", ProviderKind.GOOGLE, "google", "Google"),
+        ("https://www.shopify.com/careers", ProviderKind.SHOPIFY, "shopify", "Shopify"),
+        ("https://careers.tiktok.com/position", ProviderKind.TIKTOK, "tiktok", "TikTok"),
+        ("https://remoteok.com/remote-dev-jobs", ProviderKind.REMOTEOK, "remoteok", "Remote OK"),
+        ("https://www.welcometothejungle.com/en/companies/acme/jobs", ProviderKind.WELCOMETOTHEJUNGLE, "acme", "Acme"),
+    ):
+        detected = detect_from_url_only(url)
+        assert detected is not None, f"Failed to detect {url}"
+        assert detected.provider_kind == expected_kind
+        assert detected.config["target"] == expected_target
+        assert detected.suggested_name == expected_name
+
+    # Browser-only company sites (Meta, Tesla) return None when not registered
+    assert detect_from_url_only("https://www.metacareers.com/jobs") is None
+    assert detect_from_url_only("https://www.tesla.com/careers/search/") is None
 
 
 def test_detect_from_html_finds_embedded_ats_scrapers_and_preserves_native_precedence() -> None:

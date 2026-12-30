@@ -179,6 +179,7 @@ export const server = setupServer(
           provider_kind: "eightfold",
           display_name: "Eightfold AI",
           implementation: "ats_scrapers",
+          category: "ats",
           tier: 1,
           input_mode: "slug",
           config_fields: [
@@ -199,6 +200,15 @@ export const server = setupServer(
               field_type: "text",
             },
           ],
+        },
+        {
+          provider_kind: "apple",
+          display_name: "Apple Jobs",
+          implementation: "ats_scrapers",
+          category: "company_site",
+          tier: 3,
+          input_mode: "none",
+          config_fields: [],
         },
       ],
     }),
