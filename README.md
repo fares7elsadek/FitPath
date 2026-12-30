@@ -1,161 +1,307 @@
-# FitPath — Smart Hiring Assistant (Backend)
+# FitPath
 
-AI-powered personal hiring assistant backend built with FastAPI, async SQLAlchemy 2, PostgreSQL + `pgvector`, and Clean Architecture modules.
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-pgvector-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## Quick Start (Docker Compose)
+**End-to-end personal job discovery, multi-ATS ingestion, hybrid deterministic + AI screening, tailored CV/cover-letter PDF generation, and application tracking platform.**
+
+FitPath automates the operational overhead of a targeted job search: it periodically ingests postings directly from company ATS boards, deduplicates cross-posted roles into canonical jobs, filters out noise with a deterministic rule engine followed by structured LLM screening (**Fitpathy**), compiles tailored CVs and cover letters on demand via RenderCV and Typst, and tracks applications through interviews and follow-ups.
+
+---
+
+## Table of Contents
+
+- [System Architecture](#system-architecture)
+- [Engineering Highlights](#engineering-highlights)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [API & CLI Overview](#api--cli-overview)
+- [Quick Start](#quick-start)
+- [Testing & CI/CD](#testing--cicd)
+- [License](#license)
+
+---
+
+## System Architecture
+
+FitPath is built as a **modular monolith** following Clean Architecture (`domain` → `application` → `infrastructure` → `api`), backed by a **single PostgreSQL datastore** serving relational application data, `pgvector`, and the asynchronous background job queue ([Procrastinate](https://procrastinate.readthedocs.io/)) — avoiding the operational overhead of running a separate Redis/RabbitMQ broker.
+
+```mermaid
+flowchart LR
+    subgraph Client["Frontend (Cloudflare Pages / Nginx)"]
+        UI["React 19 + TypeScript SPA\n(TanStack Query · OpenAPI Fetch)"]
+    end
+
+    subgraph Backend["Backend Services (Oracle Cloud VM · Docker)"]
+        API["FastAPI API\n(Clean Architecture Modules)"]
+        PDF["RenderCV + Typst\nEphemeral PDF Compiler"]
+        Worker["Procrastinate Worker\n& Periodic Scheduler"]
+    end
+
+    subgraph Data["Data Layer"]
+        PG[("PostgreSQL 16 + pgvector\nApp Data · Task Queue · Migrations")]
+    end
+
+    subgraph External["External Integrations"]
+        ATS["52 ATS Providers\n(8 Native + 44 ats-scrapers)"]
+        LLM["LLM Providers\n(Gemini Structured Output)"]
+    end
+
+    UI -- "HTTPS / REST + HttpOnly Refresh Cookie" --> API
+    API -- "Async SQLAlchemy 2 (asyncpg)" --> PG
+    API -- "Semaphore-bounded subprocess" --> PDF
+    API -- "Enqueue tasks" --> PG
+    Worker -- "Poll / Execute (psycopg 3)" --> PG
+    Worker -- "Rate-limited · SSRF-checked HTTP" --> ATS
+    Worker -- "Batched JSON Schema eval" --> LLM
+```
+
+---
+
+## Engineering Highlights
+
+### 1. Multi-ATS Ingestion & Resilient Scanning (`sources`)
+- **52 supported ATS platforms**: 8 native FitPath providers (`Greenhouse`, `Lever`, `Ashby`, `Workable`, `Recruitee`, `Teamtailor`, `SmartRecruiters`, `Personio`) plus a declarative adapter catalog over `ats-scrapers` (26 Tier-1 global/enterprise platforms such as Workday, BambooHR, Rippling, iCIMS, SuccessFactors, Eightfold AI, Taleo, and 18 Tier-2 regional platforms).
+- **URL auto-detection & bulk import**: Detects the ATS provider and board slug from a company careers URL, creates missing company records, resolves logos, and supports bulk scheduling.
+- **Fault-tolerant scanning**:
+  - Per-host token-bucket rate limiting (`aiolimiter`), `Retry-After` handling, and exponential failure backoff with automatic source suspension after repeated failures.
+  - **Anomaly drop guard**: Aborts ingestion instead of mass-closing jobs if a scan returns an unexpectedly small fraction of the previous posting count (e.g., transient ATS API truncation).
+  - **Outbound SSRF protection**: Validates scheme, rejects embedded credentials and internal/metadata hostnames, and resolves DNS to ensure every target IP is globally routable before sending requests.
+
+<details>
+<summary>View supported native ATS providers & endpoint formats</summary>
+
+| Provider | Config Keys | Public Endpoint Format |
+| :--- | :--- | :--- |
+| **Greenhouse** | `board_token` | `GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true` |
+| **Lever** | `site`, `region?` (`us` \| `eu`) | `GET https://api[.eu].lever.co/v0/postings/{site}?mode=json&limit=100&skip={offset}` |
+| **Ashby** | `board_name` | `GET https://api.ashbyhq.com/posting-api/job-board/{board_name}?includeCompensation=true` |
+| **Workable** | `account_slug` | `GET https://apply.workable.com/api/v1/widget/accounts/{account_slug}?details=true` |
+| **Recruitee** | `subdomain`, `department?`, `tag?` | `GET https://{subdomain}.recruitee.com/api/offers/` |
+| **Teamtailor** | `company_slug` or `feed_url` | `GET https://{company_slug}.teamtailor.com/jobs.rss?per_page=100&offset={offset}` |
+| **SmartRecruiters** | `company_identifier`, `fetch_details?` | `GET https://api.smartrecruiters.com/v1/companies/{company_identifier}/postings` (+ detail fetch) |
+| **Personio** | `company_slug`, `domain?`, `language?` | `GET https://{company_slug}.jobs.personio.{domain}/xml` |
+
+Additional 26 Tier-1 providers (enabled by default) and 18 Tier-2 providers (`ATS_SCRAPERS_MAX_TIER=2`) are registered automatically via `src/app/modules/sources/infrastructure/providers/ats_scrapers/catalog.py`.
+
+</details>
+
+### 2. Layered L1–L5 Deduplication & Job Lifecycle (`jobs`)
+Postings from multiple sources are normalized (title, seniority, work mode, ISO country/city keys, canonical URL, content hash) and merged into canonical jobs under a per-company lock:
+
+| Layer | Strategy | Scope |
+| :--- | :--- | :--- |
+| **L1** | Database unique constraint on `(source_id, external_id)` | Same source updates |
+| **L2** | Exact normalized application URL match | Cross-source / repost |
+| **L3** | Exact requisition ID match | Cross-source / repost |
+| **L4** | Exact normalized title + overlapping location keys | Cross-source / repost |
+| **L5** | Fuzzy title (`RapidFuzz` ≥ 92%) + description similarity (≥ 0.85) + overlapping locations | Open canonical jobs |
+
+- **4 safety guards** prevent false merges across conflicting requisition IDs, different seniority levels, different employment types, or distinct regional postings from the same source. Users can also manually unmerge postings.
+- **Lifecycle integrity**: Jobs close only after consecutive missed complete scans (`JOB_CLOSURE_MISSED_SCANS=2`), and **purged-posting tombstones** prevent deleted rejected jobs from re-entering the pipeline on subsequent scans.
+
+### 3. Two-Stage Hybrid Job Screening (`filtering`)
+- **Stage 1 — Deterministic Explainable Engine**: Extracts structured facts from job HTML/text (sections, years of experience, skills, spoken languages, visa/relocation signals) against YAML taxonomies and runs 7 independent rules (`RoleRelevance`, `Seniority`, `EmploymentType`, `LocationAndWorkMode`, `Experience`, `TechStack`, `SpokenLanguage`). Includes a **dry-run preview endpoint** to test filter profile changes against existing jobs before persisting, plus automatic versioned re-evaluation sweeps.
+- **Stage 2 — Fitpathy AI Evaluator**: Batches only Stage-1 eligible jobs (`relevant` / `needs_review` — hard-rejected jobs never consume tokens) to an LLM router (`LLMInterface` / `MultiProviderLLM`, with Gemini structured JSON output active and extensible provider slots).
+  - Enforces schema-ordered reasoning (title assessment → job function → screening gates → match score) with server-side gate overrides.
+  - Supports **multiple prioritized AI models** with automatic failover on rate limits (`429`) or exhausted 24-hour rolling request quotas.
+  - User-supplied API keys are encrypted at rest in PostgreSQL using **Fernet authenticated encryption** (AES-128-CBC + HMAC-SHA256) and only exposed as masked previews.
+
+### 4. Ephemeral CV & Cover Letter PDF Pipeline (`applications`)
+- Full application pipeline (Kanban board & filterable table), external job URL metadata extraction, interview round scheduling, recruiter/salary tracking, and event audit logs.
+- Renders customizable job-tailoring prompts from the candidate's base CV YAML and job description.
+- Compiles **RenderCV** YAML into CVs and **Typst** templates into cover letters inside ephemeral `TemporaryDirectory` sandboxes deleted immediately after streaming bytes to memory.
+- Serialized via `asyncio.Semaphore` to cap peak memory on small cloud VMs, with RenderCV's Typst package cache (`@preview/fontawesome`) pre-warmed at Docker image build time.
+
+### 5. Security & Authentication (`auth`)
+- **Argon2id** password hashing (`pwdlib`) with dummy hash verification on unknown/inactive users to mitigate timing-based user enumeration.
+- Short-lived JWT access tokens (`HS256`) paired with **HttpOnly rotating refresh cookies** (`SameSite`, `Secure` in prod).
+- **Refresh token family reuse detection**: Presenting an already-rotated refresh token immediately revokes the entire token family.
+- Configurable brute-force account lockout (`LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES`) with `Retry-After` responses.
+- **Single-flight frontend refresh**: Concurrent `401` responses in the SPA share a single refresh request before replaying cloned requests, preventing false token-reuse revocation.
+
+### 6. Type-Safe Full-Stack Contract & UX (`frontend`)
+- End-to-end TypeScript safety generated directly from FastAPI's OpenAPI schema (`openapi-typescript` + `openapi-fetch`), eliminating manual API type drift.
+- Responsive desktop/mobile shell with `Cmd/Ctrl+K` command palette, Recharts dashboard analytics, theme support, error boundaries, and a **LinkedIn Boolean Dorks** query builder for targeted job searches.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend** | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, Procrastinate, `uv` |
+| **Database** | PostgreSQL 16 + `pgvector`, `asyncpg` (API), `psycopg 3` (worker/queue) |
+| **AI & Document Engine** | `google-genai` (structured JSON output), RenderCV, Typst, RapidFuzz, `selectolax`, `ats-scrapers`, `httpcloak` |
+| **Security** | `pwdlib[argon2]`, `PyJWT`, `cryptography` (Fernet), custom DNS-resolving SSRF validator |
+| **Frontend** | React 19, TypeScript 5.7, Vite 6, Tailwind CSS v4, Radix UI, TanStack Query v5, TanStack Table v8, Recharts, React Hook Form, Zod, `openapi-fetch` |
+| **Testing & Quality** | `pytest`, `pytest-asyncio`, `respx`, `ruff`, `mypy`, Vitest, React Testing Library, MSW, ESLint, Prettier |
+| **Infrastructure & CI/CD** | Multi-stage Dockerfiles, Docker Compose, Nginx, GitHub Actions, GHCR, Oracle Cloud VM, Cloudflare Pages |
+
+---
+
+## Project Structure
+
+```text
+FitPath/
+├── src/app/
+│   ├── main.py                      # FastAPI app factory, lifespan, CORS, /health & /ready probes
+│   ├── cli.py                       # Management CLI (`fitpath` entrypoint)
+│   ├── config.py                    # Pydantic Settings & DB URL normalization (asyncpg / psycopg)
+│   ├── shared/                      # Cross-cutting: UoW, SSRF, Fernet encryption, HTTP client, worker runtime
+│   └── modules/                     # Clean Architecture bounded contexts (domain / application / infrastructure / api)
+│       ├── auth/                    # Argon2id, JWT, rotating refresh token families, lockout
+│       ├── companies/               # Company directory, alias normalization, logo resolution
+│       ├── sources/                 # 52 ATS providers, URL detection, scanning, backoff, anomaly guard
+│       ├── jobs/                    # Normalization, L1–L5 deduplication, tombstones, canonical lifecycle
+│       ├── filtering/               # 7-rule deterministic engine, YAML taxonomies, Fitpathy AI evaluator
+│       └── applications/            # Board/tracker, interviews, prompt renderer, RenderCV + Typst PDF engine
+├── frontend/
+│   ├── src/
+│   │   ├── api/                     # OpenAPI-typed client, single-flight refresh middleware, TanStack Query hooks
+│   │   ├── components/              # AppShell, CommandPalette, ErrorBoundary, Radix UI primitives
+│   │   ├── features/                # dashboard, jobs, applications, filters, sources, companies, linkedin-dorks, auth, settings
+│   │   └── test/                    # Vitest + Testing Library + MSW test suite
+│   └── Dockerfile                   # Node 22 build → Nginx 1.27 SPA + API reverse proxy
+├── migrations/                      # Alembic async migrations (9 revisions)
+├── tests/                           # unit/, providers/, api/, integration/ (real PostgreSQL + pgvector)
+├── docker/                          # docker-compose.yaml, entrypoint.sh, nginx.conf
+├── Dockerfile                       # Multi-stage Python 3.12 + uv + pre-warmed RenderCV/Typst cache
+└── .github/workflows/deploy.yaml    # CI test gates + GHCR image build + Cloudflare Pages + Oracle Cloud deploy
+```
+
+---
+
+## API & CLI Overview
+
+All application endpoints live under `/api/v1` (interactive OpenAPI docs at `/docs`):
+
+| Module | Base Path | Key Capabilities |
+| :--- | :--- | :--- |
+| **Health** | `/health`, `/ready` | Liveness probe & readiness probe (verifies PostgreSQL + `pgvector` extension) |
+| **Auth** | `/api/v1/auth` | Login, HttpOnly cookie refresh with rotation, single/all-device logout, current user |
+| **Companies** | `/api/v1/companies` | CRUD, search, alias management, automatic logo resolution |
+| **Sources** | `/api/v1/sources` | Provider catalog, URL auto-detect, bulk import, global schedule update, manual scan, run logs |
+| **Jobs** | `/api/v1/jobs` | Stats, filtered pagination, detail + rule breakdown, single/bulk overrides, unmerge, purge rejected |
+| **Filtering** | `/api/v1/filters` | Profile CRUD, taxonomy options, live dry-run preview, async re-evaluation, AI model CRUD & Fitpathy trigger |
+| **Applications** | `/api/v1/applications` | Kanban board, URL metadata extractor, job-linked & manual apps, interviews, notes, prompt render, ephemeral PDF generation |
+
+### Management CLI (`uv run fitpath <command>`)
+
+| Command | Description |
+| :--- | :--- |
+| `fitpath seed-user [--reset-password]` | Idempotently create the user account from `.env` (or reset password and revoke sessions) |
+| `fitpath worker [--concurrency N]` | Run the Procrastinate background worker and periodic scheduler |
+| `fitpath scan-source <UUID> [--force]` | Synchronously scan a single ATS job source for debugging or manual ingestion |
+| `fitpath explain-job <UUID>` | Print extracted facts and rule-by-rule Stage-1 filtering explanation for a canonical job |
+| `fitpath run-fitpathy [--max-batches N]` | Synchronously run Fitpathy AI batch evaluation on pending eligible jobs |
+
+---
+
+## Quick Start
+
+### Prerequisites
+- **PostgreSQL 16** with the `pgvector` extension (local Docker container or managed instance such as Neon/Azure)
+- **Docker** (for containerized setup) or **Python 3.12+ (`uv`)** and **Node 22+ (`pnpm`)** for local development
+
+### 1. Configure Environment
 
 ```bash
-# 1. Configure environment
 cp .env.example .env
+```
 
-# 2. Build and start PostgreSQL + pgvector and the FastAPI app
-#    (automatically runs Alembic migrations and seeds the predefined user)
+Update `.env` with your PostgreSQL credentials (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `DB_SSL=disable` for local Postgres without TLS), a 32+ char `JWT_SECRET`, and a Fernet `ENCRYPTION_KEY`:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+### 2. Run with Docker Compose
+
+`docker/docker-compose.yaml` builds and starts the Nginx web frontend (`:3000`), FastAPI API (`:8000`, automatically running Alembic migrations and user seeding via `docker/entrypoint.sh`), and the Procrastinate worker:
+
+```bash
 docker compose -f docker/docker-compose.yaml up --build
 ```
 
-The API will be available at `http://localhost:8000` (Swagger UI at `http://localhost:8000/docs`).
+- **Web App**: `http://localhost:3000`
+- **API & Swagger UI**: `http://localhost:8000/docs`
 
-## Local Development (without Docker for API)
+### 3. Local Development (Hot Reload)
 
 ```bash
-# 1. Start PostgreSQL + pgvector
-docker compose -f docker/docker-compose.yaml up -d postgres
+# Optional: start a local PostgreSQL 16 + pgvector instance
+docker run -d --name fitpath-pg \
+  -e POSTGRES_USER=fitpath -e POSTGRES_PASSWORD=fitpath -e POSTGRES_DB=fitpath \
+  -p 5432:5432 pgvector/pgvector:pg16
 
-# 2. Configure environment
-cp .env.example .env
-
-# 3. Run database migrations
+# Backend setup
+uv sync --frozen
 uv run alembic upgrade heads
-
-# 4. Seed the single predefined user account
 uv run fitpath seed-user
 
-# 5. Start the API server
+# Terminal 1 — FastAPI API
 uv run uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 8000
 
-# 6. Start the background worker & periodic scheduler
+# Terminal 2 — Background worker & scheduler
 uv run fitpath worker
+
+# Terminal 3 — React frontend (http://localhost:5173)
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-## Supported ATS Job Source Integrations
-
-FitPath ingests public job postings from eight ATS providers through the same normalization, layered deduplication (`L1`–`L5`), canonical job linking, and lifecycle-tracking pipeline:
-
-| Provider (`provider_kind`) | Required Config Fields | Optional Config Fields | Public Endpoint Format |
-| :--- | :--- | :--- | :--- |
-| **Greenhouse** (`greenhouse`) | `board_token` | — | `GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true` |
-| **Lever** (`lever`) | `site` | `region` (`"us"` \| `"eu"`, default `"us"`) | `GET https://api[.eu].lever.co/v0/postings/{site}?mode=json&limit=100&skip={offset}` |
-| **Ashby** (`ashby`) | `board_name` | — | `GET https://api.ashbyhq.com/posting-api/job-board/{board_name}?includeCompensation=true` |
-| **Workable** (`workable`) | `account_slug` | — | `GET https://apply.workable.com/api/v1/widget/accounts/{account_slug}?details=true` |
-| **Recruitee** (`recruitee`) | `subdomain` | `department`, `tag` | `GET https://{subdomain}.recruitee.com/api/offers/` |
-| **Teamtailor** (`teamtailor`) | `company_slug` **or** `feed_url` | — | `GET https://{company_slug}.teamtailor.com/jobs.rss?per_page=100&offset={offset}` (or custom `feed_url`) |
-| **SmartRecruiters** (`smartrecruiters`) | `company_identifier` | `fetch_details` (`bool`, default `true`) | `GET https://api.smartrecruiters.com/v1/companies/{company_identifier}/postings?limit=100&offset={offset}` + `GET .../postings/{id}` |
-| **Personio** (`personio`) | `company_slug` | `domain` (`"de"` \| `"com"`, default `"de"`), `language` (e.g. `"en"`, `"de"`) | `GET https://{company_slug}.jobs.personio.{domain}/xml` (with optional `?language={language}`) |
-
-### Provider-Specific Notes & Limitations
-
-- **No global company directory**: Public ATS endpoints are scoped per company/account slug. Each target company must be registered as a `job_sources` entry (or auto-detected from its career page URL).
-- **Workable**: Uses the public widget JSON API with `?details=true` to retrieve full descriptions in a single request. Hidden locations are skipped; salary is only populated if explicitly included by the employer.
-- **Recruitee**: Public `/api/offers/` returns all open offers for a company subdomain. Draft/closed offers and `talent_pool` entries are excluded automatically.
-- **Teamtailor**: Uses public RSS 2.0 XML feeds (`/jobs.rss`) rather than the authenticated Teamtailor API. Custom career-site domains are supported via `feed_url` (protected by outbound SSRF validation). RSS feeds typically omit salary and employment type; missing optional fields remain `null` and incomplete `<item>` nodes without `<title>` or `<link>` are skipped cleanly.
-- **SmartRecruiters**: List responses omit full job ad descriptions, so FitPath paginates `/postings` (`limit=100`) and fetches individual `/postings/{id}` details when `fetch_details=true`. Per-host rate limiting and `Retry-After` backoff are enforced automatically; postings that disappear (`404`) between list and detail calls are skipped safely.
-- **Personio**: Employers must explicitly enable the public XML career feed in Personio (*Settings → Recruiting → Career page → Activations → XML feed*). If disabled, Personio responds with `404`/`403` or an HTML page; FitPath records a clear structured scan error and preserves existing job records without corrupting them. Application URLs are constructed from the canonical company career site (`https://{company_slug}.jobs.personio.{domain}/job/{id}#apply`).
-
-### Registering a Company Source
-
-All eight providers support both **URL auto-detection** and **explicit registration** via the authenticated `/api/v1/sources` API:
+To regenerate TypeScript API types after backend schema changes:
 
 ```bash
-# 1. Auto-detect provider and slug from a careers or board URL
-curl -X POST http://localhost:8000/api/v1/sources/detect \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://apply.workable.com/acme-cloud"}'
-
-# 2. Create source directly from careers_url (auto-detects ATS and auto-creates company if omitted)
-curl -X POST http://localhost:8000/api/v1/sources \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"careers_url": "https://alpentech.jobs.personio.de/xml?language=en"}'
+cd frontend && pnpm run gen:api
 ```
 
-Explicit registration examples per new ATS:
+---
 
-```json
-// Workable
-{"provider_kind": "workable", "config": {"account_slug": "acme-cloud"}}
+## Testing & CI/CD
 
-// Recruitee
-{"provider_kind": "recruitee", "config": {"subdomain": "nordictech"}}
-
-// Teamtailor (hosted subdomain or custom career-site RSS feed)
-{"provider_kind": "teamtailor", "config": {"company_slug": "fjord"}}
-{"provider_kind": "teamtailor", "config": {"feed_url": "https://careers.example.com/jobs.rss"}}
-
-// SmartRecruiters
-{"provider_kind": "smartrecruiters", "config": {"company_identifier": "GlobalRetail", "fetch_details": true}}
-
-// Personio
-{"provider_kind": "personio", "config": {"company_slug": "alpentech", "domain": "de", "language": "en"}}
-```
-
-Optional top-level fields on `POST /api/v1/sources` include `company_id`, `display_name`, `careers_url`, `enabled` (`true`/`false`), and `scan_interval_minutes` (`15`–`10080`).
-
-### Bulk Import & Global Periodic Schedule
+### Backend Verification
 
 ```bash
-# Bulk-detect and register multiple career page URLs with a shared periodic scan interval
-curl -X POST http://localhost:8000/api/v1/sources/bulk \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "urls": [
-      "https://boards.greenhouse.io/stripe",
-      "https://apply.workable.com/acme-cloud",
-      "https://company.com/careers"
-    ],
-    "scan_interval_minutes": 180,
-    "enabled": true,
-    "enqueue_initial_scan": true
-  }'
-
-# Update the periodic scan interval for all job sources at once
-curl -X PATCH http://localhost:8000/api/v1/sources/schedule \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"scan_interval_minutes": 60, "only_enabled": false}'
-```
-
-### Running Ingestion
-
-```bash
-# Option 1: Enqueue an asynchronous scan via the API (processed by the worker)
-curl -X POST http://localhost:8000/api/v1/sources/<SOURCE_UUID>/scan \
-  -H "Authorization: Bearer $ACCESS_TOKEN"
-
-# Option 2: Run a synchronous scan for a specific source via CLI
-uv run fitpath scan-source <SOURCE_UUID>
-uv run fitpath scan-source <SOURCE_UUID> --force   # scan even if disabled
-
-# Option 3: Run the periodic scheduler & background worker
-uv run fitpath worker
-```
-
-## Verification & Testing
-
-```bash
-# Lint, format & static types
+# Static analysis & formatting
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run mypy src
 
-# ATS provider unit & mocked pipeline tests (no DB or live network required)
-uv run pytest tests/providers/ tests/unit/test_ats_detect.py tests/api/test_sources_endpoints.py
-
-# All unit & API tests (no DB required)
+# Unit, provider fixture & API tests (no database or live network required)
 uv run pytest -m "not integration" --cov=src/app --cov-report=term-missing
 
-# Integration & DB tests (requires postgres-test container)
-docker compose -f docker/docker-compose.yaml --profile test up -d postgres-test
+# Integration & migration tests (requires PostgreSQL + pgvector on port 5433)
+docker run -d --name fitpath-pg-test \
+  -e POSTGRES_USER=admin -e POSTGRES_PASSWORD=password -e POSTGRES_DB=fitpath_test \
+  -p 5433:5432 pgvector/pgvector:pg16
 uv run pytest -m integration
 ```
+
+### Frontend Verification
+
+```bash
+cd frontend
+pnpm run typecheck
+pnpm run lint
+pnpm test
+pnpm run build
+```
+
+### CI/CD Pipeline (`.github/workflows/deploy.yaml`)
+Every pull request and push to `main` runs parallel backend (`ruff`, `mypy`, full `pytest` suite against a live `pgvector/pgvector:pg16` service container) and frontend (`tsc`, `eslint`, `vitest`, `vite build`) quality gates. On passing pushes to `main`:
+1. Builds and pushes the multi-stage backend Docker image to **GitHub Container Registry (GHCR)** with registry build caching.
+2. Builds and deploys the frontend static bundle to **Cloudflare Pages**.
+3. Deploys the updated `api` and `worker` containers to **Oracle Cloud** over SSH.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
